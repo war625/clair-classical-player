@@ -3,6 +3,69 @@ import { findById } from "./_catalogData.js";
 const YOUTUBE_BASE = "https://www.googleapis.com/youtube/v3";
 const VALID_ORDERS = new Set(["viewCount", "relevance", "date", "rating"]);
 const VALID_DURATIONS = new Set(["any", "short", "medium", "long"]);
+const VALID_FILTERS = new Set(["pro", "strict", "all"]);
+
+// 검증된 클래식 음반사 / 오케스트라 / 콘서트홀 / 콩쿠르 / 방송 / 아티스트 공식 채널
+const PRO_CHANNEL_RULES = [
+  {
+    label: "공식 음반사",
+    patterns: [
+      "deutsche grammophon", "decca classics", "warner classics", "sony classical",
+      "erato", "naxos", "harmonia mundi", "chandos", "pentatone", "bis records",
+      "hyperion records", "euroarts", "unitel", "c major", "alpha classics",
+      "naive classique", "naïve classique", "lso live", "br-klassik", "stage+",
+      "berlin phil media", "dg classics", "classical archives", "idagio", "universal music classics"
+    ]
+  },
+  {
+    label: "오케스트라·홀",
+    patterns: [
+      "berliner philharmoniker", "berlin philharmonic", "wiener philharmoniker",
+      "vienna philharmonic", "concertgebouw", "london symphony orchestra", "lso",
+      "chicago symphony", "new york philharmonic", "boston symphony", "philharmonia orchestra",
+      "bavarian radio", "symphonieorchester des bayerischen rundfunks", "swr classic",
+      "hr-sinfonieorchester", "frankfurt radio symphony", "wdr sinfonieorchester",
+      "ndr elbphilharmonie", "orchestre de paris", "santa cecilia", "seoul philharmonic",
+      "nhk symphony", "mariinsky", "royal opera house", "metropolitan opera",
+      "salzburger festspiele", "salzburg festival", "bbc proms", "bbc symphony",
+      "carnegie hall", "wigmore hall", "elbphilharmonie", "philharmonie de paris",
+      "teatro alla scala", "bayerische staatsoper", "wiener staatsoper", "staatskapelle",
+      "cleveland orchestra", "los angeles philharmonic", "la phil", "philadelphia orchestra",
+      "san francisco symphony", "tonhalle-orchester", "orchestre de la suisse romande",
+      "czech philharmonic", "sydney symphony", "tokyo metropolitan symphony",
+      "kbs symphony", "korean national symphony", "gewandhaus"
+    ]
+  },
+  {
+    label: "방송·콩쿠르",
+    patterns: [
+      "medici.tv", "dw classical music", "arte concert", "classic fm", "france musique",
+      "avrotros klassiek", "npo klassiek", "verbier festival", "lucerne festival",
+      "chopin institute", "narodowy instytut fryderyka chopina", "cliburn",
+      "queen elisabeth competition", "tchaikovsky competition", "menuhin competition",
+      "mezzo", "bbc radio 3", "npr music", "kultur", "the violinist", "kbs classic",
+      "classic concert", "sbs", "ebs", "arte.tv", "orf", "srf kultur", "rai cultura"
+    ]
+  },
+  {
+    label: "아티스트 공식",
+    patterns: [
+      "seong-jin cho", "yunchan lim", "hilary hahn", "yo-yo ma", "ray chen",
+      "augustin hadelich", "daniil trifonov", "yuja wang", "lang lang",
+      "khatia buniatishvili", "maxim vengerov", "anne-sophie mutter",
+      "itzhak perlman", "janine jansen", "gautier capuçon", "gautier capucon",
+      "sheku kanneh-mason", "sol gabetta", "krystian zimerman", "martha argerich",
+      "glenn gould", "daniel barenboim", "gustavo dudamel", "herbert von karajan",
+      "leonard bernstein", "claudio abbado", "simon rattle", "riccardo muti",
+      "andris nelsons", "kirill petrenko", "myung-whun chung", "kyung wha chung",
+      "sarah chang", "bomsori", "sumi jo", "richard yongjae o'neill", "yeol eum son"
+    ]
+  }
+];
+
+// 일반인 커버, 강습, 리액션, 비연주 영상 제외 패턴
+const AMATEUR_OR_NOISE_REGEX =
+  /\b(tutorial|lesson|how to play|synthesia|piano roll|midi|karaoke|backing track|sheet music|reaction|reacts|review|unboxing|vlog|practice|warm[\s-]?up|acoustic cover|guitar cover|drum cover|bass cover|ukulele|beatbox|remix|lo[\s-]?fi|lofi|8[\s-]?bit|8bit|minecraft|tiktok|shorts|amateur|high school|elementary|middle school|college recital|student recital|audition tape|learning|beginner|easy piano|slow version|piano cover|violin cover|cello cover|flute cover|one hand|first try|day \d+ of learning)\b|커버|튜토리얼|레슨|강좌|악보|리액션|연습|독학|취미|입문|쉬운|초보|학예회|발표회|콩쿨 연습/i;
 
 function decodeHtml(str) {
   if (!str) return "";
@@ -20,10 +83,7 @@ function parseIsoDurationSeconds(iso) {
   if (!iso) return 0;
   const match = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(iso);
   if (!match) return 0;
-  const h = Number(match[1] || 0);
-  const m = Number(match[2] || 0);
-  const s = Number(match[3] || 0);
-  return h * 3600 + m * 60 + s;
+  return Number(match[1] || 0) * 3600 + Number(match[2] || 0) * 60 + Number(match[3] || 0);
 }
 
 function formatDuration(iso) {
@@ -44,6 +104,45 @@ function formatViewCountKo(count) {
   }
   if (count >= 1_000) return `${count.toLocaleString("ko-KR")}회`;
   return `${count}회`;
+}
+
+function classifyChannel(channelTitle, title) {
+  const channelLower = (channelTitle || "").toLowerCase();
+  const titleLower = (title || "").toLowerCase();
+
+  for (const rule of PRO_CHANNEL_RULES) {
+    for (const pattern of rule.patterns) {
+      if (channelLower.includes(pattern)) {
+        return { isVerifiedPro: true, proBadge: rule.label, proScore: 100 };
+      }
+    }
+  }
+
+  // 공식 아티스트 음원(YouTube Music "- Topic" 채널)
+  if (channelLower.endsWith(" - topic")) {
+    return { isVerifiedPro: true, proBadge: "공식 음원", proScore: 85 };
+  }
+
+  // 채널명에는 없더라도 공식 연주 키워드 + 높은 인지도가 있는 경우
+  const hasProHint = /\b(philharmonic|symphony orchestra|sinfonieorchester|orchestre|staatskapelle|concertgebouw|festival|live at carnegie|bbc proms|live in vienna|live in berlin|full concert)\b/i.test(
+    `${channelTitle} ${title}`
+  );
+  if (hasProHint && !titleLower.includes("cover")) {
+    return { isVerifiedPro: false, proBadge: "", proScore: 30 };
+  }
+
+  return { isVerifiedPro: false, proBadge: "", proScore: 0 };
+}
+
+function isAmateurOrNoise(title, durationSeconds, durationFilter, isVerifiedPro) {
+  if (durationFilter === "any" && durationSeconds > 0 && durationSeconds < 60) {
+    return true; // Shorts 등 초단편 제외
+  }
+  if (isVerifiedPro) {
+    // 공식 채널이라도 튜토리얼·리액션·숏츠는 제외
+    return /\b(tutorial|lesson|how to play|synthesia|reaction|shorts)\b/i.test(title);
+  }
+  return AMATEUR_OR_NOISE_REGEX.test(title);
 }
 
 function buildQuery({ composer, soloist, orchestra, conductor, q }) {
@@ -93,6 +192,50 @@ function mapErrorMessage(status, bodyText) {
   };
 }
 
+function applyProFilter(allTracks, filterMode, order) {
+  const cleanTracks = allTracks.filter((t) => !t._excluded);
+  let selected;
+
+  if (filterMode === "all") {
+    selected = allTracks;
+  } else if (filterMode === "strict") {
+    selected = cleanTracks.filter((t) => t.isVerifiedPro);
+  } else {
+    // "pro" (기본): 아마추어·노이즈 제거 + 공식/전문 채널 우선 노출
+    const verified = cleanTracks.filter((t) => t.isVerifiedPro);
+    const others = cleanTracks.filter((t) => !t.isVerifiedPro);
+    selected = verified.length >= 6 ? [...verified, ...others] : cleanTracks;
+  }
+
+  // Fallback: 필터가 너무 강해서 0곡이면 비노이즈 목록으로 폴백
+  let fallbackUsed = false;
+  if (selected.length === 0 && cleanTracks.length > 0) {
+    selected = cleanTracks;
+    fallbackUsed = true;
+  }
+
+  const sorted = [...selected];
+  if (order === "viewCount") {
+    sorted.sort((a, b) => {
+      if (filterMode === "pro") {
+        // 공식/전문 채널을 먼저 묶어 보여주고, 그룹 내 인기순
+        if (a.isVerifiedPro !== b.isVerifiedPro) return b.isVerifiedPro ? 1 : -1;
+      }
+      return b.viewCount - a.viewCount;
+    });
+  } else if (order === "relevance" && filterMode === "pro") {
+    sorted.sort((a, b) => {
+      if (a.isVerifiedPro !== b.isVerifiedPro) return b.isVerifiedPro ? 1 : -1;
+      return 0;
+    });
+  }
+
+  return {
+    fallbackUsed,
+    tracks: sorted.slice(0, 18).map(({ _excluded, _proScore, ...rest }) => rest)
+  };
+}
+
 export default async function handler(req, res) {
   const apiKey = (process.env.YOUTUBE_API_KEY || "").trim();
   if (!apiKey) {
@@ -111,6 +254,7 @@ export default async function handler(req, res) {
     q = "",
     order: rawOrder = "viewCount",
     duration: rawDuration = "any",
+    filter: rawFilter = "pro",
     refresh = "false"
   } = req.query || {};
 
@@ -118,11 +262,14 @@ export default async function handler(req, res) {
   const duration = VALID_DURATIONS.has(String(rawDuration).toLowerCase())
     ? String(rawDuration).toLowerCase()
     : "any";
+  const filterMode = VALID_FILTERS.has(String(rawFilter).toLowerCase())
+    ? String(rawFilter).toLowerCase()
+    : "pro";
   const query = buildQuery({ composer, soloist, orchestra, conductor, q });
   const skipCache = refresh === "true";
 
   try {
-    // 1단계: search.list (인기순 videoId 확보)
+    // 1단계: search.list — 40개 조회해도 18개 조회와 할당량(100 units) 동일!
     const searchUrl = new URL(`${YOUTUBE_BASE}/search`);
     searchUrl.searchParams.set("part", "snippet");
     searchUrl.searchParams.set("type", "video");
@@ -130,7 +277,7 @@ export default async function handler(req, res) {
     searchUrl.searchParams.set("videoEmbeddable", "true");
     searchUrl.searchParams.set("safeSearch", "moderate");
     searchUrl.searchParams.set("order", order);
-    searchUrl.searchParams.set("maxResults", "18");
+    searchUrl.searchParams.set("maxResults", "40");
     searchUrl.searchParams.set("q", query);
     searchUrl.searchParams.set("key", apiKey);
     if (duration !== "any") {
@@ -159,16 +306,20 @@ export default async function handler(req, res) {
         query,
         order,
         duration,
+        filter: filterMode,
+        fallbackUsed: false,
+        filteredOutCount: 0,
+        verifiedCount: 0,
         cached: false,
         fetchedAt: new Date().toISOString(),
         tracks: []
       });
     }
 
-    // 2단계: videos.list (조회수·재생시간 상세 정보 묶음 조회)
+    // 2단계: videos.list (최대 50개까지 1 unit 동일)
     const videosUrl = new URL(`${YOUTUBE_BASE}/videos`);
     videosUrl.searchParams.set("part", "snippet,contentDetails,statistics");
-    videosUrl.searchParams.set("id", videoIds.join(","));
+    videosUrl.searchParams.set("id", videoIds.slice(0, 50).join(","));
     videosUrl.searchParams.set("key", apiKey);
 
     const videosResp = await fetch(videosUrl);
@@ -180,35 +331,44 @@ export default async function handler(req, res) {
     }
 
     const videosJson = await videosResp.json();
-    const tracks = (videosJson.items || [])
+    const enriched = (videosJson.items || [])
       .map((item) => {
         const snippet = item.snippet || {};
         const contentDetails = item.contentDetails || {};
         const stats = item.statistics || {};
+        const title = decodeHtml(snippet.title || "");
+        const channelTitle = decodeHtml(snippet.channelTitle || "");
         const durationIso = contentDetails.duration || "";
+        const durationSeconds = parseIsoDurationSeconds(durationIso);
         const viewCount = Number(stats.viewCount || 0);
         const likeCount = Number(stats.likeCount || 0);
+        const pro = classifyChannel(channelTitle, title);
+        const excluded = isAmateurOrNoise(title, durationSeconds, duration, pro.isVerifiedPro);
+
         return {
           videoId: item.id,
-          title: decodeHtml(snippet.title || ""),
-          channelTitle: decodeHtml(snippet.channelTitle || ""),
+          title,
+          channelTitle,
           thumbnailUrl: pickThumbnail(snippet.thumbnails),
           publishedAt: snippet.publishedAt || "",
           durationIso,
           durationFormatted: formatDuration(durationIso),
-          durationSeconds: parseIsoDurationSeconds(durationIso),
+          durationSeconds,
           viewCount,
           viewCountFormatted: formatViewCountKo(viewCount),
-          likeCount
+          likeCount,
+          isVerifiedPro: pro.isVerifiedPro,
+          proBadge: pro.proBadge,
+          _proScore: pro.proScore,
+          _excluded: excluded
         };
       })
       .filter((t) => Boolean(t.videoId));
 
-    if (order === "viewCount") {
-      tracks.sort((a, b) => b.viewCount - a.viewCount);
-    }
+    const filteredOutCount = enriched.filter((t) => t._excluded).length;
+    const { tracks, fallbackUsed } = applyProFilter(enriched, filterMode, order);
+    const verifiedCount = tracks.filter((t) => t.isVerifiedPro).length;
 
-    // Vercel Edge CDN에 7일 캐시 (YouTube search.list 일일 100회 할당량 보호)
     res.setHeader(
       "Cache-Control",
       skipCache
@@ -220,6 +380,10 @@ export default async function handler(req, res) {
       query,
       order,
       duration,
+      filter: filterMode,
+      fallbackUsed,
+      filteredOutCount,
+      verifiedCount,
       cached: false,
       fetchedAt: new Date().toISOString(),
       tracks

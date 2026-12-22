@@ -10,7 +10,7 @@ const PRESETS = [
 ];
 
 const FAVORITES_KEY = "clair_favorites_v1";
-const CACHE_PREFIX = "clair_search_cache_v1:";
+const CACHE_PREFIX = "clair_search_cache_v2:";
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const CATEGORY_LABEL = {
@@ -37,6 +37,7 @@ const state = {
     keyword: "",
     order: "viewCount",
     duration: "any",
+    proFilter: "pro",
     tracks: [],
     favorites: [],
     currentIndex: -1,
@@ -47,6 +48,7 @@ const state = {
     pendingVideoId: null,
     mobileView: "browse",
     lastBrowseTab: "COMPOSER",
+    tracksScrollY: 0,
     apiConfigured: false,
     todayCalls: 0,
     dailyLimit: 100,
@@ -58,6 +60,7 @@ const els = {
     presetList: document.getElementById("presetList"),
     selectedChips: document.getElementById("selectedChips"),
     clearAllBtn: document.getElementById("clearAllBtn"),
+    proFilterSelect: document.getElementById("proFilterSelect"),
     orderSelect: document.getElementById("orderSelect"),
     durationSelect: document.getElementById("durationSelect"),
     refreshBtn: document.getElementById("refreshBtn"),
@@ -78,7 +81,9 @@ const els = {
     npStats: document.getElementById("npStats"),
     npFavBtn: document.getElementById("npFavBtn"),
     prevBtn: document.getElementById("prevBtn"),
+    rewindBtn: document.getElementById("rewindBtn"),
     playPauseBtn: document.getElementById("playPauseBtn"),
+    forwardBtn: document.getElementById("forwardBtn"),
     nextBtn: document.getElementById("nextBtn"),
     miniPlayPauseBtn: document.getElementById("miniPlayPauseBtn"),
     miniNextBtn: document.getElementById("miniNextBtn"),
@@ -196,6 +201,11 @@ function bindEvents() {
         }
     });
 
+    els.proFilterSelect.addEventListener("change", () => {
+        state.proFilter = els.proFilterSelect.value;
+        fetchTracks(false);
+    });
+
     els.orderSelect.addEventListener("change", () => {
         state.order = els.orderSelect.value;
         fetchTracks(false);
@@ -218,6 +228,8 @@ function bindEvents() {
     });
 
     els.prevBtn.addEventListener("click", () => playRelative(-1));
+    els.rewindBtn.addEventListener("click", () => seekRelative(-15));
+    els.forwardBtn.addEventListener("click", () => seekRelative(15));
     els.nextBtn.addEventListener("click", () => playRelative(1));
     els.miniNextBtn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -240,6 +252,10 @@ function isMobileViewport() {
 }
 
 function setMobileView(view) {
+    if (isMobileViewport() && state.mobileView === "tracks" && view !== "tracks") {
+        state.tracksScrollY = window.scrollY;
+    }
+
     state.mobileView = view;
     document.body.dataset.mobileView = view;
     document.querySelectorAll(".mobile-nav-btn").forEach((btn) => {
@@ -260,8 +276,19 @@ function setMobileView(view) {
     }
 
     if (isMobileViewport()) {
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        if (view === "tracks") {
+            requestAnimationFrame(() => window.scrollTo({ top: state.tracksScrollY || 0, behavior: "auto" }));
+        } else {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
     }
+}
+
+function seekRelative(deltaSeconds) {
+    if (!state.ytReady || !state.ytPlayer || !state.currentTrack || !state.ytPlayer.getCurrentTime) return;
+    const current = Number(state.ytPlayer.getCurrentTime() || 0);
+    const target = Math.max(0, current + deltaSeconds);
+    state.ytPlayer.seekTo(target, true);
 }
 
 function togglePlayPause() {
@@ -279,6 +306,8 @@ function updatePlayPauseButtons() {
     const enabled = Boolean(state.currentTrack);
     els.playPauseBtn.textContent = icon;
     els.playPauseBtn.disabled = !enabled;
+    els.rewindBtn.disabled = !enabled;
+    els.forwardBtn.disabled = !enabled;
     els.miniPlayPauseBtn.textContent = icon;
     els.miniPlayPauseBtn.disabled = !enabled;
 }
@@ -576,10 +605,11 @@ async function fetchTracks(refresh) {
     if (state.keyword) params.set("q", state.keyword);
     params.set("order", state.order);
     params.set("duration", state.duration);
+    params.set("filter", state.proFilter);
     if (refresh) params.set("refresh", "true");
 
     const queryString = params.toString();
-    const cacheKey = `${params.get("composer") || ""}|${params.get("soloist") || ""}|${params.get("orchestra") || ""}|${params.get("conductor") || ""}|${(params.get("q") || "").toLowerCase()}|${state.order}|${state.duration}`;
+    const cacheKey = `${params.get("composer") || ""}|${params.get("soloist") || ""}|${params.get("orchestra") || ""}|${params.get("conductor") || ""}|${(params.get("q") || "").toLowerCase()}|${state.order}|${state.duration}|${state.proFilter}`;
 
     els.errorBanner.hidden = true;
     els.loadingList.hidden = false;
@@ -618,8 +648,18 @@ function applyTrackResults(data, fromLocalCache) {
     updateMobileBadges();
 
     const orderText = state.order === "viewCount" ? "인기순" : (state.order === "date" ? "최신순" : "관련도순");
+    const filterSummary = [];
+    if (typeof data.verifiedCount === "number" && data.verifiedCount > 0) {
+        filterSummary.push(`공식 ${data.verifiedCount}곡`);
+    }
+    if (typeof data.filteredOutCount === "number" && data.filteredOutCount > 0) {
+        filterSummary.push(`비전문·노이즈 ${data.filteredOutCount}개 제외`);
+    }
     els.resultsTitle.textContent = `${orderText} 연주 목록 (${state.tracks.length}곡)`;
-    els.resultsQuery.textContent = `검색어: ${data.query}`;
+    els.resultsQuery.textContent = [
+        `검색어: ${data.query}`,
+        ...filterSummary
+    ].join(" · ");
     els.cacheBadge.hidden = false;
     els.cacheBadge.className = `cache-badge ${fromLocalCache ? "hit" : "live"}`;
     els.cacheBadge.textContent = fromLocalCache ? "캐시됨 · 할당량 0" : "실시간 조회 (CDN 캐싱)";
@@ -642,20 +682,26 @@ function renderTrackList() {
 
         const row = document.createElement("div");
         row.className = `track-row${isPlaying ? " playing" : ""}`;
+        const proBadgeHtml = track.isVerifiedPro
+            ? `<span class="pro-badge" title="${escapeAttr(track.proBadge || "공식 채널")}">${escapeHtml(track.proBadge || "공식")}</span>`
+            : "";
+
         row.innerHTML = `
             <div class="thumb-wrap">
                 <img src="${escapeAttr(track.thumbnailUrl)}" alt="" loading="lazy">
+                ${isPlaying ? `<div class="playing-indicator">▶ 재생 중</div>` : ""}
                 ${track.durationFormatted ? `<span class="duration-pill">${escapeHtml(track.durationFormatted)}</span>` : ""}
             </div>
             <div class="track-info">
                 <div class="track-title">${escapeHtml(track.title)}</div>
                 <div class="track-sub">
+                    ${proBadgeHtml}
                     <span>${escapeHtml(track.channelTitle)}</span>
                     <span>·</span>
                     <span class="track-views">${escapeHtml(track.viewCountFormatted)}</span>
                 </div>
             </div>
-            <button type="button" class="fav-btn${isSaved ? " saved" : ""}" title="즐겨찾기">${isSaved ? "♥" : "♡"}</button>
+            <button type="button" class="fav-btn${isSaved ? " saved" : ""}" title="즐겨찾기" aria-label="즐겨찾기">${isSaved ? "♥" : "♡"}</button>
         `;
 
         row.addEventListener("click", (e) => {
@@ -697,6 +743,11 @@ function playTrack(track, index) {
         els.miniThumbPlaceholder.hidden = false;
     }
 
+    // 모바일에서 영상이 visible 상태가 된 뒤에 재생 요청 (iOS/Android 자동재생 차단 완화)
+    if (isMobileViewport() && state.mobileView !== "player") {
+        setMobileView("player");
+    }
+
     updateNowPlayingFavButton();
     updateTransportButtons();
     updatePlayPauseButtons();
@@ -705,10 +756,6 @@ function playTrack(track, index) {
         state.ytPlayer.loadVideoById(track.videoId);
     } else {
         state.pendingVideoId = track.videoId;
-    }
-
-    if (isMobileViewport()) {
-        setMobileView("player");
     }
 
     renderTrackList();

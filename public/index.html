@@ -14,7 +14,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Noto+Sans+KR:wght@300;400;500;600;700&family=Noto+Serif+KR:wght@400;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/styles.css?v=3">
 </head>
 <body data-mobile-view="browse">
 <div class="ambient-glow"></div>
@@ -50,6 +50,11 @@
         <span class="empty-chip-hint">아래에서 작곡가, 독주자, 오케스트라, 지휘자를 자유롭게 선택해 보세요</span>
     </div>
     <div class="filter-controls">
+        <select id="proFilterSelect" aria-label="연주자 필터">
+            <option value="pro" selected>전문 연주만 (추천)</option>
+            <option value="strict">공식 채널만</option>
+            <option value="all">전체 보기</option>
+        </select>
         <select id="orderSelect" aria-label="정렬 기준">
             <option value="viewCount" selected>인기순 (조회수)</option>
             <option value="relevance">관련도순</option>
@@ -122,21 +127,23 @@
 
                 <div class="np-actions">
                     <div class="transport-group">
-                        <button type="button" id="prevBtn" class="btn-icon" title="이전 곡" disabled>⏮</button>
-                        <button type="button" id="playPauseBtn" class="btn-icon btn-play" title="재생 / 일시정지" disabled>▶</button>
-                        <button type="button" id="nextBtn" class="btn-icon" title="다음 곡" disabled>⏭</button>
+                        <button type="button" id="prevBtn" class="btn-icon" title="이전 곡" aria-label="이전 곡" disabled>⏮</button>
+                        <button type="button" id="rewindBtn" class="btn-icon btn-seek" title="15초 뒤로" aria-label="15초 뒤로" disabled>-15</button>
+                        <button type="button" id="playPauseBtn" class="btn-icon btn-play" title="재생 / 일시정지" aria-label="재생 또는 일시정지" disabled>▶</button>
+                        <button type="button" id="forwardBtn" class="btn-icon btn-seek" title="15초 앞으로" aria-label="15초 앞으로" disabled>+15</button>
+                        <button type="button" id="nextBtn" class="btn-icon" title="다음 곡" aria-label="다음 곡" disabled>⏭</button>
+                    </div>
+                    <div class="link-group">
                         <label class="toggle-auto">
                             <input type="checkbox" id="autoNextToggle" checked>
                             <span>자동 다음곡</span>
                         </label>
-                    </div>
-                    <div class="link-group">
                         <button type="button" id="npFavBtn" class="btn-ghost" disabled>♡ 보관</button>
                         <a id="openYouTubeBtn" class="btn-outline disabled" target="_blank" rel="noopener noreferrer">YouTube에서 열기 ↗</a>
                     </div>
                 </div>
                 <p id="embedNotice" class="embed-notice" hidden>
-                    일부 음반사 영상은 저작권 정책으로 외부 임베드 재생이 제한될 수 있습니다. 재생되지 않으면 <strong>YouTube에서 열기</strong>를 이용해 주세요.
+                    모바일 브라우저 정책상 자동재생이 멈추거나 임베드가 제한된 영상은 영상의 ▶ 버튼을 한 번 누르거나 <strong>YouTube에서 열기</strong>로 바로 감상하세요.
                 </p>
             </div>
         </div>
@@ -190,6 +197,6 @@
 </footer>
 
 <script src="https://www.youtube.com/iframe_api"></script>
-<script src="/app.js"></script>
+<script src="/app.js?v=3"></script>
 </body>
 </html>
