@@ -83,7 +83,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "지원하지 않는 공식 채널입니다.", status: 400 });
   }
 
-  const perChannelLimit = targets.length === 1 ? 18 : 6;
+  const perChannelLimit = targets.length === 1 ? 50 : 8;
 
   try {
     // 1단계: 각 공식 채널 업로드 재생목록에서 최신 영상 ID 조회 (1 unit / 채널)
@@ -179,9 +179,9 @@ export default async function handler(req, res) {
       })
       // 60초 미만 Shorts 및 임베드 불가 제외
       .filter((t) => t.videoId && t.embeddable && (t.durationSeconds === 0 || t.durationSeconds >= 60))
-      // 최신 업로드순 정렬
+      // 최신 업로드순 정렬 (최대 50곡)
       .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime())
-      .slice(0, 24);
+      .slice(0, 50);
 
     // 6시간 Vercel Edge CDN 캐시 (검색 할당량 0 소모!)
     res.setHeader(

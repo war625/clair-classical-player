@@ -235,7 +235,7 @@ function applyProFilter(allTracks, filterMode, order) {
 
   return {
     fallbackUsed,
-    tracks: sorted.slice(0, 18).map(({ _excluded, _proScore, ...rest }) => rest)
+    tracks: sorted.slice(0, 50).map(({ _excluded, _proScore, ...rest }) => rest)
   };
 }
 
@@ -273,7 +273,7 @@ export default async function handler(req, res) {
   const skipCache = refresh === "true";
 
   try {
-    // 1단계: search.list — 40개 조회해도 18개 조회와 할당량(100 units) 동일!
+    // 1단계: search.list — 50개(API 단일 호출 최대치) 조회해도 할당량(100 units) 동일!
     const searchUrl = new URL(`${YOUTUBE_BASE}/search`);
     searchUrl.searchParams.set("part", "snippet");
     searchUrl.searchParams.set("type", "video");
@@ -281,7 +281,7 @@ export default async function handler(req, res) {
     searchUrl.searchParams.set("videoEmbeddable", "true");
     searchUrl.searchParams.set("safeSearch", "moderate");
     searchUrl.searchParams.set("order", order);
-    searchUrl.searchParams.set("maxResults", "40");
+    searchUrl.searchParams.set("maxResults", "50");
     searchUrl.searchParams.set("q", query);
     searchUrl.searchParams.set("key", apiKey);
     if (duration !== "any") {
