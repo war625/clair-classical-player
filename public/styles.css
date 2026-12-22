@@ -2002,6 +2002,17 @@ a.btn-outline {
 }
 
 @media (min-width: 769px) {
+    .latest-channel-bar {
+        align-items: flex-start;
+    }
+
+    .latest-channel-chips {
+        flex-wrap: wrap;
+        overflow-x: visible;
+        mask-image: none;
+        -webkit-mask-image: none;
+    }
+
     .sheet-backdrop {
         align-items: center;
         padding: 20px;

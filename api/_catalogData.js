@@ -14,7 +14,10 @@ export const composers = [
   { id: "ravel", category: "COMPOSER", nameKo: "라벨", nameEn: "Maurice Ravel", queryTerm: "Ravel", subtitle: "인상주의 · 프랑스", signature: "볼레로 · 라 발스 · 죽은 왕녀를 위한 파반느", initials: "MR", accentColor: "#5e6e8f", suggestedWorks: ["볼레로", "다프니스와 클로에", "피아노 협주곡 G장조", "라 발스"] },
   { id: "sibelius", category: "COMPOSER", nameKo: "시벨리우스", nameEn: "Jean Sibelius", queryTerm: "Sibelius", subtitle: "후기 낭만 · 핀란드", signature: "바이올린 협주곡 · 핀란디아 · 교향곡 2번", initials: "JS", accentColor: "#52737c", suggestedWorks: ["바이올린 협주곡", "핀란디아", "교향곡 2번", "교향곡 5번"] },
   { id: "liszt", category: "COMPOSER", nameKo: "리스트", nameEn: "Franz Liszt", queryTerm: "Liszt", subtitle: "낭만 · 헝가리", signature: "라 캄파넬라 · 사랑의 꿈 · 헝가리 광시곡 2번", initials: "FL", accentColor: "#8a5a68", suggestedWorks: ["라 캄파넬라", "사랑의 꿈", "헝가리 광시곡 2번", "피아노 소나타 b단조"] },
-  { id: "mendelssohn", category: "COMPOSER", nameKo: "멘델스존", nameEn: "Felix Mendelssohn", queryTerm: "Mendelssohn", subtitle: "낭만 · 독일", signature: "바이올린 협주곡 · 한여름 밤의 꿈 · 이탈리아 교향곡", initials: "FM", accentColor: "#6f8564", suggestedWorks: ["바이올린 협주곡", "교향곡 4번 이탈리아", "한여름 밤의 꿈"] }
+  { id: "mendelssohn", category: "COMPOSER", nameKo: "멘델스존", nameEn: "Felix Mendelssohn", queryTerm: "Mendelssohn", subtitle: "낭만 · 독일", signature: "바이올린 협주곡 · 한여름 밤의 꿈 · 이탈리아 교향곡", initials: "FM", accentColor: "#6f8564", suggestedWorks: ["바이올린 협주곡", "교향곡 4번 이탈리아", "한여름 밤의 꿈"] },
+  { id: "gershwin", category: "COMPOSER", nameKo: "조지 거슈윈", nameEn: "George Gershwin", queryTerm: "George Gershwin", subtitle: "근현대 · 미국", signature: "랩소디 인 블루 · 파리의 미국인 · 서머타임", initials: "GG", accentColor: "#5e7a9a", suggestedWorks: ["Rhapsody in Blue", "An American in Paris", "Summertime", "Piano Concerto in F"] },
+  { id: "piazzolla", category: "COMPOSER", nameKo: "피아졸라", nameEn: "Astor Piazzolla", queryTerm: "Astor Piazzolla", subtitle: "누에보 탱고 · 아르헨티나", signature: "리베르탱고 · 오블리비온 · 아디오스 노니노", initials: "AP", accentColor: "#a85a60", suggestedWorks: ["Libertango", "Oblivion", "Adios Nonino", "Four Seasons of Buenos Aires"] },
+  { id: "handel", category: "COMPOSER", nameKo: "헨델", nameEn: "George Frideric Handel", queryTerm: "Handel", subtitle: "바로크 · 독일/영국", signature: "메시아 · 수상음악 · 왕궁의 불꽃놀이 · 울게 하소서", initials: "GH", accentColor: "#b8904d", suggestedWorks: ["Messiah", "Water Music", "Lascia ch'io pianga", "Sarabande", "Royal Fireworks"] }
 ];
 
 export const soloists = [
@@ -29,7 +32,8 @@ export const soloists = [
   { id: "itzhak-perlman", category: "SOLOIST", nameKo: "이차크 펄만", nameEn: "Itzhak Perlman", queryTerm: "Itzhak Perlman", subtitle: "바이올린 · 이스라엘/미국", signature: "따뜻하고 깊은 선율 · 쉰들러 리스트 · 차이콥스키", initials: "IP", accentColor: "#8c7450", suggestedWorks: ["Schindler's List", "Tchaikovsky Violin Concerto", "Brahms Violin Concerto"] },
   { id: "anne-sophie-mutter", category: "SOLOIST", nameKo: "안네조피 무터", nameEn: "Anne-Sophie Mutter", queryTerm: "Anne-Sophie Mutter", subtitle: "바이올린 · 독일", signature: "카라얀의 애제자 · 베토벤 · 브람스 · 비발디", initials: "AM", accentColor: "#995c68", suggestedWorks: ["Beethoven Violin Concerto", "Vivaldi Four Seasons", "Carmen Fantasy"] },
   { id: "kyung-wha-chung", category: "SOLOIST", nameKo: "정경화", nameEn: "Kyung Wha Chung", queryTerm: "Kyung Wha Chung", subtitle: "바이올린 · 대한민국", signature: "강렬하고 시적인 해석 · 브루흐 · 시벨리우스 · 바흐", initials: "KC", accentColor: "#687a70", suggestedWorks: ["Sibelius Violin Concerto", "Bruch Violin Concerto", "Tchaikovsky Violin Concerto"] },
-  { id: "ray-chen", category: "SOLOIST", nameKo: "레이 첸", nameEn: "Ray Chen", queryTerm: "Ray Chen", subtitle: "바이올린 · 호주/대만", signature: "생동감 넘치는 현대적 명연주 · 멘델스존 · 차이콥스키", initials: "RC", accentColor: "#5b7485", suggestedWorks: ["Tchaikovsky Violin Concerto", "Mendelssohn Violin Concerto", "Sibelius"] }
+  { id: "ray-chen", category: "SOLOIST", nameKo: "레이 첸", nameEn: "Ray Chen", queryTerm: "Ray Chen", subtitle: "바이올린 · 호주/대만", signature: "생동감 넘치는 현대적 명연주 · 멘델스존 · 차이콥스키", initials: "RC", accentColor: "#5b7485", suggestedWorks: ["Tchaikovsky Violin Concerto", "Mendelssohn Violin Concerto", "Sibelius"] },
+  { id: "yeol-eum-son", category: "SOLOIST", nameKo: "손열음", nameEn: "Yeol Eum Son", queryTerm: "Yeol Eum Son", subtitle: "피아노 · 대한민국", signature: "탁월한 테크닉과 통찰 · 모차르트 · 라흐마니노프 · 카푸스틴", initials: "YS", accentColor: "#b88a68", suggestedWorks: ["Mozart Piano Concerto", "Rachmaninoff", "Kapustin", "Chopin"] }
 ];
 
 export const orchestras = [
