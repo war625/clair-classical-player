@@ -1132,8 +1132,8 @@ function createTrackRow(track, isSaved, onSelect) {
             <div class="track-title">${escapeHtml(track.title)}</div>
             <div class="track-sub">
                 ${proBadgeHtml}
-                <span>${escapeHtml(track.channelTitle)}</span>
-                <span>·</span>
+                <span class="track-channel">${escapeHtml(track.channelTitle)}</span>
+                <span class="track-dot">·</span>
                 <span class="track-views">${escapeHtml(track.viewCountFormatted)}</span>
             </div>
         </div>
