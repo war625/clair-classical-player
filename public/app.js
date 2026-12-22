@@ -9,16 +9,32 @@ const PRESETS = [
     { label: "드보르자크 × 두다멜", composer: "dvorak", conductor: "dudamel", q: "New World" }
 ];
 
-const FAVORITES_KEY = "clair_favorites_v1";
-const CACHE_PREFIX = "clair_search_cache_v2:";
-const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const OFFICIAL_CHANNELS = [
+    { id: "all", name: "전체 공식" },
+    { id: "berlin-phil", name: "베를린 필" },
+    { id: "dg", name: "DG" },
+    { id: "dw-classical", name: "DW Classical" },
+    { id: "hr-sinfonie", name: "hr-Sinfonie" },
+    { id: "warner", name: "Warner" },
+    { id: "decca", name: "Decca" },
+    { id: "medici", name: "medici.tv" }
+];
 
-const CATEGORY_LABEL = {
-    COMPOSER: "작곡가",
-    SOLOIST: "독주자",
-    ORCHESTRA: "오케스트라",
-    CONDUCTOR: "지휘자"
-};
+const FAVORITES_KEY = "clair_favorites_v1";
+const HISTORY_KEY = "clair_history_v1";
+const CUSTOM_ARTISTS_KEY = "clair_custom_artists_v1";
+const CACHE_PREFIX = "clair_search_cache_v2:";
+const LATEST_CACHE_PREFIX = "clair_latest_cache_v1:";
+const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const LATEST_TTL_MS = 2 * 60 * 60 * 1000;
+const MAX_HISTORY = 30;
+
+const CHOSEONG = [
+    "ㄱ", "ㄲ", "ㄴ", "ㄷ", "ㄸ", "ㄹ", "ㅁ", "ㅂ", "ㅃ", "ㅅ",
+    "ㅆ", "ㅇ", "ㅈ", "ㅉ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ"
+];
+
+const CUSTOM_COLORS = ["#8db38a", "#c9a461", "#7a89a8", "#a8766f", "#8d79a3", "#5e8f8c"];
 
 const state = {
     catalog: {
@@ -27,7 +43,10 @@ const state = {
         ORCHESTRA: [],
         CONDUCTOR: []
     },
+    customArtists: [],
     activeTab: "COMPOSER",
+    libraryTab: "favorites",
+    catalogFilter: "",
     selected: {
         composer: null,
         soloist: null,
@@ -39,7 +58,10 @@ const state = {
     duration: "any",
     proFilter: "pro",
     tracks: [],
+    latestChannel: "all",
+    latestTracks: [],
     favorites: [],
+    history: [],
     currentIndex: -1,
     currentTrack: null,
     ytPlayer: null,
@@ -49,9 +71,13 @@ const state = {
     mobileView: "browse",
     lastBrowseTab: "COMPOSER",
     tracksScrollY: 0,
+    customModalCategory: "COMPOSER",
+    compareSelection: {
+        conductor: null,
+        orchestra: null,
+        soloist: null
+    },
     apiConfigured: false,
-    todayCalls: 0,
-    dailyLimit: 100,
     cacheCount: 0
 };
 
@@ -66,9 +92,26 @@ const els = {
     refreshBtn: document.getElementById("refreshBtn"),
     searchForm: document.getElementById("searchForm"),
     keywordInput: document.getElementById("keywordInput"),
+    catalogToolbar: document.getElementById("catalogToolbar"),
+    catalogFilterInput: document.getElementById("catalogFilterInput"),
+    catalogFilterClear: document.getElementById("catalogFilterClear"),
+    openAddArtistBtn: document.getElementById("openAddArtistBtn"),
+    latestChannelBar: document.getElementById("latestChannelBar"),
+    latestChannelChips: document.getElementById("latestChannelChips"),
+    refreshLatestBtn: document.getElementById("refreshLatestBtn"),
+    latestFeedInline: document.getElementById("latestFeedInline"),
+    latestLoading: document.getElementById("latestLoading"),
+    latestError: document.getElementById("latestError"),
+    latestTrackList: document.getElementById("latestTrackList"),
+    librarySubTabs: document.getElementById("librarySubTabs"),
+    subCountFav: document.getElementById("subCountFav"),
+    subCountHistory: document.getElementById("subCountHistory"),
+    clearHistoryBtn: document.getElementById("clearHistoryBtn"),
     catalogGrid: document.getElementById("catalogGrid"),
     suggestedWorksBar: document.getElementById("suggestedWorksBar"),
     favoritesEmpty: document.getElementById("favoritesEmpty"),
+    favoritesEmptyTitle: document.getElementById("favoritesEmptyTitle"),
+    favoritesEmptyDesc: document.getElementById("favoritesEmptyDesc"),
     trackList: document.getElementById("trackList"),
     resultsTitle: document.getElementById("resultsTitle"),
     resultsQuery: document.getElementById("resultsQuery"),
@@ -79,6 +122,7 @@ const els = {
     npTitle: document.getElementById("npTitle"),
     npChannel: document.getElementById("npChannel"),
     npStats: document.getElementById("npStats"),
+    compareBtn: document.getElementById("compareBtn"),
     npFavBtn: document.getElementById("npFavBtn"),
     prevBtn: document.getElementById("prevBtn"),
     rewindBtn: document.getElementById("rewindBtn"),
@@ -101,7 +145,20 @@ const els = {
     countSoloist: document.getElementById("countSoloist"),
     countOrchestra: document.getElementById("countOrchestra"),
     countConductor: document.getElementById("countConductor"),
-    countFavorites: document.getElementById("countFavorites")
+    countFavorites: document.getElementById("countFavorites"),
+    // Modals
+    addArtistModal: document.getElementById("addArtistModal"),
+    addArtistForm: document.getElementById("addArtistForm"),
+    customNameKo: document.getElementById("customNameKo"),
+    customQueryTerm: document.getElementById("customQueryTerm"),
+    customSubtitle: document.getElementById("customSubtitle"),
+    compareModal: document.getElementById("compareModal"),
+    compareWorkInput: document.getElementById("compareWorkInput"),
+    compareConductors: document.getElementById("compareConductors"),
+    compareOrchestras: document.getElementById("compareOrchestras"),
+    compareSoloists: document.getElementById("compareSoloists"),
+    compareAllBtn: document.getElementById("compareAllBtn"),
+    compareGoBtn: document.getElementById("compareGoBtn")
 };
 
 // YouTube IFrame API callback
@@ -147,12 +204,17 @@ window.onYouTubeIframeAPIReady = function () {
 
 async function init() {
     renderPresets();
+    renderLatestChannelChips();
+    loadCustomArtists();
+    loadFavorites();
+    loadHistory();
     bindEvents();
-    await Promise.all([loadCatalog(), loadFavorites()]);
+    await loadCatalog();
+    updateCategoryCounts();
     renderCatalog();
     renderSelectedChips();
 
-    // Load initial popular list with a classic centerpiece
+    // Load initial popular centerpiece
     applyPreset(PRESETS[0]);
 }
 
@@ -168,6 +230,22 @@ function renderPresets() {
     });
 }
 
+function renderLatestChannelChips() {
+    els.latestChannelChips.innerHTML = "";
+    OFFICIAL_CHANNELS.forEach((ch) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `latest-chip${state.latestChannel === ch.id ? " active" : ""}`;
+        btn.textContent = ch.name;
+        btn.addEventListener("click", () => {
+            state.latestChannel = ch.id;
+            renderLatestChannelChips();
+            fetchLatestFeed(false);
+        });
+        els.latestChannelChips.appendChild(btn);
+    });
+}
+
 function bindEvents() {
     document.querySelectorAll(".tab-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -177,18 +255,74 @@ function bindEvents() {
             if (state.activeTab !== "FAVORITES") {
                 state.lastBrowseTab = state.activeTab;
             }
+            if (state.activeTab === "LATEST") {
+                fetchLatestFeed(false);
+            }
             renderCatalog();
         });
     });
 
     document.querySelectorAll(".mobile-nav-btn").forEach((btn) => {
+        btn.addEventListener("click", () => setMobileView(btn.dataset.mobileTab));
+    });
+
+    document.querySelectorAll(".seg-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
-            setMobileView(btn.dataset.mobileTab);
+            state.libraryTab = btn.dataset.libraryTab;
+            document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+            renderCatalog();
         });
     });
 
-    els.miniExpandArea.addEventListener("click", () => {
-        setMobileView("player");
+    els.clearHistoryBtn.addEventListener("click", () => {
+        state.history = [];
+        writeStorageJson(HISTORY_KEY, []);
+        updateLibraryCounts();
+        renderCatalog();
+    });
+
+    els.miniExpandArea.addEventListener("click", () => setMobileView("player"));
+
+    // 카탈로그 실시간 필터 (한글/영문/초성)
+    els.catalogFilterInput.addEventListener("input", () => {
+        state.catalogFilter = els.catalogFilterInput.value.trim();
+        els.catalogFilterClear.hidden = !state.catalogFilter;
+        renderCatalog();
+    });
+
+    els.catalogFilterClear.addEventListener("click", () => {
+        state.catalogFilter = "";
+        els.catalogFilterInput.value = "";
+        els.catalogFilterClear.hidden = true;
+        renderCatalog();
+    });
+
+    // 공식 채널 최신 명연주 새로고침
+    els.refreshLatestBtn.addEventListener("click", () => fetchLatestFeed(true));
+
+    // 나만의 음악가 추가 모달
+    els.openAddArtistBtn.addEventListener("click", openAddArtistModal);
+    document.querySelectorAll("#customCategoryPick .pick-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+            state.customModalCategory = chip.dataset.cat;
+            document.querySelectorAll("#customCategoryPick .pick-chip").forEach((c) => c.classList.toggle("active", c === chip));
+        });
+    });
+    els.addArtistForm.addEventListener("submit", handleAddCustomArtist);
+
+    // 같은 곡 다른 해석 비교 모달
+    els.compareBtn.addEventListener("click", openCompareModal);
+    els.compareAllBtn.addEventListener("click", () => executeCompare(true));
+    els.compareGoBtn.addEventListener("click", () => executeCompare(false));
+
+    // 모달 닫기 (버튼 & 배경 클릭)
+    document.querySelectorAll("[data-close-modal]").forEach((btn) => {
+        btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
+    });
+    document.querySelectorAll(".sheet-backdrop").forEach((backdrop) => {
+        backdrop.addEventListener("click", (e) => {
+            if (e.target === backdrop) backdrop.hidden = true;
+        });
     });
 
     els.searchForm.addEventListener("submit", (e) => {
@@ -196,9 +330,7 @@ function bindEvents() {
         state.keyword = els.keywordInput.value.trim();
         renderSelectedChips();
         fetchTracks(false);
-        if (isMobileViewport()) {
-            setMobileView("tracks");
-        }
+        if (isMobileViewport()) setMobileView("tracks");
     });
 
     els.proFilterSelect.addEventListener("change", () => {
@@ -241,9 +373,7 @@ function bindEvents() {
         togglePlayPause();
     });
     els.npFavBtn.addEventListener("click", () => {
-        if (state.currentTrack) {
-            toggleFavorite(state.currentTrack);
-        }
+        if (state.currentTrack) toggleFavorite(state.currentTrack);
     });
 }
 
@@ -287,8 +417,7 @@ function setMobileView(view) {
 function seekRelative(deltaSeconds) {
     if (!state.ytReady || !state.ytPlayer || !state.currentTrack || !state.ytPlayer.getCurrentTime) return;
     const current = Number(state.ytPlayer.getCurrentTime() || 0);
-    const target = Math.max(0, current + deltaSeconds);
-    state.ytPlayer.seekTo(target, true);
+    state.ytPlayer.seekTo(Math.max(0, current + deltaSeconds), true);
 }
 
 function togglePlayPause() {
@@ -308,57 +437,94 @@ function updatePlayPauseButtons() {
     els.playPauseBtn.disabled = !enabled;
     els.rewindBtn.disabled = !enabled;
     els.forwardBtn.disabled = !enabled;
+    els.compareBtn.disabled = !enabled;
     els.miniPlayPauseBtn.textContent = icon;
     els.miniPlayPauseBtn.disabled = !enabled;
 }
 
 function updateMobileBadges() {
-    if (els.mobileTracksBadge) {
-        els.mobileTracksBadge.textContent = state.tracks.length;
-        els.mobileTracksBadge.hidden = state.tracks.length === 0;
-    }
-    if (els.mobileFavBadge) {
-        els.mobileFavBadge.textContent = state.favorites.length;
-        els.mobileFavBadge.hidden = state.favorites.length === 0;
-    }
+    els.mobileTracksBadge.textContent = state.tracks.length;
+    els.mobileTracksBadge.hidden = state.tracks.length === 0;
+    els.mobileFavBadge.textContent = state.favorites.length;
+    els.mobileFavBadge.hidden = state.favorites.length === 0;
 }
 
-async function loadCatalog() {
-    const res = await fetch("/api/catalog");
-    if (!res.ok) return;
-    const data = await res.json();
-    state.catalog.COMPOSER = data.composers || [];
-    state.catalog.SOLOIST = data.soloists || [];
-    state.catalog.ORCHESTRA = data.orchestras || [];
-    state.catalog.CONDUCTOR = data.conductors || [];
-    state.apiConfigured = Boolean(data.apiConfigured);
-    state.todayCalls = data.todaySearchCalls || 0;
-    state.dailyLimit = data.dailySearchLimit || 100;
-    state.cacheCount = data.cacheEntryCount || 0;
-
-    els.countComposer.textContent = state.catalog.COMPOSER.length;
-    els.countSoloist.textContent = state.catalog.SOLOIST.length;
-    els.countOrchestra.textContent = state.catalog.ORCHESTRA.length;
-    els.countConductor.textContent = state.catalog.CONDUCTOR.length;
-    updateQuotaBadge();
+function updateLibraryCounts() {
+    els.countFavorites.textContent = state.favorites.length;
+    els.subCountFav.textContent = state.favorites.length;
+    els.subCountHistory.textContent = state.history.length;
+    updateMobileBadges();
 }
 
-function readLocalFavorites() {
+function updateCategoryCounts() {
+    els.countComposer.textContent = getCategoryItems("COMPOSER").length;
+    els.countSoloist.textContent = getCategoryItems("SOLOIST").length;
+    els.countOrchestra.textContent = getCategoryItems("ORCHESTRA").length;
+    els.countConductor.textContent = getCategoryItems("CONDUCTOR").length;
+}
+
+function getCategoryItems(category) {
+    const custom = state.customArtists.filter((a) => a.category === category);
+    const builtIn = state.catalog[category] || [];
+    return [...custom, ...builtIn];
+}
+
+function findCatalogItem(category, id) {
+    if (!id) return null;
+    return getCategoryItems(category).find((item) => item.id === id) || null;
+}
+
+// === Storage helpers ===
+function readStorageJson(key, fallback) {
     try {
-        const raw = localStorage.getItem(FAVORITES_KEY);
-        const parsed = raw ? JSON.parse(raw) : [];
-        return Array.isArray(parsed) ? parsed : [];
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
     } catch {
-        return [];
+        return fallback;
     }
 }
 
-function writeLocalFavorites(list) {
+function writeStorageJson(key, value) {
     try {
-        localStorage.setItem(FAVORITES_KEY, JSON.stringify(list));
+        localStorage.setItem(key, JSON.stringify(value));
     } catch {
         // ignore quota errors
     }
+}
+
+function loadCustomArtists() {
+    const list = readStorageJson(CUSTOM_ARTISTS_KEY, []);
+    state.customArtists = Array.isArray(list) ? list : [];
+}
+
+function loadFavorites() {
+    const list = readStorageJson(FAVORITES_KEY, []);
+    state.favorites = Array.isArray(list) ? list : [];
+    updateLibraryCounts();
+}
+
+function loadHistory() {
+    const list = readStorageJson(HISTORY_KEY, []);
+    state.history = Array.isArray(list) ? list : [];
+    updateLibraryCounts();
+}
+
+function recordHistory(track) {
+    const entry = {
+        videoId: track.videoId,
+        title: track.title,
+        channelTitle: track.channelTitle || "",
+        thumbnailUrl: track.thumbnailUrl || "",
+        durationFormatted: track.durationFormatted || "",
+        viewCount: track.viewCount || 0,
+        viewCountFormatted: track.viewCountFormatted || "",
+        isVerifiedPro: Boolean(track.isVerifiedPro),
+        proBadge: track.proBadge || "",
+        playedAt: new Date().toISOString()
+    };
+    state.history = [entry, ...state.history.filter((h) => h.videoId !== track.videoId)].slice(0, MAX_HISTORY);
+    writeStorageJson(HISTORY_KEY, state.history);
+    updateLibraryCounts();
 }
 
 function getLocalCacheCount() {
@@ -374,36 +540,29 @@ function getLocalCacheCount() {
     }
 }
 
-function readLocalSearchCache(cacheKey) {
-    try {
-        const raw = localStorage.getItem(CACHE_PREFIX + cacheKey);
-        if (!raw) return null;
-        const entry = JSON.parse(raw);
-        if (!entry || !entry.savedAt || Date.now() - entry.savedAt > CACHE_TTL_MS) {
-            localStorage.removeItem(CACHE_PREFIX + cacheKey);
-            return null;
-        }
-        return entry.data;
-    } catch {
+function readTimedCache(key, ttlMs) {
+    const entry = readStorageJson(key, null);
+    if (!entry || !entry.savedAt || Date.now() - entry.savedAt > ttlMs) {
+        try { localStorage.removeItem(key); } catch {}
         return null;
     }
+    return entry.data;
 }
 
-function writeLocalSearchCache(cacheKey, data) {
-    try {
-        localStorage.setItem(
-            CACHE_PREFIX + cacheKey,
-            JSON.stringify({ savedAt: Date.now(), data })
-        );
-    } catch {
-        // ignore storage full
-    }
+function writeTimedCache(key, data) {
+    writeStorageJson(key, { savedAt: Date.now(), data });
 }
 
-async function loadFavorites() {
-    state.favorites = readLocalFavorites();
-    els.countFavorites.textContent = state.favorites.length;
-    updateMobileBadges();
+async function loadCatalog() {
+    const res = await fetch("/api/catalog");
+    if (!res.ok) return;
+    const data = await res.json();
+    state.catalog.COMPOSER = data.composers || [];
+    state.catalog.SOLOIST = data.soloists || [];
+    state.catalog.ORCHESTRA = data.orchestras || [];
+    state.catalog.CONDUCTOR = data.conductors || [];
+    state.apiConfigured = Boolean(data.apiConfigured);
+    updateQuotaBadge();
 }
 
 function updateQuotaBadge() {
@@ -417,6 +576,253 @@ function updateQuotaBadge() {
     els.quotaBadge.textContent = `CDN + 로컬 캐시 ${state.cacheCount}건`;
 }
 
+// === 초성 추출 & 카탈로그 실시간 필터 ===
+function getChoseong(str) {
+    let result = "";
+    for (const ch of String(str || "")) {
+        const code = ch.charCodeAt(0);
+        if (code >= 0xac00 && code <= 0xd7a3) {
+            result += CHOSEONG[Math.floor((code - 0xac00) / 588)];
+        } else {
+            result += ch;
+        }
+    }
+    return result;
+}
+
+function matchesCatalogFilter(item, query) {
+    if (!query) return true;
+    const q = query.toLowerCase().replace(/\s+/g, "");
+    const haystack = [item.nameKo, item.nameEn, item.queryTerm, item.subtitle, item.signature]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .replace(/\s+/g, "");
+    if (haystack.includes(q)) return true;
+    // 초성 검색 (예: ㅂㅌㅂ -> 베토벤)
+    const cho = getChoseong(item.nameKo).replace(/\s+/g, "");
+    return cho.includes(q);
+}
+
+// === 나만의 음악가·오케스트라 추가 ===
+function openAddArtistModal() {
+    const defaultCat = ["COMPOSER", "SOLOIST", "ORCHESTRA", "CONDUCTOR"].includes(state.activeTab)
+        ? state.activeTab
+        : "COMPOSER";
+    state.customModalCategory = defaultCat;
+    document.querySelectorAll("#customCategoryPick .pick-chip").forEach((c) => {
+        c.classList.toggle("active", c.dataset.cat === defaultCat);
+    });
+    els.addArtistForm.reset();
+    els.addArtistModal.hidden = false;
+    setTimeout(() => els.customNameKo.focus(), 80);
+}
+
+function closeModal(id) {
+    const el = document.getElementById(id);
+    if (el) el.hidden = true;
+}
+
+function makeInitials(nameKo, queryTerm) {
+    const clean = (queryTerm || nameKo || "MY").trim();
+    const words = clean.split(/\s+/).filter(Boolean);
+    if (words.length >= 2) {
+        return (words[0][0] + words[words.length - 1][0]).toUpperCase();
+    }
+    return clean.slice(0, 2).toUpperCase();
+}
+
+function handleAddCustomArtist(e) {
+    e.preventDefault();
+    const nameKo = els.customNameKo.value.trim();
+    const queryTerm = els.customQueryTerm.value.trim();
+    const subtitle = els.customSubtitle.value.trim() || "내가 추가한 아티스트";
+    if (!nameKo || !queryTerm) return;
+
+    const category = state.customModalCategory;
+    const item = {
+        id: `custom-${Date.now()}`,
+        category,
+        nameKo,
+        nameEn: queryTerm,
+        queryTerm,
+        subtitle,
+        signature: `직접 추가 · 검색어 "${queryTerm}"`,
+        initials: makeInitials(nameKo, queryTerm),
+        accentColor: CUSTOM_COLORS[state.customArtists.length % CUSTOM_COLORS.length],
+        suggestedWorks: [],
+        isCustom: true
+    };
+
+    state.customArtists.unshift(item);
+    writeStorageJson(CUSTOM_ARTISTS_KEY, state.customArtists);
+    updateCategoryCounts();
+    closeModal("addArtistModal");
+
+    // 해당 탭으로 이동해 바로 선택 & 검색!
+    state.activeTab = category;
+    state.lastBrowseTab = category;
+    document.querySelectorAll(".tab-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === category);
+    });
+    state.selected[category.toLowerCase()] = item;
+    state.catalogFilter = "";
+    els.catalogFilterInput.value = "";
+    els.catalogFilterClear.hidden = true;
+    renderSelectedChips();
+    renderCatalog();
+    fetchTracks(false);
+    if (isMobileViewport()) setMobileView("tracks");
+}
+
+function deleteCustomArtist(id) {
+    state.customArtists = state.customArtists.filter((a) => a.id !== id);
+    writeStorageJson(CUSTOM_ARTISTS_KEY, state.customArtists);
+    for (const key of ["composer", "soloist", "orchestra", "conductor"]) {
+        if (state.selected[key] && state.selected[key].id === id) {
+            state.selected[key] = null;
+        }
+    }
+    updateCategoryCounts();
+    renderSelectedChips();
+    renderCatalog();
+}
+
+// === 같은 곡, 다른 지휘자·오케스트라 비교 ===
+function extractCoreWork(title) {
+    let cleaned = String(title || "");
+    // 괄호/파이프 뒤 연주자 정보 제거
+    cleaned = cleaned.split(/\s*[|｜]\s*/)[0];
+    cleaned = cleaned.replace(/\[[^\]]*\]|\([^)]*(?:live|full|hd|4k|remaster|official|audio|video|concert|proms)[^)]*\)/gi, " ");
+    // "X conducts Y" 형태
+    const conductsMatch = /\bconducts?\s+(.+)/i.exec(cleaned);
+    if (conductsMatch) cleaned = conductsMatch[1];
+    // 대시 앞 독주자 이름 제거 (예: SEONG-JIN CHO – Piano Concerto...)
+    cleaned = cleaned.replace(/^[^–—\-]{3,40}\s+[–—]\s+/, "");
+    // 불필요한 단어 정리
+    cleaned = cleaned
+        .replace(/\b(official video|official audio|full concert|full symphony|hd|4k|remastered)\b/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    if (cleaned.length > 52) {
+        cleaned = cleaned.slice(0, 52).replace(/\s+\S*$/, "");
+    }
+    // 현재 작곡가가 선택되어 있는데 곡명에 작곡가가 없으면 붙이기
+    const composer = state.selected.composer;
+    if (composer && !cleaned.toLowerCase().includes(composer.queryTerm.toLowerCase())) {
+        cleaned = `${composer.queryTerm} ${cleaned}`.trim();
+    }
+    return cleaned || title.slice(0, 40);
+}
+
+function openCompareModal() {
+    if (!state.currentTrack) return;
+    els.compareWorkInput.value = extractCoreWork(state.currentTrack.title);
+    state.compareSelection = { conductor: null, orchestra: null, soloist: null };
+    renderCompareChips();
+    els.compareModal.hidden = false;
+}
+
+function renderCompareChips() {
+    renderCompareGroup(els.compareConductors, "conductor", getCategoryItems("CONDUCTOR").slice(0, 10));
+    renderCompareGroup(els.compareOrchestras, "orchestra", getCategoryItems("ORCHESTRA").slice(0, 8));
+    renderCompareGroup(els.compareSoloists, "soloist", getCategoryItems("SOLOIST").slice(0, 8));
+}
+
+function renderCompareGroup(container, key, items) {
+    container.innerHTML = "";
+    items.forEach((item) => {
+        const isSelected = state.compareSelection[key]?.id === item.id;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `compare-chip${isSelected ? " active" : ""}`;
+        btn.textContent = item.nameKo;
+        btn.addEventListener("click", () => {
+            state.compareSelection[key] = isSelected ? null : item;
+            renderCompareChips();
+        });
+        container.appendChild(btn);
+    });
+}
+
+function executeCompare(allVersions) {
+    const work = els.compareWorkInput.value.trim();
+    if (!work) return;
+
+    state.selected = {
+        composer: null,
+        soloist: allVersions ? null : state.compareSelection.soloist,
+        orchestra: allVersions ? null : state.compareSelection.orchestra,
+        conductor: allVersions ? null : state.compareSelection.conductor
+    };
+    state.keyword = work;
+    els.keywordInput.value = work;
+    state.order = "viewCount";
+    els.orderSelect.value = "viewCount";
+
+    closeModal("compareModal");
+    renderSelectedChips();
+    renderCatalog();
+    fetchTracks(false);
+    if (isMobileViewport()) setMobileView("tracks");
+}
+
+// === 공식 채널 최신 명연주 ===
+async function fetchLatestFeed(refresh) {
+    const cacheKey = `${LATEST_CACHE_PREFIX}${state.latestChannel}`;
+    els.latestError.hidden = true;
+    els.latestLoading.hidden = false;
+    els.latestTrackList.innerHTML = "";
+
+    if (!refresh) {
+        const hit = readTimedCache(cacheKey, LATEST_TTL_MS);
+        if (hit) {
+            state.latestTracks = hit.tracks || [];
+            renderLatestTrackList();
+            els.latestLoading.hidden = true;
+            return;
+        }
+    }
+
+    try {
+        const params = new URLSearchParams({ channel: state.latestChannel });
+        if (refresh) params.set("refresh", "true");
+        const res = await fetch(`/api/latest?${params.toString()}`);
+        const data = await res.json();
+        if (!res.ok) {
+            throw new Error(data.error || "최신 명연주를 불러오지 못했습니다.");
+        }
+        writeTimedCache(cacheKey, data);
+        state.latestTracks = data.tracks || [];
+        renderLatestTrackList();
+    } catch (err) {
+        els.latestError.hidden = false;
+        els.latestError.textContent = err.message;
+    } finally {
+        els.latestLoading.hidden = true;
+    }
+}
+
+function renderLatestTrackList() {
+    els.latestTrackList.innerHTML = "";
+    if (state.latestTracks.length === 0) {
+        els.latestTrackList.innerHTML = `<div class="empty-state" style="margin:12px;"><p>표시할 최신 명연주가 없습니다.</p><span>잠시 후 다시 시도하거나 다른 공식 채널을 선택해 보세요.</span></div>`;
+        return;
+    }
+    const favSet = new Set(state.favorites.map((f) => f.videoId));
+    state.latestTracks.forEach((track, idx) => {
+        const row = createTrackRow(track, favSet.has(track.videoId), () => {
+            // 이전/다음 곡이 최신 피드를 자연스럽게 이어가도록
+            state.tracks = [...state.latestTracks];
+            updateMobileBadges();
+            playTrack(track, idx);
+        });
+        els.latestTrackList.appendChild(row);
+    });
+}
+
+// === Presets & Selection ===
 function applyPreset(preset) {
     state.selected = {
         composer: findCatalogItem("COMPOSER", preset.composer),
@@ -435,48 +841,61 @@ function applyPreset(preset) {
     }
 }
 
-function findCatalogItem(category, id) {
-    if (!id) return null;
-    return state.catalog[category].find((item) => item.id === id) || null;
-}
-
 function renderCatalog() {
     els.catalogGrid.innerHTML = "";
+    const isLatest = state.activeTab === "LATEST";
+    const isFavorites = state.activeTab === "FAVORITES";
 
-    if (state.activeTab === "FAVORITES") {
+    els.catalogToolbar.hidden = isLatest || isFavorites;
+    els.latestChannelBar.hidden = !isLatest;
+    els.latestFeedInline.hidden = !isLatest;
+    els.librarySubTabs.hidden = !isFavorites;
+    els.catalogGrid.hidden = isLatest;
+
+    if (isLatest) {
         els.suggestedWorksBar.hidden = true;
-        if (state.favorites.length === 0) {
+        els.favoritesEmpty.hidden = true;
+        return;
+    }
+
+    if (isFavorites) {
+        els.suggestedWorksBar.hidden = true;
+        const isHistory = state.libraryTab === "history";
+        const list = isHistory ? state.history : state.favorites;
+        els.clearHistoryBtn.hidden = !isHistory || state.history.length === 0;
+
+        if (list.length === 0) {
             els.favoritesEmpty.hidden = false;
+            els.favoritesEmptyTitle.textContent = isHistory
+                ? "최근 들은 곡이 아직 없습니다."
+                : "아직 저장한 연주가 없습니다.";
+            els.favoritesEmptyDesc.textContent = isHistory
+                ? "연주를 재생하면 이곳에 최대 30곡까지 자동으로 기록됩니다."
+                : "마음에 드는 영상 옆의 하트 버튼을 눌러 나만의 클래식 보관함을 만들어 보세요.";
             return;
         }
+
         els.favoritesEmpty.hidden = true;
-        state.favorites.forEach((fav) => {
+        list.forEach((item) => {
             const card = document.createElement("button");
             card.type = "button";
             card.className = "artist-card";
+            const timeLabel = isHistory && item.playedAt ? formatRelativeTime(item.playedAt) : "";
             card.innerHTML = `
                 <div class="card-head">
-                    <div class="thumb-wrap" style="width:74px;">
-                        <img src="${escapeAttr(fav.thumbnailUrl)}" alt="">
-                        ${fav.durationFormatted ? `<span class="duration-pill">${escapeHtml(fav.durationFormatted)}</span>` : ""}
+                    <div class="thumb-wrap" style="width:82px;">
+                        <img src="${escapeAttr(item.thumbnailUrl)}" alt="">
+                        ${item.durationFormatted ? `<span class="duration-pill">${escapeHtml(item.durationFormatted)}</span>` : ""}
                     </div>
                     <div style="min-width:0;">
-                        <div class="artist-name-ko" style="font-size:13.5px;">${escapeHtml(fav.title)}</div>
-                        <div class="artist-sub" style="margin-top:3px;">${escapeHtml(fav.channelTitle)}</div>
+                        <div class="artist-name-ko" style="font-size:13.5px; white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${escapeHtml(item.title)}</div>
+                        <div class="artist-sub" style="margin-top:3px;">${escapeHtml(item.channelTitle)}</div>
                     </div>
                 </div>
-                <div class="artist-sig">${escapeHtml(fav.viewCountFormatted || "")} · 클릭하여 바로 재생</div>
+                <div class="artist-sig">${[escapeHtml(item.viewCountFormatted || ""), timeLabel ? `최근 재생: ${timeLabel}` : "클릭하여 바로 재생"].filter(Boolean).join(" · ")}</div>
             `;
             card.addEventListener("click", () => {
-                playTrack({
-                    videoId: fav.videoId,
-                    title: fav.title,
-                    channelTitle: fav.channelTitle,
-                    thumbnailUrl: fav.thumbnailUrl,
-                    durationFormatted: fav.durationFormatted,
-                    viewCount: fav.viewCount,
-                    viewCountFormatted: fav.viewCountFormatted
-                }, -1);
+                playTrack(item, -1);
             });
             els.catalogGrid.appendChild(card);
         });
@@ -486,7 +905,15 @@ function renderCatalog() {
     els.favoritesEmpty.hidden = true;
     const key = state.activeTab.toLowerCase();
     const selectedItem = state.selected[key];
-    const items = state.catalog[state.activeTab] || [];
+    const allItems = getCategoryItems(state.activeTab);
+    const items = allItems.filter((item) => matchesCatalogFilter(item, state.catalogFilter));
+
+    if (items.length === 0) {
+        els.favoritesEmpty.hidden = false;
+        els.favoritesEmptyTitle.textContent = "찾는 음악가·단체가 없습니다.";
+        els.favoritesEmptyDesc.textContent = `위 "+ 추가" 버튼으로 "${state.catalogFilter}"을(를) 직접 등록해 바로 들어보세요.`;
+        return;
+    }
 
     items.forEach((item) => {
         const isSelected = selectedItem && selectedItem.id === item.id;
@@ -494,18 +921,26 @@ function renderCatalog() {
         card.type = "button";
         card.className = `artist-card${isSelected ? " selected" : ""}`;
         card.innerHTML = `
+            ${item.isCustom ? `<span class="card-delete-btn" role="button" tabindex="0" title="삭제" aria-label="삭제">×</span>` : ""}
             <div class="card-head">
                 <div class="monogram" style="background: linear-gradient(135deg, ${escapeAttr(item.accentColor)}, #2a241f);">
                     ${escapeHtml(item.initials)}
                 </div>
-                <div style="min-width:0;">
-                    <div class="artist-name-ko">${escapeHtml(item.nameKo)}</div>
+                <div style="min-width:0; flex:1;">
+                    <div class="artist-name-ko">${escapeHtml(item.nameKo)}${item.isCustom ? `<span class="my-badge">MY</span>` : ""}</div>
                     <div class="artist-name-en">${escapeHtml(item.nameEn)}</div>
                 </div>
             </div>
             <div class="artist-sub">${escapeHtml(item.subtitle)}</div>
             <div class="artist-sig">${escapeHtml(item.signature)}</div>
         `;
+        if (item.isCustom) {
+            const delBtn = card.querySelector(".card-delete-btn");
+            delBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                deleteCustomArtist(item.id);
+            });
+        }
         card.addEventListener("click", () => toggleSelection(key, item));
         els.catalogGrid.appendChild(card);
     });
@@ -519,7 +954,13 @@ function renderSuggestedWorks() {
         state.selected.composer ||
         state.selected.soloist;
 
-    if (!activeItem || !activeItem.suggestedWorks || activeItem.suggestedWorks.length === 0 || state.activeTab === "FAVORITES") {
+    if (
+        !activeItem ||
+        !activeItem.suggestedWorks ||
+        activeItem.suggestedWorks.length === 0 ||
+        state.activeTab === "FAVORITES" ||
+        state.activeTab === "LATEST"
+    ) {
         els.suggestedWorksBar.hidden = true;
         return;
     }
@@ -536,6 +977,7 @@ function renderSuggestedWorks() {
             els.keywordInput.value = work;
             renderSelectedChips();
             fetchTracks(false);
+            if (isMobileViewport()) setMobileView("tracks");
         });
         els.suggestedWorksBar.appendChild(chip);
     });
@@ -598,10 +1040,18 @@ function renderSelectedChips() {
 
 async function fetchTracks(refresh) {
     const params = new URLSearchParams();
-    if (state.selected.composer) params.set("composer", state.selected.composer.id);
-    if (state.selected.soloist) params.set("soloist", state.selected.soloist.id);
-    if (state.selected.orchestra) params.set("orchestra", state.selected.orchestra.id);
-    if (state.selected.conductor) params.set("conductor", state.selected.conductor.id);
+    const extraTerms = [];
+
+    for (const key of ["composer", "soloist", "orchestra", "conductor"]) {
+        const item = state.selected[key];
+        if (!item) continue;
+        if (item.isCustom) {
+            extraTerms.push(item.queryTerm);
+        } else {
+            params.set(key, item.id);
+        }
+    }
+    if (extraTerms.length > 0) params.set("extra", extraTerms.join(" "));
     if (state.keyword) params.set("q", state.keyword);
     params.set("order", state.order);
     params.set("duration", state.duration);
@@ -609,7 +1059,7 @@ async function fetchTracks(refresh) {
     if (refresh) params.set("refresh", "true");
 
     const queryString = params.toString();
-    const cacheKey = `${params.get("composer") || ""}|${params.get("soloist") || ""}|${params.get("orchestra") || ""}|${params.get("conductor") || ""}|${(params.get("q") || "").toLowerCase()}|${state.order}|${state.duration}|${state.proFilter}`;
+    const cacheKey = `${CACHE_PREFIX}${params.get("composer") || ""}|${params.get("soloist") || ""}|${params.get("orchestra") || ""}|${params.get("conductor") || ""}|${(params.get("extra") || "").toLowerCase()}|${(params.get("q") || "").toLowerCase()}|${state.order}|${state.duration}|${state.proFilter}`;
 
     els.errorBanner.hidden = true;
     els.loadingList.hidden = false;
@@ -617,7 +1067,7 @@ async function fetchTracks(refresh) {
     els.cacheBadge.hidden = true;
 
     if (!refresh) {
-        const localHit = readLocalSearchCache(cacheKey);
+        const localHit = readTimedCache(cacheKey, CACHE_TTL_MS);
         if (localHit) {
             applyTrackResults(localHit, true);
             els.loadingList.hidden = true;
@@ -632,7 +1082,7 @@ async function fetchTracks(refresh) {
             throw new Error(data.error || "연주 목록을 불러오지 못했습니다.");
         }
 
-        writeLocalSearchCache(cacheKey, data);
+        writeTimedCache(cacheKey, data);
         applyTrackResults(data, Boolean(data.cached));
     } catch (err) {
         els.errorBanner.hidden = false;
@@ -656,15 +1106,49 @@ function applyTrackResults(data, fromLocalCache) {
         filterSummary.push(`비전문·노이즈 ${data.filteredOutCount}개 제외`);
     }
     els.resultsTitle.textContent = `${orderText} 연주 목록 (${state.tracks.length}곡)`;
-    els.resultsQuery.textContent = [
-        `검색어: ${data.query}`,
-        ...filterSummary
-    ].join(" · ");
+    els.resultsQuery.textContent = [`검색어: ${data.query}`, ...filterSummary].join(" · ");
     els.cacheBadge.hidden = false;
     els.cacheBadge.className = `cache-badge ${fromLocalCache ? "hit" : "live"}`;
     els.cacheBadge.textContent = fromLocalCache ? "캐시됨 · 할당량 0" : "실시간 조회 (CDN 캐싱)";
 
     renderTrackList();
+}
+
+function createTrackRow(track, isSaved, onSelect) {
+    const isPlaying = state.currentTrack && state.currentTrack.videoId === track.videoId;
+    const row = document.createElement("div");
+    row.className = `track-row${isPlaying ? " playing" : ""}`;
+    const proBadgeHtml = track.isVerifiedPro
+        ? `<span class="pro-badge" title="${escapeAttr(track.proBadge || "공식 채널")}">${escapeHtml(track.proBadge || "공식")}</span>`
+        : "";
+
+    row.innerHTML = `
+        <div class="thumb-wrap">
+            <img src="${escapeAttr(track.thumbnailUrl)}" alt="" loading="lazy">
+            ${isPlaying ? `<div class="playing-indicator">▶ 재생 중</div>` : ""}
+            ${track.durationFormatted ? `<span class="duration-pill">${escapeHtml(track.durationFormatted)}</span>` : ""}
+        </div>
+        <div class="track-info">
+            <div class="track-title">${escapeHtml(track.title)}</div>
+            <div class="track-sub">
+                ${proBadgeHtml}
+                <span>${escapeHtml(track.channelTitle)}</span>
+                <span>·</span>
+                <span class="track-views">${escapeHtml(track.viewCountFormatted)}</span>
+            </div>
+        </div>
+        <button type="button" class="fav-btn${isSaved ? " saved" : ""}" title="즐겨찾기" aria-label="즐겨찾기">${isSaved ? "♥" : "♡"}</button>
+    `;
+
+    row.addEventListener("click", (e) => {
+        if (e.target.closest(".fav-btn")) return;
+        onSelect();
+    });
+    row.querySelector(".fav-btn").addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleFavorite(track);
+    });
+    return row;
 }
 
 function renderTrackList() {
@@ -675,52 +1159,15 @@ function renderTrackList() {
     }
 
     const favSet = new Set(state.favorites.map((f) => f.videoId));
-
     state.tracks.forEach((track, idx) => {
-        const isPlaying = state.currentTrack && state.currentTrack.videoId === track.videoId;
-        const isSaved = favSet.has(track.videoId);
-
-        const row = document.createElement("div");
-        row.className = `track-row${isPlaying ? " playing" : ""}`;
-        const proBadgeHtml = track.isVerifiedPro
-            ? `<span class="pro-badge" title="${escapeAttr(track.proBadge || "공식 채널")}">${escapeHtml(track.proBadge || "공식")}</span>`
-            : "";
-
-        row.innerHTML = `
-            <div class="thumb-wrap">
-                <img src="${escapeAttr(track.thumbnailUrl)}" alt="" loading="lazy">
-                ${isPlaying ? `<div class="playing-indicator">▶ 재생 중</div>` : ""}
-                ${track.durationFormatted ? `<span class="duration-pill">${escapeHtml(track.durationFormatted)}</span>` : ""}
-            </div>
-            <div class="track-info">
-                <div class="track-title">${escapeHtml(track.title)}</div>
-                <div class="track-sub">
-                    ${proBadgeHtml}
-                    <span>${escapeHtml(track.channelTitle)}</span>
-                    <span>·</span>
-                    <span class="track-views">${escapeHtml(track.viewCountFormatted)}</span>
-                </div>
-            </div>
-            <button type="button" class="fav-btn${isSaved ? " saved" : ""}" title="즐겨찾기" aria-label="즐겨찾기">${isSaved ? "♥" : "♡"}</button>
-        `;
-
-        row.addEventListener("click", (e) => {
-            if (e.target.closest(".fav-btn")) return;
-            playTrack(track, idx);
-        });
-
-        row.querySelector(".fav-btn").addEventListener("click", (e) => {
-            e.stopPropagation();
-            toggleFavorite(track);
-        });
-
-        els.trackList.appendChild(row);
+        els.trackList.appendChild(createTrackRow(track, favSet.has(track.videoId), () => playTrack(track, idx)));
     });
 }
 
 function playTrack(track, index) {
     state.currentTrack = track;
     state.currentIndex = index;
+    recordHistory(track);
 
     els.playerPlaceholder.classList.add("hidden");
     els.embedNotice.hidden = false;
@@ -743,7 +1190,6 @@ function playTrack(track, index) {
         els.miniThumbPlaceholder.hidden = false;
     }
 
-    // 모바일에서 영상이 visible 상태가 된 뒤에 재생 요청 (iOS/Android 자동재생 차단 완화)
     if (isMobileViewport() && state.mobileView !== "player") {
         setMobileView("player");
     }
@@ -759,6 +1205,9 @@ function playTrack(track, index) {
     }
 
     renderTrackList();
+    if (state.activeTab === "LATEST") {
+        renderLatestTrackList();
+    }
 }
 
 function playRelative(delta) {
@@ -782,7 +1231,7 @@ function updateNowPlayingFavButton() {
     els.npFavBtn.classList.toggle("active", saved);
 }
 
-async function toggleFavorite(track) {
+function toggleFavorite(track) {
     const exists = state.favorites.some((f) => f.videoId === track.videoId);
     if (exists) {
         state.favorites = state.favorites.filter((f) => f.videoId !== track.videoId);
@@ -798,15 +1247,24 @@ async function toggleFavorite(track) {
             savedAt: new Date().toISOString()
         });
     }
-    writeLocalFavorites(state.favorites);
-
-    els.countFavorites.textContent = state.favorites.length;
-    updateMobileBadges();
+    writeStorageJson(FAVORITES_KEY, state.favorites);
+    updateLibraryCounts();
     updateNowPlayingFavButton();
     renderTrackList();
-    if (state.activeTab === "FAVORITES") {
-        renderCatalog();
-    }
+    if (state.activeTab === "LATEST") renderLatestTrackList();
+    if (state.activeTab === "FAVORITES") renderCatalog();
+}
+
+function formatRelativeTime(iso) {
+    const diffMs = Date.now() - new Date(iso).getTime();
+    const min = Math.floor(diffMs / 60000);
+    if (min < 1) return "방금 전";
+    if (min < 60) return `${min}분 전`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr}시간 전`;
+    const day = Math.floor(hr / 24);
+    if (day === 1) return "어제";
+    return `${day}일 전`;
 }
 
 function escapeHtml(str) {

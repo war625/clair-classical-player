@@ -1555,3 +1555,449 @@ a.btn-outline {
         display: none;
     }
 }
+
+/* === v5: Custom artists, Library sub-tabs, Catalog filter, Official latest feed, Compare sheet === */
+.tab-btn-latest {
+    color: var(--gold-bright);
+    border-color: rgba(207, 168, 98, 0.25);
+}
+
+.tab-btn-latest.active {
+    background: linear-gradient(135deg, rgba(230, 197, 128, 0.24), rgba(207, 168, 98, 0.14));
+    border-color: var(--gold);
+}
+
+.catalog-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.catalog-search-wrap {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+
+.catalog-search-wrap input {
+    width: 100%;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 9px 32px 9px 13px;
+    border-radius: 999px;
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+.catalog-search-wrap input:focus {
+    border-color: var(--gold);
+}
+
+.catalog-search-wrap input::placeholder {
+    color: var(--text-dim);
+}
+
+.input-clear-btn {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-muted);
+    font-size: 15px;
+    display: grid;
+    place-items: center;
+}
+
+.btn-add-artist {
+    flex-shrink: 0;
+    background: var(--gold-soft);
+    border: 1px solid rgba(207, 168, 98, 0.48);
+    color: var(--gold-bright);
+    padding: 9px 14px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.btn-add-artist:hover {
+    background: rgba(207, 168, 98, 0.24);
+}
+
+.btn-xs {
+    padding: 5px 10px;
+    font-size: 11.5px;
+}
+
+/* Custom user-added badge & delete button */
+.my-badge {
+    display: inline-block;
+    font-size: 9.5px;
+    font-weight: 700;
+    color: #16120e;
+    background: #8db38a;
+    padding: 1px 5px;
+    border-radius: 999px;
+    margin-left: 5px;
+    vertical-align: middle;
+}
+
+.card-delete-btn {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 1px solid rgba(212, 114, 106, 0.36);
+    background: rgba(20, 16, 13, 0.9);
+    color: #f0b5b0;
+    font-size: 14px;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+    z-index: 2;
+}
+
+.artist-card.selected .card-delete-btn {
+    right: 54px;
+}
+
+/* Latest official feed bar */
+.latest-channel-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.latest-channel-chips {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    flex: 1;
+    min-width: 0;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+}
+
+.latest-channel-chips::-webkit-scrollbar {
+    display: none;
+}
+
+.latest-chip {
+    flex-shrink: 0;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.latest-chip.active {
+    background: var(--gold-soft);
+    border-color: var(--gold);
+    color: var(--gold-bright);
+    font-weight: 500;
+}
+
+.latest-feed-inline {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+}
+
+.latest-track-list {
+    max-height: none;
+}
+
+/* Library sub-tabs (Favorites / Recent History) */
+.library-subtabs {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+}
+
+.segmented-control {
+    display: inline-flex;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 3px;
+    gap: 2px;
+}
+
+.seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.seg-btn.active {
+    background: var(--gold-soft);
+    color: var(--gold-bright);
+    font-weight: 600;
+}
+
+.seg-btn span {
+    font-size: 11px;
+    opacity: 0.8;
+    margin-left: 3px;
+}
+
+/* Compare button */
+.btn-compare {
+    background: rgba(207, 168, 98, 0.14);
+    border: 1px solid rgba(207, 168, 98, 0.48);
+    color: var(--gold-bright);
+    padding: 7px 12px;
+    border-radius: 999px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.btn-compare:hover:not(:disabled) {
+    background: rgba(207, 168, 98, 0.24);
+}
+
+.btn-compare:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+/* Bottom-Sheet Modals (Mobile-first!) */
+.sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: rgba(0, 0, 0, 0.68);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0;
+}
+
+.bottom-sheet {
+    width: 100%;
+    max-width: 560px;
+    max-height: 88vh;
+    overflow-y: auto;
+    background: #181512;
+    border: 1px solid rgba(207, 168, 98, 0.32);
+    border-radius: 22px 22px 0 0;
+    padding: 10px 18px calc(20px + env(safe-area-inset-bottom));
+    box-shadow: 0 -16px 50px rgba(0, 0, 0, 0.6);
+    animation: sheetUp 0.22s ease-out;
+}
+
+@keyframes sheetUp {
+    from { transform: translateY(36px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+}
+
+.sheet-handle {
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.2);
+    margin: 0 auto 12px;
+}
+
+.sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+}
+
+.sheet-header h3 {
+    font-family: "Noto Serif KR", Georgia, serif;
+    font-size: 16.5px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.sheet-close {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-muted);
+    font-size: 20px;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+}
+
+.sheet-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.field-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--gold);
+}
+
+.field-group input {
+    width: 100%;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 11px 14px;
+    border-radius: 12px;
+    font-size: 16px;
+    outline: none;
+}
+
+.field-group input:focus {
+    border-color: var(--gold);
+}
+
+.field-hint {
+    font-size: 11px;
+    color: var(--text-dim);
+}
+
+.category-pick-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+}
+
+.pick-chip {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    padding: 9px 6px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    font-weight: 500;
+}
+
+.pick-chip.active {
+    background: var(--gold-soft);
+    border-color: var(--gold);
+    color: var(--gold-bright);
+}
+
+.compare-chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.compare-chip {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    padding: 7px 12px;
+    border-radius: 999px;
+    font-size: 12.5px;
+}
+
+.compare-chip.active {
+    background: var(--gold-soft);
+    border-color: var(--gold);
+    color: var(--gold-bright);
+    font-weight: 600;
+}
+
+.sheet-actions {
+    display: grid;
+    grid-template-columns: 1fr 1.4fr;
+    gap: 10px;
+    margin-top: 4px;
+}
+
+.sheet-btn {
+    min-height: 46px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+}
+
+@media (min-width: 769px) {
+    .sheet-backdrop {
+        align-items: center;
+        padding: 20px;
+    }
+
+    .bottom-sheet {
+        border-radius: 20px;
+        padding: 18px 22px 22px;
+    }
+
+    .sheet-handle {
+        display: none;
+    }
+}
+
+@media (max-width: 768px) {
+    .catalog-search-wrap input {
+        font-size: 16px;
+        padding: 9px 34px 9px 13px;
+    }
+
+    .btn-add-artist {
+        min-height: 40px;
+        padding: 8px 13px;
+    }
+
+    .link-group {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .toggle-auto {
+        grid-column: 1 / -1;
+        justify-content: center;
+        padding: 2px 0;
+    }
+
+    .btn-compare {
+        grid-column: 1 / -1;
+        min-height: 44px;
+        font-size: 13.5px;
+    }
+
+    body[data-mobile-view="favorites"] .library-subtabs {
+        display: flex !important;
+    }
+
+    body[data-mobile-view="favorites"] .catalog-toolbar,
+    body[data-mobile-view="favorites"] .latest-channel-bar,
+    body[data-mobile-view="favorites"] .latest-feed-inline {
+        display: none !important;
+    }
+}

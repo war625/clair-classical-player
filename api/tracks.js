@@ -145,11 +145,14 @@ function isAmateurOrNoise(title, durationSeconds, durationFilter, isVerifiedPro)
   return AMATEUR_OR_NOISE_REGEX.test(title);
 }
 
-function buildQuery({ composer, soloist, orchestra, conductor, q }) {
+function buildQuery({ composer, soloist, orchestra, conductor, extra, q }) {
   const parts = [];
   for (const id of [composer, soloist, orchestra, conductor]) {
     const item = findById(id);
     if (item) parts.push(item.queryTerm);
+  }
+  if (extra && String(extra).trim()) {
+    parts.push(String(extra).trim().replace(/\s+/g, " "));
   }
   if (q && q.trim()) {
     parts.push(q.trim().replace(/\s+/g, " "));
@@ -251,6 +254,7 @@ export default async function handler(req, res) {
     soloist = "",
     orchestra = "",
     conductor = "",
+    extra = "",
     q = "",
     order: rawOrder = "viewCount",
     duration: rawDuration = "any",
@@ -265,7 +269,7 @@ export default async function handler(req, res) {
   const filterMode = VALID_FILTERS.has(String(rawFilter).toLowerCase())
     ? String(rawFilter).toLowerCase()
     : "pro";
-  const query = buildQuery({ composer, soloist, orchestra, conductor, q });
+  const query = buildQuery({ composer, soloist, orchestra, conductor, extra, q });
   const skipCache = refresh === "true";
 
   try {
