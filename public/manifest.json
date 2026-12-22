@@ -1,0 +1,18 @@
+{
+  "name": "Clair · 클래식 감상실",
+  "short_name": "Clair",
+  "description": "작곡가 · 독주자 · 오케스트라 · 지휘자 조합으로 듣는 클래식 유튜브 플레이어",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#110f0d",
+  "theme_color": "#110f0d",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
