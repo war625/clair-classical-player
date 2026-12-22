@@ -25,7 +25,8 @@ const HISTORY_KEY = "clair_history_v1";
 const CUSTOM_ARTISTS_KEY = "clair_custom_artists_v1";
 const CACHE_PREFIX = "clair_search_cache_v2:";
 const LATEST_CACHE_PREFIX = "clair_latest_cache_v2:";
-const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const AUTO_SEARCH_KEY = "clair_auto_search_v1";
+const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const LATEST_TTL_MS = 2 * 60 * 60 * 1000;
 const MAX_HISTORY = 30;
 
@@ -78,13 +79,17 @@ const state = {
         soloist: null
     },
     apiConfigured: false,
-    cacheCount: 0
+    cacheCount: 0,
+    autoSearch: false,
+    pendingSearch: false
 };
 
 const els = {
     quotaBadge: document.getElementById("quotaBadge"),
     presetList: document.getElementById("presetList"),
     selectedChips: document.getElementById("selectedChips"),
+    applyComboBtn: document.getElementById("applyComboBtn"),
+    autoSearchToggle: document.getElementById("autoSearchToggle"),
     clearAllBtn: document.getElementById("clearAllBtn"),
     proFilterSelect: document.getElementById("proFilterSelect"),
     orderSelect: document.getElementById("orderSelect"),
@@ -203,19 +208,33 @@ window.onYouTubeIframeAPIReady = function () {
 };
 
 async function init() {
+    state.autoSearch = readStorageJson(AUTO_SEARCH_KEY, false) === true;
     renderPresets();
     renderLatestChannelChips();
     loadCustomArtists();
     loadFavorites();
     loadHistory();
     bindEvents();
+    updateAutoSearchButton();
     await loadCatalog();
     updateCategoryCounts();
     renderCatalog();
     renderSelectedChips();
 
-    // Load initial popular centerpiece
-    applyPreset(PRESETS[0]);
+    // 첫 진입 시 불필요한 API 호출 방지: 프리셋 0번이 캐시에 있으면 즉시 표시, 없으면 선택 칩만 세팅!
+    const first = PRESETS[0];
+    state.selected = {
+        composer: findCatalogItem("COMPOSER", first.composer),
+        soloist: findCatalogItem("SOLOIST", first.soloist),
+        orchestra: findCatalogItem("ORCHESTRA", first.orchestra),
+        conductor: findCatalogItem("CONDUCTOR", first.conductor)
+    };
+    state.keyword = first.q || "";
+    els.keywordInput.value = state.keyword;
+    renderSelectedChips();
+    renderCatalog();
+    renderSuggestedWorks();
+    requestTracksOrPrompt(false, true);
 }
 
 function renderPresets() {
@@ -333,19 +352,33 @@ function bindEvents() {
         if (isMobileViewport()) setMobileView("tracks");
     });
 
+    els.applyComboBtn.addEventListener("click", () => {
+        fetchTracks(false);
+        if (isMobileViewport()) setMobileView("tracks");
+    });
+
+    els.autoSearchToggle.addEventListener("click", () => {
+        state.autoSearch = !state.autoSearch;
+        writeStorageJson(AUTO_SEARCH_KEY, state.autoSearch);
+        updateAutoSearchButton();
+        if (state.autoSearch && state.pendingSearch) {
+            fetchTracks(false);
+        }
+    });
+
     els.proFilterSelect.addEventListener("change", () => {
         state.proFilter = els.proFilterSelect.value;
-        fetchTracks(false);
+        requestTracksOrPrompt(false, false);
     });
 
     els.orderSelect.addEventListener("change", () => {
         state.order = els.orderSelect.value;
-        fetchTracks(false);
+        requestTracksOrPrompt(false, false);
     });
 
     els.durationSelect.addEventListener("change", () => {
         state.duration = els.durationSelect.value;
-        fetchTracks(false);
+        requestTracksOrPrompt(false, false);
     });
 
     els.refreshBtn.addEventListener("click", () => fetchTracks(true));
@@ -354,6 +387,8 @@ function bindEvents() {
         state.selected = { composer: null, soloist: null, orchestra: null, conductor: null };
         state.keyword = "";
         els.keywordInput.value = "";
+        state.pendingSearch = false;
+        updateApplyComboButton();
         renderSelectedChips();
         renderCatalog();
         renderSuggestedWorks();
@@ -983,6 +1018,69 @@ function renderSuggestedWorks() {
     });
 }
 
+function updateAutoSearchButton() {
+    els.autoSearchToggle.textContent = state.autoSearch ? "자동검색 ON" : "절약 모드 (수동검색)";
+    els.autoSearchToggle.classList.toggle("on", state.autoSearch);
+}
+
+function updateApplyComboButton() {
+    const hasAny = Boolean(
+        state.selected.composer ||
+        state.selected.soloist ||
+        state.selected.orchestra ||
+        state.selected.conductor ||
+        state.keyword
+    );
+    els.applyComboBtn.hidden = !(state.pendingSearch && hasAny);
+}
+
+function buildCurrentSearchParams(refresh) {
+    const params = new URLSearchParams();
+    const extraTerms = [];
+
+    for (const key of ["composer", "soloist", "orchestra", "conductor"]) {
+        const item = state.selected[key];
+        if (!item) continue;
+        if (item.isCustom) {
+            extraTerms.push(item.queryTerm);
+        } else {
+            params.set(key, item.id);
+        }
+    }
+    if (extraTerms.length > 0) params.set("extra", extraTerms.join(" "));
+    if (state.keyword) params.set("q", state.keyword);
+    params.set("order", state.order);
+    params.set("duration", state.duration);
+    params.set("filter", state.proFilter);
+    if (refresh) params.set("refresh", "true");
+
+    const cacheKey = `${CACHE_PREFIX}${params.get("composer") || ""}|${params.get("soloist") || ""}|${params.get("orchestra") || ""}|${params.get("conductor") || ""}|${(params.get("extra") || "").toLowerCase()}|${(params.get("q") || "").toLowerCase()}|${state.order}|${state.duration}|${state.proFilter}`;
+    return { params, queryString: params.toString(), cacheKey };
+}
+
+function requestTracksOrPrompt(refresh, isInitial) {
+    const { cacheKey } = buildCurrentSearchParams(false);
+    const localHit = readTimedCache(cacheKey, CACHE_TTL_MS);
+    if (localHit) {
+        state.pendingSearch = false;
+        updateApplyComboButton();
+        applyTrackResults(localHit, true);
+        return;
+    }
+
+    if (state.autoSearch && !isInitial) {
+        fetchTracks(refresh);
+        return;
+    }
+
+    state.pendingSearch = true;
+    updateApplyComboButton();
+    if (isInitial) {
+        els.resultsTitle.textContent = "조합 준비 완료 (할당량 절약 모드)";
+        els.resultsQuery.textContent = "상단 '이 조합으로 검색' 버튼을 누르면 1회만 호출됩니다. ✨ 최신 명연주 탭은 할당량 걱정 없이 바로 볼 수 있습니다.";
+    }
+}
+
 function toggleSelection(key, item) {
     if (state.selected[key] && state.selected[key].id === item.id) {
         state.selected[key] = null;
@@ -991,7 +1089,7 @@ function toggleSelection(key, item) {
     }
     renderSelectedChips();
     renderCatalog();
-    fetchTracks(false);
+    requestTracksOrPrompt(false, false);
 }
 
 function renderSelectedChips() {
@@ -1019,7 +1117,7 @@ function renderSelectedChips() {
             state.selected[key] = null;
             renderSelectedChips();
             renderCatalog();
-            fetchTracks(false);
+            requestTracksOrPrompt(false, false);
         });
         els.selectedChips.appendChild(chip);
     });
@@ -1032,35 +1130,17 @@ function renderSelectedChips() {
             state.keyword = "";
             els.keywordInput.value = "";
             renderSelectedChips();
-            fetchTracks(false);
+            requestTracksOrPrompt(false, false);
         });
         els.selectedChips.appendChild(chip);
     }
 }
 
 async function fetchTracks(refresh) {
-    const params = new URLSearchParams();
-    const extraTerms = [];
+    const { queryString, cacheKey } = buildCurrentSearchParams(refresh);
 
-    for (const key of ["composer", "soloist", "orchestra", "conductor"]) {
-        const item = state.selected[key];
-        if (!item) continue;
-        if (item.isCustom) {
-            extraTerms.push(item.queryTerm);
-        } else {
-            params.set(key, item.id);
-        }
-    }
-    if (extraTerms.length > 0) params.set("extra", extraTerms.join(" "));
-    if (state.keyword) params.set("q", state.keyword);
-    params.set("order", state.order);
-    params.set("duration", state.duration);
-    params.set("filter", state.proFilter);
-    if (refresh) params.set("refresh", "true");
-
-    const queryString = params.toString();
-    const cacheKey = `${CACHE_PREFIX}${params.get("composer") || ""}|${params.get("soloist") || ""}|${params.get("orchestra") || ""}|${params.get("conductor") || ""}|${(params.get("extra") || "").toLowerCase()}|${(params.get("q") || "").toLowerCase()}|${state.order}|${state.duration}|${state.proFilter}`;
-
+    state.pendingSearch = false;
+    updateApplyComboButton();
     els.errorBanner.hidden = true;
     els.loadingList.hidden = false;
     els.trackList.innerHTML = "";

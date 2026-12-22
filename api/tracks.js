@@ -373,11 +373,12 @@ export default async function handler(req, res) {
     const { tracks, fallbackUsed } = applyProFilter(enriched, filterMode, order);
     const verifiedCount = tracks.filter((t) => t.isVerifiedPro).length;
 
+    // Vercel Edge CDN에 30일 캐시 (클래식 인기 연주 목록 보존 + search.list 일일 100회 할당량 보호)
     res.setHeader(
       "Cache-Control",
       skipCache
         ? "no-store"
-        : "public, s-maxage=604800, stale-while-revalidate=86400"
+        : "public, s-maxage=2592000, stale-while-revalidate=604800"
     );
 
     return res.status(200).json({

@@ -2103,3 +2103,44 @@ a.btn-outline {
         display: none !important;
     }
 }
+
+/* === v11: Quota saver manual search combo button & toggle === */
+.btn-apply-combo {
+    flex-shrink: 0;
+    background: linear-gradient(135deg, var(--gold-bright), var(--gold));
+    color: #16120e;
+    border: none;
+    padding: 6px 13px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(207, 168, 98, 0.28);
+    animation: comboPulse 1.8s ease-in-out infinite;
+}
+
+.btn-apply-combo:hover {
+    filter: brightness(1.06);
+}
+
+@keyframes comboPulse {
+    0%, 100% { box-shadow: 0 4px 14px rgba(207, 168, 98, 0.22); }
+    50% { box-shadow: 0 4px 20px rgba(230, 197, 128, 0.55); }
+}
+
+.btn-auto-search.on {
+    background: var(--gold-soft);
+    border-color: rgba(207, 168, 98, 0.55);
+    color: var(--gold-bright);
+}
+
+@media (max-width: 768px) {
+    .btn-apply-combo {
+        min-height: 36px;
+        padding: 6px 12px;
+    }
+
+    .filter-controls .btn-auto-search {
+        grid-column: 1 / -1;
+    }
+}
