@@ -269,48 +269,52 @@ body {
     white-space: nowrap !important;
 }
 
-/* === Distinct Folder-Tab Style 3-Source Switcher === */
+/* === 1번: Capsule Segmented Bar (Apple Music / iOS Style) === */
 .source-switcher {
-    align-items: flex-end !important;
-    padding-top: 10px !important;
-    padding-bottom: 0 !important;
-    margin-bottom: 8px !important;
-    gap: 6px !important;
-    border-bottom: 3px solid #9b1c2c !important;
-    transition: border-bottom-color 0.16s ease !important;
-}
-body[data-source="youtube"] .source-switcher {
-    border-bottom-color: #9b1c2c !important;
-}
-body[data-source="radio"] .source-switcher {
-    border-bottom-color: #1b5e4b !important;
-}
-body[data-source="archive"] .source-switcher {
-    border-bottom-color: #1e3e66 !important;
+    max-width: 1360px !important;
+    width: calc(100% - 40px) !important;
+    margin: 10px auto 6px !important;
+    padding: 5px !important;
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 5px !important;
+    background: #e5ddd0 !important;
+    border: none !important;
+    border-radius: 14px !important;
+    box-shadow: inset 0 1px 3px rgba(20, 17, 14, 0.09) !important;
 }
 
 .source-btn {
-    padding: 8px 12px 7px !important;
-    border-radius: 12px 12px 0 0 !important;
-    border-width: 3px 1.5px 0 1.5px !important;
-    border-style: solid !important;
-    margin-bottom: 0 !important;
-    gap: 9px !important;
+    border: 0 !important;
+    background: transparent !important;
+    border-radius: 10px !important;
+    padding: 11px 12px !important;
+    min-height: 44px !important;
+    gap: 8px !important;
+    color: #3a332c !important;
+    justify-content: center !important;
     box-shadow: none !important;
-    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, padding 0.16s ease !important;
+    transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+.source-btn::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    transition: background-color 0.18s ease;
 }
 
 .src-icon {
-    width: 28px !important;
-    height: 28px !important;
-    border-radius: 8px !important;
-    font-size: 13px !important;
+    display: none !important;
 }
 
 .src-text strong {
-    font-size: 13px !important;
+    font-size: 14px !important;
     font-weight: 700 !important;
     color: inherit !important;
+    white-space: nowrap !important;
 }
 
 .src-text small {
@@ -318,90 +322,54 @@ body[data-source="archive"] .source-switcher {
 }
 
 /* YouTube 영상 — Deep Crimson */
-.source-btn[data-source-btn="youtube"] {
-    background: #fcf1f2 !important;
-    border-color: #d6a2a9 !important;
-    border-top-color: #b03a49 !important;
-    color: #821b29 !important;
-}
-.source-btn[data-source-btn="youtube"] .src-icon {
-    background: rgba(155, 28, 44, 0.13) !important;
-    color: #821b29 !important;
+.source-btn[data-source-btn="youtube"]::before {
+    background: #9b1c2c;
 }
 .source-btn[data-source-btn="youtube"]:hover:not(.active) {
-    background: #f8e2e5 !important;
-    border-color: #c47e87 !important;
-    border-top-color: #9b1c2c !important;
+    background: rgba(155, 28, 44, 0.08) !important;
+    color: #821b29 !important;
 }
 .source-btn[data-source-btn="youtube"].active {
     background: #9b1c2c !important;
-    border-color: #7d1421 !important;
-    border-top-color: #7d1421 !important;
     color: #ffffff !important;
-    padding: 11px 12px 10px !important;
-    box-shadow: 0 -2px 10px rgba(155, 28, 44, 0.18) !important;
+    box-shadow: 0 3px 10px rgba(20, 17, 14, 0.20), 0 1px 2px rgba(0, 0, 0, 0.12) !important;
 }
-.source-btn[data-source-btn="youtube"].active .src-icon {
-    background: rgba(255, 255, 255, 0.22) !important;
-    color: #ffffff !important;
+.source-btn[data-source-btn="youtube"].active::before {
+    background: #ffffff;
 }
 
 /* 24h 라디오 — Deep Forest Green */
-.source-btn[data-source-btn="radio"] {
-    background: #eff7f4 !important;
-    border-color: #9bc7b8 !important;
-    border-top-color: #2c7a63 !important;
-    color: #164f40 !important;
-}
-.source-btn[data-source-btn="radio"] .src-icon {
-    background: rgba(27, 94, 75, 0.13) !important;
-    color: #164f40 !important;
+.source-btn[data-source-btn="radio"]::before {
+    background: #1b5e4b;
 }
 .source-btn[data-source-btn="radio"]:hover:not(.active) {
-    background: #dcefe8 !important;
-    border-color: #6ea894 !important;
-    border-top-color: #1b5e4b !important;
+    background: rgba(27, 94, 75, 0.08) !important;
+    color: #164f40 !important;
 }
 .source-btn[data-source-btn="radio"].active {
     background: #1b5e4b !important;
-    border-color: #134537 !important;
-    border-top-color: #134537 !important;
     color: #ffffff !important;
-    padding: 11px 12px 10px !important;
-    box-shadow: 0 -2px 10px rgba(27, 94, 75, 0.18) !important;
+    box-shadow: 0 3px 10px rgba(20, 17, 14, 0.20), 0 1px 2px rgba(0, 0, 0, 0.12) !important;
 }
-.source-btn[data-source-btn="radio"].active .src-icon {
-    background: rgba(255, 255, 255, 0.22) !important;
-    color: #ffffff !important;
+.source-btn[data-source-btn="radio"].active::before {
+    background: #ffffff;
 }
 
 /* 명반 아카이브 — Deep Royal Navy */
-.source-btn[data-source-btn="archive"] {
-    background: #eff4fa !important;
-    border-color: #9fb7d4 !important;
-    border-top-color: #2c578c !important;
-    color: #18365b !important;
-}
-.source-btn[data-source-btn="archive"] .src-icon {
-    background: rgba(30, 62, 102, 0.13) !important;
-    color: #18365b !important;
+.source-btn[data-source-btn="archive"]::before {
+    background: #1e3e66;
 }
 .source-btn[data-source-btn="archive"]:hover:not(.active) {
-    background: #dee8f5 !important;
-    border-color: #7798c2 !important;
-    border-top-color: #1e3e66 !important;
+    background: rgba(30, 62, 102, 0.08) !important;
+    color: #18365b !important;
 }
 .source-btn[data-source-btn="archive"].active {
     background: #1e3e66 !important;
-    border-color: #152c4a !important;
-    border-top-color: #152c4a !important;
     color: #ffffff !important;
-    padding: 11px 12px 10px !important;
-    box-shadow: 0 -2px 10px rgba(30, 62, 102, 0.18) !important;
+    box-shadow: 0 3px 10px rgba(20, 17, 14, 0.20), 0 1px 2px rgba(0, 0, 0, 0.12) !important;
 }
-.source-btn[data-source-btn="archive"].active .src-icon {
-    background: rgba(255, 255, 255, 0.22) !important;
-    color: #ffffff !important;
+.source-btn[data-source-btn="archive"].active::before {
+    background: #ffffff;
 }
 
 .source-btn.active .src-text strong {
@@ -1363,27 +1331,34 @@ body[data-tab="favorites"] .artist-sub {
     }
 
     .src-text strong {
-        font-size: 12.5px !important;
+        font-size: 12px !important;
         font-weight: 700 !important;
         white-space: nowrap !important;
     }
 
     .source-switcher {
-        gap: 5px !important;
-        padding-bottom: 0 !important;
-        margin-bottom: 8px !important;
+        width: calc(100% - 24px) !important;
+        margin: 8px auto 6px !important;
+        padding: 4px !important;
+        gap: 4px !important;
+        border-radius: 13px !important;
     }
 
     .source-btn {
-        padding: 8px 4px 7px !important;
-        min-height: 38px !important;
-        border-radius: 11px 11px 0 0 !important;
-        gap: 4px !important;
+        padding: 9px 4px !important;
+        min-height: 40px !important;
+        border-radius: 9px !important;
+        gap: 5px !important;
+    }
+
+    .source-btn::before {
+        width: 7px;
+        height: 7px;
     }
 
     .source-btn.active {
-        padding: 11px 4px 10px !important;
-        min-height: 44px !important;
+        padding: 9px 4px !important;
+        min-height: 40px !important;
     }
 
     .src-icon {
