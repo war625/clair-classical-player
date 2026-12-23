@@ -1044,6 +1044,32 @@ body[data-audio-mode="archive"] .audio-mode-badge {
     font-weight: 600 !important;
 }
 
+/* === Keep Player Controls Always at the Top (Above Notes & Wiki Card) === */
+.now-playing-info {
+    display: flex !important;
+    flex-direction: column !important;
+}
+
+.now-playing-info > .np-meta { order: 1; }
+.now-playing-info > .np-title { order: 2; }
+.now-playing-info > .np-channel { order: 3; }
+.now-playing-info > .np-actions {
+    order: 4;
+    margin-top: 10px !important;
+    margin-bottom: 4px !important;
+    padding-top: 10px !important;
+    border-top: 1px solid var(--border);
+}
+.now-playing-info > .embed-notice { order: 5; }
+.now-playing-info > .info-card {
+    order: 6;
+    margin-top: 10px !important;
+}
+.now-playing-info > .wiki-card {
+    order: 7;
+    margin-top: 10px !important;
+}
+
 .audio-disc {
     color: var(--accent) !important;
 }
