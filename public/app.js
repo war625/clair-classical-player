@@ -1723,6 +1723,7 @@ function playTrack(track, index) {
     els.infoCard.hidden = true;
     resetWikiCard();
     state.audioMode = "youtube";
+    document.body.dataset.audioMode = "youtube";
     state.activeRadioId = null;
     els.audioStage.hidden = true;
 
@@ -1797,6 +1798,7 @@ function playDirectAudio(track, index) {
     }
 
     state.audioMode = track.source; // "radio" | "archive"
+    document.body.dataset.audioMode = track.source;
     state.activeRadioId = track.source === "radio" ? track.radioId : null;
     state.currentTrack = track;
     state.currentIndex = index;

@@ -944,6 +944,106 @@ body[data-tab="favorites"] .artist-sub {
     color: var(--accent-contrast) !important;
 }
 
+/* === Compact Horizontal Player Stage for Audio-Only Modes (Radio / Archive) === */
+body[data-audio-mode="radio"] .player-frame-wrap,
+body[data-audio-mode="archive"] .player-frame-wrap,
+body[data-source="radio"]:not([data-audio-mode="youtube"]) .player-frame-wrap,
+body[data-source="archive"]:not([data-audio-mode="youtube"]) .player-frame-wrap {
+    aspect-ratio: auto !important;
+    height: auto !important;
+    min-height: 92px !important;
+}
+
+body[data-audio-mode="radio"] .player-placeholder,
+body[data-audio-mode="archive"] .player-placeholder,
+body[data-source="radio"]:not([data-audio-mode="youtube"]) .player-placeholder,
+body[data-source="archive"]:not([data-audio-mode="youtube"]) .player-placeholder {
+    position: relative !important;
+    flex-direction: row !important;
+    justify-content: flex-start !important;
+    text-align: left !important;
+    gap: 14px !important;
+    padding: 16px 18px !important;
+}
+
+body[data-audio-mode="radio"] .placeholder-vinyl,
+body[data-audio-mode="archive"] .placeholder-vinyl,
+body[data-source="radio"]:not([data-audio-mode="youtube"]) .placeholder-vinyl,
+body[data-source="archive"]:not([data-audio-mode="youtube"]) .placeholder-vinyl {
+    width: 52px !important;
+    height: 52px !important;
+    font-size: 22px !important;
+    flex-shrink: 0 !important;
+}
+
+body[data-audio-mode="radio"] .player-placeholder span,
+body[data-audio-mode="archive"] .player-placeholder span,
+body[data-source="radio"]:not([data-audio-mode="youtube"]) .player-placeholder span,
+body[data-source="archive"]:not([data-audio-mode="youtube"]) .player-placeholder span {
+    display: none !important;
+}
+
+.audio-stage:not([hidden]) {
+    position: relative !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 10px 14px !important;
+    padding: 14px 16px !important;
+    min-height: 92px !important;
+}
+
+body[data-audio-mode="radio"] .youtube-player-slot,
+body[data-audio-mode="archive"] .youtube-player-slot {
+    display: none !important;
+}
+
+.audio-progress-wrap {
+    flex: 1 0 100% !important;
+    width: 100% !important;
+    margin-top: 2px !important;
+}
+
+.audio-art-wrap {
+    width: 64px !important;
+    height: 64px !important;
+    border-radius: 12px !important;
+    flex-shrink: 0 !important;
+    border: 1px solid var(--border) !important;
+    box-shadow: 0 4px 12px rgba(20, 17, 14, 0.12) !important;
+    background: var(--bg-elevated) !important;
+}
+
+.audio-disc {
+    font-size: 28px !important;
+    color: var(--accent) !important;
+}
+
+.audio-badge-row {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    justify-content: center !important;
+    gap: 5px !important;
+    text-align: left !important;
+}
+
+body[data-audio-mode="radio"] .audio-mode-badge {
+    background: #1b5e4b !important;
+    color: #ffffff !important;
+}
+
+body[data-audio-mode="archive"] .audio-mode-badge {
+    background: #1e3e66 !important;
+    color: #ffffff !important;
+}
+
+.audio-bg-hint {
+    color: var(--text-muted) !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+}
+
 .audio-disc {
     color: var(--accent) !important;
 }
