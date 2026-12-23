@@ -67,9 +67,12 @@ const state = {
     activeRadioId: null,
     archiveAlbums: [],
     archiveAlbumTitle: "",
+    archiveAlbumMeta: null,
     archiveTracks: [],
     archiveView: "albums", // "albums" | "tracks"
     archiveSearchLoaded: false,
+    radioPollTimer: null,
+    currentLiveQuery: "",
     favorites: [],
     history: [],
     currentIndex: -1,
@@ -159,6 +162,13 @@ const els = {
     npTitle: document.getElementById("npTitle"),
     npChannel: document.getElementById("npChannel"),
     npStats: document.getElementById("npStats"),
+    infoCard: document.getElementById("infoCard"),
+    infoCardLabel: document.getElementById("infoCardLabel"),
+    infoCardBody: document.getElementById("infoCardBody"),
+    infoCardActions: document.getElementById("infoCardActions"),
+    refreshInfoBtn: document.getElementById("refreshInfoBtn"),
+    searchInfoYouTubeBtn: document.getElementById("searchInfoYouTubeBtn"),
+    searchInfoArchiveBtn: document.getElementById("searchInfoArchiveBtn"),
     compareBtn: document.getElementById("compareBtn"),
     npFavBtn: document.getElementById("npFavBtn"),
     prevBtn: document.getElementById("prevBtn"),
@@ -367,6 +377,41 @@ function bindEvents() {
         els.archiveAlbumHeader.hidden = true;
         els.archiveTrackList.hidden = true;
         els.archiveAlbumGrid.hidden = false;
+    });
+
+    els.refreshInfoBtn.addEventListener("click", () => {
+        if (state.audioMode === "radio" && state.activeRadioId) {
+            fetchRadioNowPlaying(state.activeRadioId);
+        }
+    });
+
+    els.searchInfoYouTubeBtn.addEventListener("click", () => {
+        if (!state.currentLiveQuery) return;
+        state.selected = { composer: null, soloist: null, orchestra: null, conductor: null };
+        state.keyword = state.currentLiveQuery;
+        els.keywordInput.value = state.keyword;
+        state.activeTab = "COMPOSER";
+        state.lastBrowseTab = "COMPOSER";
+        document.querySelectorAll(".tab-btn").forEach((b) => {
+            b.classList.toggle("active", b.dataset.tab === "COMPOSER");
+        });
+        renderSelectedChips();
+        renderCatalog();
+        fetchTracks(false);
+        if (isMobileViewport()) setMobileView("tracks");
+    });
+
+    els.searchInfoArchiveBtn.addEventListener("click", () => {
+        if (!state.currentLiveQuery) return;
+        state.activeTab = "ARCHIVE";
+        state.lastBrowseTab = "ARCHIVE";
+        document.querySelectorAll(".tab-btn").forEach((b) => {
+            b.classList.toggle("active", b.dataset.tab === "ARCHIVE");
+        });
+        els.archiveSearchInput.value = state.currentLiveQuery;
+        renderCatalog();
+        fetchArchiveAlbums(state.currentLiveQuery);
+        if (isMobileViewport()) setMobileView("browse");
     });
 
     // 나만의 음악가 추가 모달
@@ -1334,6 +1379,8 @@ function playTrack(track, index) {
         return;
     }
     stopDirectAudio();
+    stopRadioPolling();
+    els.infoCard.hidden = true;
     state.audioMode = "youtube";
     state.activeRadioId = null;
     els.audioStage.hidden = true;
@@ -1488,6 +1535,100 @@ function playDirectAudio(track, index) {
 
     if (state.activeTab === "RADIO") renderRadioGrid();
     if (state.activeTab === "ARCHIVE" && state.archiveView === "tracks") renderArchiveTrackList();
+
+    stopRadioPolling();
+    if (track.source === "radio") {
+        showRadioInfoLoading(track.title);
+        fetchRadioNowPlaying(track.radioId);
+        state.radioPollTimer = setInterval(() => {
+            if (state.audioMode === "radio" && state.activeRadioId === track.radioId) {
+                fetchRadioNowPlaying(track.radioId);
+            }
+        }, 25000);
+    } else if (track.source === "archive") {
+        renderArchiveProgramNote(track);
+    } else {
+        els.infoCard.hidden = true;
+    }
+}
+
+function stopRadioPolling() {
+    if (state.radioPollTimer) {
+        clearInterval(state.radioPollTimer);
+        state.radioPollTimer = null;
+    }
+}
+
+function showRadioInfoLoading(stationName) {
+    state.currentLiveQuery = "";
+    els.infoCard.hidden = false;
+    els.infoCardLabel.textContent = "현재 방송 곡 정보 · LIVE";
+    els.refreshInfoBtn.hidden = false;
+    els.infoCardActions.hidden = true;
+    els.infoCardBody.innerHTML = `<div class="info-row-sub">${escapeHtml(stationName)}에서 현재 곡 정보를 불러오는 중…</div>`;
+}
+
+async function fetchRadioNowPlaying(stationId) {
+    if (!stationId) return;
+    try {
+        const res = await fetch(`/api/nowplaying?station=${encodeURIComponent(stationId)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (state.audioMode !== "radio" || state.activeRadioId !== stationId) return;
+
+        els.infoCard.hidden = false;
+        els.infoCardLabel.textContent = "현재 방송 곡 정보 · LIVE";
+        els.refreshInfoBtn.hidden = false;
+
+        if (data.liveAvailable) {
+            const parts = [];
+            if (data.composer) parts.push(`<div class="info-row-composer">${escapeHtml(data.composer)}</div>`);
+            if (data.work) parts.push(`<div class="info-row-work">${escapeHtml(data.work)}</div>`);
+            if (data.performer) parts.push(`<div class="info-row-sub">연주: ${escapeHtml(data.performer)}</div>`);
+            if (data.showTitle) parts.push(`<div class="info-row-sub">프로그램: ${escapeHtml(data.showTitle)}</div>`);
+            els.infoCardBody.innerHTML = parts.join("");
+
+            const searchParts = [data.composer, data.work].filter(Boolean).join(" ").trim() || data.raw;
+            state.currentLiveQuery = searchParts.slice(0, 60);
+            els.infoCardActions.hidden = !state.currentLiveQuery;
+
+            const miniLabel = [data.composer, data.work].filter(Boolean).join(" - ") || data.raw;
+            if (miniLabel) {
+                els.miniChannel.textContent = miniLabel;
+                updateMediaSession(miniLabel, data.stationName || "Clair 라디오", "");
+            }
+        } else {
+            state.currentLiveQuery = "";
+            els.infoCardActions.hidden = true;
+            const showLine = data.showTitle
+                ? `<div class="info-row-work">${escapeHtml(data.showTitle)}</div>`
+                : "";
+            els.infoCardBody.innerHTML = `${showLine}<div class="info-row-sub">이 방송사는 현재 실시간 곡명 데이터를 제공하지 않습니다.</div>`;
+        }
+    } catch {
+        // Ignore transient polling errors
+    }
+}
+
+function renderArchiveProgramNote(track) {
+    const meta = track.albumMeta || state.archiveAlbumMeta;
+    els.infoCard.hidden = false;
+    els.infoCardLabel.textContent = "음반 정보 · 프로그램 노트";
+    els.refreshInfoBtn.hidden = true;
+
+    const lines = [];
+    if (meta?.title) lines.push(`<div class="info-row-work">${escapeHtml(meta.title)}</div>`);
+    const subParts = [meta?.creator || track.channelTitle, meta?.year, meta?.publisher].filter(Boolean);
+    if (subParts.length > 0) lines.push(`<div class="info-row-sub">${escapeHtml(subParts.join(" · "))}</div>`);
+    if (meta?.description) lines.push(`<div class="info-desc">${escapeHtml(meta.description)}</div>`);
+    if (Array.isArray(meta?.subjects) && meta.subjects.length > 0) {
+        lines.push(`<div class="info-tags">${meta.subjects.map((s) => `<span class="info-tag">${escapeHtml(s)}</span>`).join("")}</div>`);
+    }
+    els.infoCardBody.innerHTML = lines.join("") || `<div class="info-row-sub">${escapeHtml(track.channelTitle || "Internet Archive 공개 명반")}</div>`;
+
+    const q = [meta?.creator || track.channelTitle, track.title].filter(Boolean).join(" ").trim();
+    state.currentLiveQuery = q.slice(0, 60);
+    els.infoCardActions.hidden = !state.currentLiveQuery;
 }
 
 function bindAudioEvents() {
@@ -1694,10 +1835,19 @@ async function fetchArchiveTracks(album) {
         const res = await fetch(`/api/archive?item=${encodeURIComponent(album.identifier)}`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "트랙 목록을 불러오지 못했습니다.");
+        state.archiveAlbumMeta = {
+            title: data.title || album.title,
+            creator: data.creator || album.creator,
+            year: data.year || album.year,
+            publisher: data.publisher || "",
+            description: data.description || "",
+            subjects: data.subjects || []
+        };
         state.archiveTracks = (data.tracks || []).map((t) => ({
             videoId: `archive:${t.trackId}`,
             source: "archive",
             albumId: t.albumId,
+            albumMeta: state.archiveAlbumMeta,
             title: t.title,
             channelTitle: t.artist || album.creator,
             thumbnailUrl: t.thumbnailUrl || album.thumbnailUrl,

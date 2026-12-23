@@ -80,6 +80,24 @@ export default async function handler(req, res) {
       }
 
       const meta = await metaResp.json();
+      const rawDesc = Array.isArray(meta.metadata?.description)
+        ? meta.metadata.description.join(" ")
+        : (meta.metadata?.description || "");
+      const description = String(rawDesc)
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&nbsp;/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 420);
+      const publisher = Array.isArray(meta.metadata?.publisher)
+        ? meta.metadata.publisher.join(", ")
+        : (meta.metadata?.publisher || "");
+      const subjects = (Array.isArray(meta.metadata?.subject)
+        ? meta.metadata.subject
+        : (meta.metadata?.subject ? [meta.metadata.subject] : []))
+        .map((s) => String(s).trim())
+        .filter(Boolean)
+        .slice(0, 6);
       const files = Array.isArray(meta.files) ? meta.files : [];
       const tracks = files
         .filter((f) => f && typeof f.name === "string" && /\.mp3$/i.test(f.name) && f.private !== "true")
@@ -111,6 +129,9 @@ export default async function handler(req, res) {
           ? meta.metadata.creator.join(", ")
           : (meta.metadata?.creator || ""),
         year: meta.metadata?.year || meta.metadata?.date || "",
+        publisher,
+        description,
+        subjects,
         tracks
       });
     }

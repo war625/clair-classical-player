@@ -14,7 +14,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Noto+Sans+KR:wght@300;400;500;600;700&family=Noto+Serif+KR:wght@400;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/styles.css?v=12">
+    <link rel="stylesheet" href="/styles.css?v=13">
 </head>
 <body data-mobile-view="browse">
 <div class="ambient-glow"></div>
@@ -212,6 +212,19 @@
                 <h2 id="npTitle" class="np-title">선택된 연주 없음</h2>
                 <p id="npChannel" class="np-channel">Clair · 클래식 감상실</p>
 
+                <!-- 라디오 실시간 곡 정보 / 명반 프로그램 노트 카드 -->
+                <div id="infoCard" class="info-card" hidden>
+                    <div class="info-card-head">
+                        <span id="infoCardLabel" class="info-card-label">현재 방송 곡 정보</span>
+                        <button type="button" id="refreshInfoBtn" class="btn-ghost btn-xs" hidden>↻ 정보 갱신</button>
+                    </div>
+                    <div id="infoCardBody" class="info-card-body"></div>
+                    <div id="infoCardActions" class="info-card-actions" hidden>
+                        <button type="button" id="searchInfoYouTubeBtn" class="btn-ghost btn-xs">▶ YouTube에서 찾기</button>
+                        <button type="button" id="searchInfoArchiveBtn" class="btn-ghost btn-xs">🏛 명반에서 찾기</button>
+                    </div>
+                </div>
+
                 <div class="np-actions">
                     <div class="transport-group">
                         <button type="button" id="prevBtn" class="btn-icon" title="이전 곡" aria-label="이전 곡" disabled>⏮</button>
@@ -358,6 +371,6 @@
 
 <audio id="directAudio" preload="none"></audio>
 <script src="https://www.youtube.com/iframe_api"></script>
-<script type="module" src="/app.js?v=12"></script>
+<script type="module" src="/app.js?v=13"></script>
 </body>
 </html>
