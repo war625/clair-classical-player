@@ -233,20 +233,35 @@ body {
     font-weight: 600 !important;
 }
 
-/* === Distinct Color-Coded 3-Source Switcher (Concert Hall Tones) === */
+/* === Distinct Folder-Tab Style 3-Source Switcher === */
 .source-switcher {
-    padding-top: 8px !important;
-    padding-bottom: 6px !important;
-    gap: 8px !important;
+    align-items: flex-end !important;
+    padding-top: 10px !important;
+    padding-bottom: 0 !important;
+    margin-bottom: 8px !important;
+    gap: 6px !important;
+    border-bottom: 3px solid #9b1c2c !important;
+    transition: border-bottom-color 0.16s ease !important;
+}
+body[data-source="youtube"] .source-switcher {
+    border-bottom-color: #9b1c2c !important;
+}
+body[data-source="radio"] .source-switcher {
+    border-bottom-color: #1b5e4b !important;
+}
+body[data-source="archive"] .source-switcher {
+    border-bottom-color: #1e3e66 !important;
 }
 
 .source-btn {
-    padding: 8px 12px !important;
-    border-radius: 11px !important;
-    border-width: 1.5px !important;
+    padding: 8px 12px 7px !important;
+    border-radius: 12px 12px 0 0 !important;
+    border-width: 3px 1.5px 0 1.5px !important;
     border-style: solid !important;
+    margin-bottom: 0 !important;
     gap: 9px !important;
-    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease !important;
+    box-shadow: none !important;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, padding 0.16s ease !important;
 }
 
 .src-icon {
@@ -268,23 +283,27 @@ body {
 
 /* YouTube 영상 — Deep Crimson */
 .source-btn[data-source-btn="youtube"] {
-    background: #fdf3f4 !important;
-    border-color: #ddb3b8 !important;
-    color: #8a1e2c !important;
+    background: #fcf1f2 !important;
+    border-color: #d6a2a9 !important;
+    border-top-color: #b03a49 !important;
+    color: #821b29 !important;
 }
 .source-btn[data-source-btn="youtube"] .src-icon {
     background: rgba(155, 28, 44, 0.13) !important;
-    color: #8a1e2c !important;
+    color: #821b29 !important;
 }
 .source-btn[data-source-btn="youtube"]:hover:not(.active) {
-    background: #fae6e8 !important;
-    border-color: #c98d95 !important;
+    background: #f8e2e5 !important;
+    border-color: #c47e87 !important;
+    border-top-color: #9b1c2c !important;
 }
 .source-btn[data-source-btn="youtube"].active {
     background: #9b1c2c !important;
     border-color: #7d1421 !important;
+    border-top-color: #7d1421 !important;
     color: #ffffff !important;
-    box-shadow: 0 4px 12px rgba(155, 28, 44, 0.25) !important;
+    padding: 11px 12px 10px !important;
+    box-shadow: 0 -2px 10px rgba(155, 28, 44, 0.18) !important;
 }
 .source-btn[data-source-btn="youtube"].active .src-icon {
     background: rgba(255, 255, 255, 0.22) !important;
@@ -293,23 +312,27 @@ body {
 
 /* 24h 라디오 — Deep Forest Green */
 .source-btn[data-source-btn="radio"] {
-    background: #f1f8f5 !important;
-    border-color: #a8cfc1 !important;
-    color: #185646 !important;
+    background: #eff7f4 !important;
+    border-color: #9bc7b8 !important;
+    border-top-color: #2c7a63 !important;
+    color: #164f40 !important;
 }
 .source-btn[data-source-btn="radio"] .src-icon {
     background: rgba(27, 94, 75, 0.13) !important;
-    color: #185646 !important;
+    color: #164f40 !important;
 }
 .source-btn[data-source-btn="radio"]:hover:not(.active) {
-    background: #e1f1eb !important;
-    border-color: #7cb3a0 !important;
+    background: #dcefe8 !important;
+    border-color: #6ea894 !important;
+    border-top-color: #1b5e4b !important;
 }
 .source-btn[data-source-btn="radio"].active {
     background: #1b5e4b !important;
     border-color: #134537 !important;
+    border-top-color: #134537 !important;
     color: #ffffff !important;
-    box-shadow: 0 4px 12px rgba(27, 94, 75, 0.25) !important;
+    padding: 11px 12px 10px !important;
+    box-shadow: 0 -2px 10px rgba(27, 94, 75, 0.18) !important;
 }
 .source-btn[data-source-btn="radio"].active .src-icon {
     background: rgba(255, 255, 255, 0.22) !important;
@@ -318,23 +341,27 @@ body {
 
 /* 명반 아카이브 — Deep Royal Navy */
 .source-btn[data-source-btn="archive"] {
-    background: #f1f5fb !important;
-    border-color: #aec1da !important;
-    color: #1b3b64 !important;
+    background: #eff4fa !important;
+    border-color: #9fb7d4 !important;
+    border-top-color: #2c578c !important;
+    color: #18365b !important;
 }
 .source-btn[data-source-btn="archive"] .src-icon {
     background: rgba(30, 62, 102, 0.13) !important;
-    color: #1b3b64 !important;
+    color: #18365b !important;
 }
 .source-btn[data-source-btn="archive"]:hover:not(.active) {
-    background: #e2ebf7 !important;
-    border-color: #82a0c7 !important;
+    background: #dee8f5 !important;
+    border-color: #7798c2 !important;
+    border-top-color: #1e3e66 !important;
 }
 .source-btn[data-source-btn="archive"].active {
     background: #1e3e66 !important;
     border-color: #152c4a !important;
+    border-top-color: #152c4a !important;
     color: #ffffff !important;
-    box-shadow: 0 4px 12px rgba(30, 62, 102, 0.25) !important;
+    padding: 11px 12px 10px !important;
+    box-shadow: 0 -2px 10px rgba(30, 62, 102, 0.18) !important;
 }
 .source-btn[data-source-btn="archive"].active .src-icon {
     background: rgba(255, 255, 255, 0.22) !important;
@@ -1297,9 +1324,22 @@ body[data-tab="favorites"] .artist-sub {
         white-space: nowrap !important;
     }
 
+    .source-switcher {
+        gap: 5px !important;
+        padding-bottom: 0 !important;
+        margin-bottom: 8px !important;
+    }
+
     .source-btn {
-        padding: 8px 4px !important;
+        padding: 8px 4px 7px !important;
+        min-height: 38px !important;
+        border-radius: 11px 11px 0 0 !important;
         gap: 4px !important;
+    }
+
+    .source-btn.active {
+        padding: 11px 4px 10px !important;
+        min-height: 44px !important;
     }
 
     .src-icon {
