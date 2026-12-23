@@ -2249,7 +2249,8 @@ function renderArchivePresets() {
         if (count === 0) return;
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = `latest-chip${!state.archiveIsSearchResult && !state.archiveIsPopular && state.archiveGroup === group ? " active" : ""}`;
+        const isSelected = !state.archiveIsSearchResult && state.archiveGroup === group;
+        btn.className = `latest-chip${isSelected ? " active" : ""}`;
         btn.textContent = `${group} (${count})`;
         btn.addEventListener("click", () => {
             els.archiveSearchInput.value = "";
