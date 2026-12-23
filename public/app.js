@@ -136,6 +136,7 @@ const els = {
     archiveSearchForm: document.getElementById("archiveSearchForm"),
     archiveSearchInput: document.getElementById("archiveSearchInput"),
     archivePresetRow: document.getElementById("archivePresetRow"),
+    archiveTransNotice: document.getElementById("archiveTransNotice"),
     archiveLoading: document.getElementById("archiveLoading"),
     archiveError: document.getElementById("archiveError"),
     archiveAlbumHeader: document.getElementById("archiveAlbumHeader"),
@@ -268,22 +269,20 @@ async function init() {
     renderCatalog();
     renderSelectedChips();
 
-    // 초기 진입 시 기본 검색어/아티스트 선택값 없이 빈 상태로 시작
+    // 첫 진입 시 불필요한 API 호출 방지: 프리셋 0번이 캐시에 있으면 즉시 표시, 없으면 선택 칩만 세팅!
+    const first = PRESETS[0];
     state.selected = {
-        composer: null,
-        soloist: null,
-        orchestra: null,
-        conductor: null
+        composer: findCatalogItem("COMPOSER", first.composer),
+        soloist: findCatalogItem("SOLOIST", first.soloist),
+        orchestra: findCatalogItem("ORCHESTRA", first.orchestra),
+        conductor: findCatalogItem("CONDUCTOR", first.conductor)
     };
-    state.keyword = "";
-    els.keywordInput.value = "";
-    state.pendingSearch = false;
+    state.keyword = first.q || "";
+    els.keywordInput.value = state.keyword;
     renderSelectedChips();
     renderCatalog();
     renderSuggestedWorks();
-    updateApplyComboButton();
-    els.resultsTitle.textContent = "원하는 조합이나 곡명을 선택해 검색하세요";
-    els.resultsQuery.textContent = "작곡가·독주자·오케스트라·지휘자를 선택하거나 검색창에 곡명을 입력하세요. ✨ 최신 명연주 탭은 할당량 걱정 없이 바로 볼 수 있습니다.";
+    requestTracksOrPrompt(false, true);
 }
 
 function renderPresets() {
@@ -377,13 +376,7 @@ function bindEvents() {
     // Archive.org 명반 검색
     els.archiveSearchForm.addEventListener("submit", (e) => {
         e.preventDefault();
-        const q = els.archiveSearchInput.value.trim();
-        if (!q) {
-            els.archiveError.textContent = "검색할 작곡가·지휘자·곡명을 입력하거나 위 추천 태그를 눌러 주세요.";
-            els.archiveError.hidden = false;
-            return;
-        }
-        fetchArchiveAlbums(q);
+        fetchArchiveAlbums(els.archiveSearchInput.value.trim() || "beethoven symphony");
     });
 
     els.archiveBackBtn.addEventListener("click", () => {
@@ -524,17 +517,7 @@ function setSource(source) {
     } else if (source === "archive") {
         state.activeTab = "ARCHIVE";
         if (!state.archiveSearchLoaded) {
-            const q = els.archiveSearchInput.value.trim();
-            if (q) {
-                fetchArchiveAlbums(q);
-            } else {
-                els.archiveError.hidden = true;
-                els.archiveLoading.hidden = true;
-                els.archiveAlbumHeader.hidden = true;
-                els.archiveTrackList.hidden = true;
-                els.archiveAlbumGrid.hidden = false;
-                els.archiveAlbumGrid.innerHTML = `<div class="empty-state"><p>원하는 명반을 검색해 보세요.</p><span>검색창에 작곡가·지휘자·곡명을 입력하거나 위 추천 태그를 선택하세요.</span></div>`;
-            }
+            fetchArchiveAlbums(els.archiveSearchInput.value.trim() || "beethoven karajan");
         }
         renderCatalog();
     } else {
@@ -1256,14 +1239,6 @@ function buildCurrentSearchParams(refresh) {
 }
 
 function requestTracksOrPrompt(refresh, isInitial) {
-    const hasSelection = Object.values(state.selected).some(Boolean) || Boolean(state.keyword.trim());
-    if (!hasSelection) {
-        state.pendingSearch = false;
-        updateApplyComboButton();
-        els.resultsTitle.textContent = "원하는 조합이나 곡명을 선택해 검색하세요";
-        els.resultsQuery.textContent = "작곡가·독주자·오케스트라·지휘자를 선택하거나 검색창에 곡명을 입력하세요.";
-        return;
-    }
     const { cacheKey } = buildCurrentSearchParams(false);
     const localHit = readTimedCache(cacheKey, CACHE_TTL_MS);
     if (localHit) {
@@ -1854,6 +1829,7 @@ async function fetchArchiveAlbums(q) {
     state.archiveSearchLoaded = true;
     state.archiveView = "albums";
     els.archiveError.hidden = true;
+    els.archiveTransNotice.hidden = true;
     els.archiveLoading.hidden = false;
     els.archiveAlbumHeader.hidden = true;
     els.archiveTrackList.hidden = true;
@@ -1864,6 +1840,10 @@ async function fetchArchiveAlbums(q) {
         const res = await fetch(`/api/archive?q=${encodeURIComponent(q)}`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "명반 검색에 실패했습니다.");
+        if (data.translated && data.searchQueryEn) {
+            els.archiveTransNotice.hidden = false;
+            els.archiveTransNotice.textContent = `자동 번역 검색: "${q}" → "${data.searchQueryEn}"`;
+        }
         state.archiveAlbums = data.albums || [];
         renderArchiveAlbums();
     } catch (err) {

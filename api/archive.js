@@ -1,7 +1,158 @@
-import { findById } from "./_catalogData.js";
+import { composers, soloists, orchestras, conductors, findById } from "./_catalogData.js";
 
 const ARCHIVE_SEARCH = "https://archive.org/advancedsearch.php";
 const ARCHIVE_META = "https://archive.org/metadata";
+const HAS_KOREAN = /[가-힣ㄱ-ㅎㅏ-ㅣ]/;
+
+// 1단계: 클래식 명곡·장르·거장 한→영 사전 (즉시 0ms 변환)
+const CLASSICAL_KO_EN = [
+  // 카탈로그 54명 자동 포함 + 흔한 줄임말
+  ...[...composers, ...soloists, ...orchestras, ...conductors].map((i) => [i.nameKo, i.queryTerm]),
+  ["베를린필", "Berliner Philharmoniker"],
+  ["베를린 필", "Berliner Philharmoniker"],
+  ["빈필", "Wiener Philharmoniker"],
+  ["빈 필", "Wiener Philharmoniker"],
+  ["시카고심포니", "Chicago Symphony"],
+  ["뉴욕필", "New York Philharmonic"],
+  ["콘세르트허바우", "Concertgebouw"],
+  ["서울시향", "Seoul Philharmonic"],
+  ["거슈윈", "Gershwin"],
+  ["거쉬인", "Gershwin"],
+  ["아르헤리치", "Argerich"],
+  ["지메르만", "Zimerman"],
+  ["호로비츠", "Horowitz"],
+  ["클라이버", "Kleiber"],
+  ["번스타인", "Bernstein"],
+  ["카라얀", "Karajan"],
+  ["아바도", "Abbado"],
+  ["두다멜", "Dudamel"],
+  ["틸레만", "Thielemann"],
+  ["페트렌코", "Petrenko"],
+  ["넬손스", "Nelsons"],
+  // 추가 유명 작곡가 · 지휘자 · 거장 (Archive.org 명반 풍부!)
+  ["푸르트벵글러", "Furtwangler"],
+  ["토스카니니", "Toscanini"],
+  ["브루노 발터", "Bruno Walter"],
+  ["칼 뵘", "Karl Bohm"],
+  ["솔티", "Georg Solti"],
+  ["오르만디", "Eugene Ormandy"],
+  ["루빈스타인", "Rubinstein"],
+  ["리히터", "Richter"],
+  ["길렐스", "Gilels"],
+  ["하이페츠", "Heifetz"],
+  ["오이스트라흐", "Oistrakh"],
+  ["카잘스", "Casals"],
+  ["로스트로포비치", "Rostropovich"],
+  ["미샤 마이스키", "Mischa Maisky"],
+  ["하이든", "Haydn"],
+  ["슈만", "Schumann"],
+  ["엘가", "Elgar"],
+  ["푸치니", "Puccini"],
+  ["베르디", "Verdi"],
+  ["바그너", "Wagner"],
+  ["브루크너", "Bruckner"],
+  ["쇼스타코비치", "Shostakovich"],
+  ["프로코피예프", "Prokofiev"],
+  ["스트라빈스키", "Stravinsky"],
+  ["파가니니", "Paganini"],
+  ["생상스", "Saint-Saens"],
+  ["포레", "Faure"],
+  ["그리그", "Grieg"],
+  ["홀스트", "Holst"],
+  ["비제", "Bizet"],
+  ["로시니", "Rossini"],
+  ["스메타나", "Smetana"],
+  ["슈트라우스", "Strauss"],
+  ["알베니스", "Albeniz"],
+  ["보케리니", "Boccherini"],
+  // 유명 명곡 (구문 우선 매칭)
+  ["엘리제를 위하여", "Fur Elise"],
+  ["랩소디 인 블루", "Rhapsody in Blue"],
+  ["파리의 미국인", "An American in Paris"],
+  ["골드베르크 변주곡", "Goldberg Variations"],
+  ["무반주 첼로", "Cello Suite"],
+  ["g선상의 아리아", "Air on the G String"],
+  ["브란덴부르크 협주곡", "Brandenburg Concerto"],
+  ["마태 수난곡", "St Matthew Passion"],
+  ["평균율", "Well-Tempered Clavier"],
+  ["죽음과 소녀", "Death and the Maiden"],
+  ["겨울 나그네", "Winterreise"],
+  ["백조의 호수", "Swan Lake"],
+  ["호두까기 인형", "Nutcracker"],
+  ["신세계 교향곡", "New World Symphony"],
+  ["신세계", "New World"],
+  ["아디오스 노니노", "Adios Nonino"],
+  ["리베르탱고", "Libertango"],
+  ["수상음악", "Water Music"],
+  ["왕궁의 불꽃놀이", "Royal Fireworks"],
+  ["라 캄파넬라", "La Campanella"],
+  ["사랑의 꿈", "Liebestraum"],
+  ["헝가리 광시곡", "Hungarian Rhapsody"],
+  ["달빛 소나타", "Moonlight Sonata"],
+  ["월광 소나타", "Moonlight Sonata"],
+  ["비창 소나타", "Pathetique Sonata"],
+  ["열정 소나타", "Appassionata"],
+  ["월광", "Moonlight"],
+  ["비창", "Pathetique"],
+  ["합창", "Choral"],
+  ["운명", "Symphony 5"],
+  ["영웅", "Eroica"],
+  ["전원", "Pastoral"],
+  ["황제", "Emperor"],
+  ["미완성", "Unfinished"],
+  ["부활", "Resurrection"],
+  ["사계", "Four Seasons"],
+  ["볼레로", "Bolero"],
+  ["달빛", "Clair de Lune"],
+  ["메시아", "Messiah"],
+  ["핀란디아", "Finlandia"],
+  ["카르멘", "Carmen"],
+  ["라 트라비아타", "La Traviata"],
+  // 장르 · 악기 · 음악 용어
+  ["피아노 협주곡", "Piano Concerto"],
+  ["바이올린 협주곡", "Violin Concerto"],
+  ["첼로 협주곡", "Cello Concerto"],
+  ["피아노 소나타", "Piano Sonata"],
+  ["현악 사중주", "String Quartet"],
+  ["현악사중주", "String Quartet"],
+  ["교향곡", "Symphony"],
+  ["협주곡", "Concerto"],
+  ["소나타", "Sonata"],
+  ["야상곡", "Nocturne"],
+  ["녹턴", "Nocturne"],
+  ["발라드", "Ballade"],
+  ["변주곡", "Variations"],
+  ["모음곡", "Suite"],
+  ["서곡", "Overture"],
+  ["레퀴엠", "Requiem"],
+  ["오페라", "Opera"],
+  ["칸타타", "Cantata"],
+  ["전주곡", "Prelude"],
+  ["프렐류드", "Prelude"],
+  ["연습곡", "Etude"],
+  ["에튀드", "Etude"],
+  ["폴로네이즈", "Polonaise"],
+  ["마주르카", "Mazurka"],
+  ["즉흥곡", "Impromptu"],
+  ["왈츠", "Waltz"],
+  ["행진곡", "March"],
+  ["아다지오", "Adagio"],
+  ["피아노", "Piano"],
+  ["바이올린", "Violin"],
+  ["첼로", "Cello"],
+  ["플루트", "Flute"],
+  ["오르간", "Organ"],
+  ["사중주", "Quartet"],
+  ["삼중주", "Trio"],
+  ["오케스트라", "Orchestra"],
+  ["필하모닉", "Philharmonic"],
+  ["실황", "Live"],
+  ["전곡", "Complete"],
+  ["명연주", ""],
+  ["노래", ""],
+  ["음악", ""],
+  ["듣기", ""]
+].sort((a, b) => b[0].length - a[0].length);
 
 function sanitizeSearchTerm(str) {
   return String(str || "")
@@ -10,18 +161,91 @@ function sanitizeSearchTerm(str) {
     .trim();
 }
 
-function buildArchiveQuery({ composer, soloist, orchestra, conductor, q }) {
-  const parts = [];
-  for (const id of [composer, soloist, orchestra, conductor]) {
-    const item = findById(id);
-    if (item) parts.push(sanitizeSearchTerm(item.queryTerm));
+async function translateKoToEnFallback(text) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 3000);
+  try {
+    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=ko|en`;
+    const resp = await fetch(url, {
+      signal: ctrl.signal,
+      headers: { "User-Agent": "ClairClassical/1.0" }
+    });
+    if (!resp.ok) return "";
+    const data = await resp.json();
+    const translated = data?.responseData?.translatedText || "";
+    return sanitizeSearchTerm(translated);
+  } catch {
+    return "";
+  } finally {
+    clearTimeout(timer);
   }
-  if (q && q.trim()) {
-    parts.push(sanitizeSearchTerm(q));
+}
+
+async function translateIfKorean(rawInput) {
+  const original = String(rawInput || "").trim();
+  if (!original || !HAS_KOREAN.test(original)) {
+    return { original, english: sanitizeSearchTerm(original), translated: false };
   }
-  const keyword = parts.join(" ").trim() || "beethoven symphony";
-  // 오디오북(librivox) 제외, 순수 클래식 음반/연주 위주 검색
-  return `mediatype:audio AND (${keyword}) AND NOT collection:librivoxaudio AND NOT title:audiobook AND NOT title:"little journeys" AND (subject:classical OR subject:symphony OR subject:concerto OR subject:piano OR subject:violin OR subject:orchestra OR subject:opera OR subject:baroque OR collection:audio_music)`;
+
+  let work = original;
+  // 숫자 + "번" (예: 9번 -> 9, 제5번 -> 5)
+  work = work.replace(/제?\s*(\d+)\s*번/g, " $1 ");
+  // "제N악장" 제거
+  work = work.replace(/제?\s*(\d+)\s*악장/g, " ");
+
+  const lowerTokens = [];
+  for (const [ko, en] of CLASSICAL_KO_EN) {
+    if (!ko) continue;
+    if (work.toLowerCase().includes(ko.toLowerCase())) {
+      const escaped = ko.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      work = work.replace(new RegExp(escaped, "gi"), " ");
+      if (en) lowerTokens.push(en);
+    }
+  }
+
+  // 남은 영문/숫자 토큰 추출
+  const remainder = work.trim();
+  const residualKorean = remainder.match(/[가-힣]+/g)?.join(" ") || "";
+  const residualAscii = remainder.replace(/[가-힣ㄱ-ㅎㅏ-ㅣ]+/g, " ").replace(/\s+/g, " ").trim();
+
+  if (residualAscii) {
+    lowerTokens.push(residualAscii);
+  }
+
+  // 사전에 없는 한글이 남아 있으면 무료 번역 API 폴백
+  if (residualKorean) {
+    const apiTrans = await translateKoToEnFallback(residualKorean);
+    if (apiTrans && !HAS_KOREAN.test(apiTrans)) {
+      lowerTokens.push(apiTrans);
+    }
+  }
+
+  // 중복 단어 제거
+  const seen = new Set();
+  const deduped = [];
+  for (const token of lowerTokens.join(" ").split(/\s+/)) {
+    const key = token.toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(token);
+  }
+
+  let english = sanitizeSearchTerm(deduped.join(" "));
+  if (!english) {
+    const fullFallback = await translateKoToEnFallback(original);
+    english = fullFallback && !HAS_KOREAN.test(fullFallback) ? fullFallback : original;
+  }
+
+  return {
+    original,
+    english,
+    translated: english.toLowerCase() !== original.toLowerCase()
+  };
+}
+
+function buildArchiveQuery(keyword) {
+  const safe = sanitizeSearchTerm(keyword) || "beethoven symphony";
+  return `mediatype:audio AND (${safe}) AND NOT collection:librivoxaudio AND NOT title:audiobook AND NOT title:"little journeys" AND (subject:classical OR subject:symphony OR subject:concerto OR subject:piano OR subject:violin OR subject:orchestra OR subject:opera OR subject:baroque OR collection:audio_music)`;
 }
 
 function formatSeconds(sec) {
@@ -61,11 +285,31 @@ function formatDownloadsKo(count) {
   return `${n}회`;
 }
 
+async function runArchiveSearch(keyword) {
+  const url = new URL(ARCHIVE_SEARCH);
+  url.searchParams.set("q", buildArchiveQuery(keyword));
+  url.searchParams.append("fl[]", "identifier");
+  url.searchParams.append("fl[]", "title");
+  url.searchParams.append("fl[]", "creator");
+  url.searchParams.append("fl[]", "year");
+  url.searchParams.append("fl[]", "downloads");
+  url.searchParams.append("sort[]", "downloads desc");
+  url.searchParams.set("rows", "24");
+  url.searchParams.set("output", "json");
+
+  const resp = await fetch(url);
+  if (!resp.ok) {
+    throw new Error(`HTTP ${resp.status}`);
+  }
+  const json = await resp.json();
+  return json?.response?.docs || [];
+}
+
 export default async function handler(req, res) {
   const { item = "", composer = "", soloist = "", orchestra = "", conductor = "", q = "" } = req.query || {};
 
   try {
-    // 모드 1: 특정 음반(identifier)의 재생 가능한 MP3 트랙 목록 조회
+    // 모드 1: 특정 음반(identifier)의 재생 가능한 MP3 트랙 목록 + 프로그램 노트
     if (item && String(item).trim()) {
       const id = String(item).trim();
       if (!/^[A-Za-z0-9._-]+$/.test(id)) {
@@ -98,6 +342,7 @@ export default async function handler(req, res) {
         .map((s) => String(s).trim())
         .filter(Boolean)
         .slice(0, 6);
+
       const files = Array.isArray(meta.files) ? meta.files : [];
       const tracks = files
         .filter((f) => f && typeof f.name === "string" && /\.mp3$/i.test(f.name) && f.private !== "true")
@@ -136,27 +381,26 @@ export default async function handler(req, res) {
       });
     }
 
-    // 모드 2: 작곡가/지휘자/오케스트라/키워드로 공개 클래식 명반 검색 (할당량 제한 없음!)
-    const archiveQuery = buildArchiveQuery({ composer, soloist, orchestra, conductor, q });
-    const url = new URL(ARCHIVE_SEARCH);
-    url.searchParams.set("q", archiveQuery);
-    url.searchParams.append("fl[]", "identifier");
-    url.searchParams.append("fl[]", "title");
-    url.searchParams.append("fl[]", "creator");
-    url.searchParams.append("fl[]", "year");
-    url.searchParams.append("fl[]", "downloads");
-    url.searchParams.append("sort[]", "downloads desc");
-    url.searchParams.set("rows", "24");
-    url.searchParams.set("output", "json");
+    // 모드 2: 한글 자동 번역 후 Archive.org 검색!
+    const parts = [];
+    for (const id of [composer, soloist, orchestra, conductor]) {
+      const found = findById(id);
+      if (found) parts.push(found.queryTerm);
+    }
+    const trans = await translateIfKorean(q);
+    if (trans.english) parts.push(trans.english);
 
-    const resp = await fetch(url);
-    if (!resp.ok) {
-      res.setHeader("Cache-Control", "no-store");
-      return res.status(resp.status).json({ error: "Archive.org 검색 요청에 실패했습니다." });
+    const searchKeyword = parts.join(" ").trim() || "beethoven symphony";
+    let docs = await runArchiveSearch(searchKeyword);
+
+    // 검색어가 3단어 이상인데 결과가 없으면 핵심 2단어로 자동 완화 재검색
+    let usedKeyword = searchKeyword;
+    const words = searchKeyword.split(/\s+/).filter(Boolean);
+    if (docs.length === 0 && words.length > 2) {
+      usedKeyword = words.slice(0, 2).join(" ");
+      docs = await runArchiveSearch(usedKeyword);
     }
 
-    const json = await resp.json();
-    const docs = json?.response?.docs || [];
     const albums = docs.map((d) => ({
       identifier: d.identifier,
       title: Array.isArray(d.title) ? d.title[0] : (d.title || d.identifier),
@@ -169,7 +413,9 @@ export default async function handler(req, res) {
 
     res.setHeader("Cache-Control", "public, s-maxage=86400, stale-while-revalidate=86400");
     return res.status(200).json({
-      query: q || [composer, soloist, orchestra, conductor].filter(Boolean).join(" ") || "beethoven symphony",
+      query: q || searchKeyword,
+      searchQueryEn: usedKeyword,
+      translated: trans.translated || usedKeyword.toLowerCase() !== String(q || "").trim().toLowerCase(),
       albums
     });
   } catch (err) {

@@ -2644,3 +2644,14 @@ body[data-source="archive"] .section-note strong {
         display: none;
     }
 }
+
+/* === v16: Archive.org Korean→English translation hint === */
+.archive-trans-notice {
+    font-size: 11.5px;
+    color: #d6dcf5;
+    background: rgba(154, 166, 212, 0.12);
+    border: 1px solid rgba(154, 166, 212, 0.3);
+    border-radius: 8px;
+    padding: 6px 10px;
+    margin-bottom: 10px;
+}
