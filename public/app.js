@@ -1,4 +1,11 @@
-import { RADIO_STATIONS, ARCHIVE_COMPOSER_GROUPS, FEATURED_ARCHIVE_ALBUMS } from "./audioSources.js";
+import {
+    RADIO_STATIONS,
+    ARCHIVE_COMPOSER_GROUPS,
+    FEATURED_ARCHIVE_ALBUMS,
+    COMPOSER_BIRTHDAYS,
+    CLASSICAL_QUOTES,
+    getTimeOfDayRecommendation
+} from "./audioSources.js";
 
 const PRESETS = [
     { label: "베토벤 × 카라얀 × 베를린 필", composer: "beethoven", orchestra: "berlin-phil", conductor: "karajan", q: "Symphony 9" },
@@ -88,11 +95,10 @@ const state = {
     lastBrowseTab: "COMPOSER",
     tracksScrollY: 0,
     customModalCategory: "COMPOSER",
-    compareSelection: {
-        conductor: null,
-        orchestra: null,
-        soloist: null
-    },
+    sleepTimerMode: null, // null | "end" | number(minutes)
+    sleepEndsAt: 0,
+    sleepTickTimer: null,
+    sleepFadeTimer: null,
     apiConfigured: false,
     cacheCount: 0,
     autoSearch: false,
@@ -174,7 +180,14 @@ const els = {
     refreshInfoBtn: document.getElementById("refreshInfoBtn"),
     searchInfoYouTubeBtn: document.getElementById("searchInfoYouTubeBtn"),
     searchInfoArchiveBtn: document.getElementById("searchInfoArchiveBtn"),
-    compareBtn: document.getElementById("compareBtn"),
+    randomPickBtn: document.getElementById("randomPickBtn"),
+    dailyBanner: document.getElementById("dailyBanner"),
+    dailyBannerBadge: document.getElementById("dailyBannerBadge"),
+    dailyBannerText: document.getElementById("dailyBannerText"),
+    timeRecBar: document.getElementById("timeRecBar"),
+    sleepTimerBtn: document.getElementById("sleepTimerBtn"),
+    sleepTimerModal: document.getElementById("sleepTimerModal"),
+    sleepCancelBtn: document.getElementById("sleepCancelBtn"),
     npFavBtn: document.getElementById("npFavBtn"),
     prevBtn: document.getElementById("prevBtn"),
     rewindBtn: document.getElementById("rewindBtn"),
@@ -203,14 +216,7 @@ const els = {
     addArtistForm: document.getElementById("addArtistForm"),
     customNameKo: document.getElementById("customNameKo"),
     customQueryTerm: document.getElementById("customQueryTerm"),
-    customSubtitle: document.getElementById("customSubtitle"),
-    compareModal: document.getElementById("compareModal"),
-    compareWorkInput: document.getElementById("compareWorkInput"),
-    compareConductors: document.getElementById("compareConductors"),
-    compareOrchestras: document.getElementById("compareOrchestras"),
-    compareSoloists: document.getElementById("compareSoloists"),
-    compareAllBtn: document.getElementById("compareAllBtn"),
-    compareGoBtn: document.getElementById("compareGoBtn")
+    customSubtitle: document.getElementById("customSubtitle")
 };
 
 // YouTube IFrame API callback
@@ -242,6 +248,7 @@ window.onYouTubeIframeAPIReady = function () {
                 } else if (event.data === YT.PlayerState.ENDED) {
                     state.isPlaying = false;
                     updatePlayPauseButtons();
+                    if (handleSleepOnTrackEnd()) return;
                     if (els.autoNextToggle.checked) {
                         playRelative(1);
                     }
@@ -257,6 +264,8 @@ window.onYouTubeIframeAPIReady = function () {
 async function init() {
     state.autoSearch = readStorageJson(AUTO_SEARCH_KEY, false) === true;
     renderPresets();
+    renderDailyBanner();
+    renderTimeRecommendation();
     renderLatestChannelChips();
     renderRadioGrid();
     renderArchivePresets();
@@ -431,10 +440,25 @@ function bindEvents() {
     });
     els.addArtistForm.addEventListener("submit", handleAddCustomArtist);
 
-    // 같은 곡 다른 해석 비교 모달
-    els.compareBtn.addEventListener("click", openCompareModal);
-    els.compareAllBtn.addEventListener("click", () => executeCompare(true));
-    els.compareGoBtn.addEventListener("click", () => executeCompare(false));
+    // 랜덤 명반/라디오 즉시 재생
+    els.randomPickBtn.addEventListener("click", playRandomMasterpiece);
+
+    // 부드러운 취침 타이머 (Fade-out)
+    els.sleepTimerBtn.addEventListener("click", () => {
+        updateSleepModalSelection();
+        els.sleepTimerModal.hidden = false;
+    });
+    document.querySelectorAll("[data-sleep-min]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const val = btn.dataset.sleepMin;
+            setSleepTimer(val === "end" ? "end" : Number(val));
+            closeModal("sleepTimerModal");
+        });
+    });
+    els.sleepCancelBtn.addEventListener("click", () => {
+        clearSleepTimer();
+        closeModal("sleepTimerModal");
+    });
 
     // 모달 닫기 (버튼 & 배경 클릭)
     document.querySelectorAll("[data-close-modal]").forEach((btn) => {
@@ -656,7 +680,6 @@ function updatePlayPauseButtons() {
     els.playPauseBtn.disabled = !enabled;
     els.rewindBtn.disabled = !enabled || !isSeekable;
     els.forwardBtn.disabled = !enabled || !isSeekable;
-    els.compareBtn.disabled = !enabled || state.audioMode === "radio";
     els.miniPlayPauseBtn.textContent = icon;
     els.miniPlayPauseBtn.disabled = !enabled;
 }
@@ -912,84 +935,204 @@ function deleteCustomArtist(id) {
     renderCatalog();
 }
 
-// === 같은 곡, 다른 지휘자·오케스트라 비교 ===
-function extractCoreWork(title) {
-    let cleaned = String(title || "");
-    // 괄호/파이프 뒤 연주자 정보 제거
-    cleaned = cleaned.split(/\s*[|｜]\s*/)[0];
-    cleaned = cleaned.replace(/\[[^\]]*\]|\([^)]*(?:live|full|hd|4k|remaster|official|audio|video|concert|proms)[^)]*\)/gi, " ");
-    // "X conducts Y" 형태
-    const conductsMatch = /\bconducts?\s+(.+)/i.exec(cleaned);
-    if (conductsMatch) cleaned = conductsMatch[1];
-    // 대시 앞 독주자 이름 제거 (예: SEONG-JIN CHO – Piano Concerto...)
-    cleaned = cleaned.replace(/^[^–—\-]{3,40}\s+[–—]\s+/, "");
-    // 불필요한 단어 정리
-    cleaned = cleaned
-        .replace(/\b(official video|official audio|full concert|full symphony|hd|4k|remastered)\b/gi, " ")
-        .replace(/\s+/g, " ")
-        .trim();
+// === 오늘의 클래식 한 줄 배너 (탄생일 / 명언) ===
+function renderDailyBanner() {
+    const now = new Date();
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const dd = String(now.getDate()).padStart(2, "0");
+    const mmdd = `${mm}-${dd}`;
+    const bday = COMPOSER_BIRTHDAYS.find((b) => b.mmdd === mmdd);
 
-    if (cleaned.length > 52) {
-        cleaned = cleaned.slice(0, 52).replace(/\s+\S*$/, "");
+    let targetGroup = "베토벤";
+    if (bday) {
+        els.dailyBannerBadge.textContent = "🎂 탄생 기념일";
+        els.dailyBannerText.textContent = bday.msg;
+        targetGroup = bday.group;
+    } else {
+        const dayOfYear = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000);
+        const q = CLASSICAL_QUOTES[dayOfYear % CLASSICAL_QUOTES.length];
+        els.dailyBannerBadge.textContent = "오늘의 한마디";
+        els.dailyBannerText.textContent = `"${q.quote}" — ${q.author}`;
+        targetGroup = q.group;
     }
-    // 현재 작곡가가 선택되어 있는데 곡명에 작곡가가 없으면 붙이기
-    const composer = state.selected.composer;
-    if (composer && !cleaned.toLowerCase().includes(composer.queryTerm.toLowerCase())) {
-        cleaned = `${composer.queryTerm} ${cleaned}`.trim();
-    }
-    return cleaned || title.slice(0, 40);
+
+    els.dailyBanner.hidden = false;
+    els.dailyBanner.onclick = () => {
+        setSource("archive");
+        showFeaturedArchiveAlbums(targetGroup);
+    };
 }
 
-function openCompareModal() {
-    if (!state.currentTrack) return;
-    els.compareWorkInput.value = extractCoreWork(state.currentTrack.title);
-    state.compareSelection = { conductor: null, orchestra: null, soloist: null };
-    renderCompareChips();
-    els.compareModal.hidden = false;
-}
+// === 시간대별 자동 추천 명반 ===
+function renderTimeRecommendation() {
+    const rec = getTimeOfDayRecommendation();
+    const albums = rec.albumIds
+        .map((id) => FEATURED_ARCHIVE_ALBUMS.find((a) => a.identifier === id))
+        .filter(Boolean);
 
-function renderCompareChips() {
-    renderCompareGroup(els.compareConductors, "conductor", getCategoryItems("CONDUCTOR").slice(0, 10));
-    renderCompareGroup(els.compareOrchestras, "orchestra", getCategoryItems("ORCHESTRA").slice(0, 8));
-    renderCompareGroup(els.compareSoloists, "soloist", getCategoryItems("SOLOIST").slice(0, 8));
-}
-
-function renderCompareGroup(container, key, items) {
-    container.innerHTML = "";
-    items.forEach((item) => {
-        const isSelected = state.compareSelection[key]?.id === item.id;
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = `compare-chip${isSelected ? " active" : ""}`;
-        btn.textContent = item.nameKo;
-        btn.addEventListener("click", () => {
-            state.compareSelection[key] = isSelected ? null : item;
-            renderCompareChips();
-        });
-        container.appendChild(btn);
+    els.timeRecBar.hidden = albums.length === 0;
+    els.timeRecBar.innerHTML = `
+        <div class="time-rec-head">
+            <span class="time-rec-title">${rec.icon} ${escapeHtml(rec.label)}</span>
+            <span class="time-rec-desc">${escapeHtml(rec.desc)}</span>
+        </div>
+        <div class="time-rec-chips"></div>
+    `;
+    const chipRow = els.timeRecBar.querySelector(".time-rec-chips");
+    albums.forEach((album) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "time-rec-chip";
+        chip.textContent = `${album.group} · ${album.title}`;
+        chip.addEventListener("click", () => fetchArchiveTracks(album));
+        chipRow.appendChild(chip);
     });
 }
 
-function executeCompare(allVersions) {
-    const work = els.compareWorkInput.value.trim();
-    if (!work) return;
+// === 🎲 오늘의 랜덤 명반 (할당량 0!) ===
+async function playRandomMasterpiece() {
+    if (FEATURED_ARCHIVE_ALBUMS.length === 0) return;
+    // 전체 55장 중 1장 랜덤 선택 (연속 중복 방지)
+    const pool = FEATURED_ARCHIVE_ALBUMS.filter(
+        (a) => a.identifier !== state.currentTrack?.albumId
+    );
+    const chosen = pool[Math.floor(Math.random() * pool.length)] || FEATURED_ARCHIVE_ALBUMS[0];
 
-    state.selected = {
-        composer: null,
-        soloist: allVersions ? null : state.compareSelection.soloist,
-        orchestra: allVersions ? null : state.compareSelection.orchestra,
-        conductor: allVersions ? null : state.compareSelection.conductor
-    };
-    state.keyword = work;
-    els.keywordInput.value = work;
-    state.order = "viewCount";
-    els.orderSelect.value = "viewCount";
+    els.randomPickBtn.textContent = "🎲 선곡 중…";
+    els.randomPickBtn.disabled = true;
+    try {
+        setSource("archive");
+        await fetchArchiveTracks(chosen);
+        if (state.archiveTracks.length > 0) {
+            const pickIdx = Math.floor(Math.random() * Math.min(state.archiveTracks.length, 4));
+            state.tracks = [...state.archiveTracks];
+            updateMobileBadges();
+            playTrack(state.archiveTracks[pickIdx], pickIdx);
+        }
+    } finally {
+        els.randomPickBtn.textContent = "🎲 랜덤";
+        els.randomPickBtn.disabled = false;
+    }
+}
 
-    closeModal("compareModal");
-    renderSelectedChips();
-    renderCatalog();
-    fetchTracks(false);
-    if (isMobileViewport()) setMobileView("tracks");
+// === 🌙 부드러운 취침 타이머 (Fade-out) ===
+function setSleepTimer(mode) {
+    clearSleepTimer();
+    state.sleepTimerMode = mode;
+    if (mode === "end") {
+        els.sleepTimerBtn.textContent = "🌙 곡 끝나면 정지";
+        els.sleepTimerBtn.classList.add("active");
+        updateSleepModalSelection();
+        return;
+    }
+
+    state.sleepEndsAt = Date.now() + mode * 60 * 1000;
+    els.sleepTimerBtn.classList.add("active");
+    updateSleepModalSelection();
+    tickSleepTimer();
+    state.sleepTickTimer = setInterval(tickSleepTimer, 1000);
+}
+
+function tickSleepTimer() {
+    if (typeof state.sleepTimerMode !== "number") return;
+    const remMs = state.sleepEndsAt - Date.now();
+    if (remMs <= 0) {
+        triggerSleepFadeOut();
+        return;
+    }
+    const totalSec = Math.ceil(remMs / 1000);
+    const min = Math.floor(totalSec / 60);
+    const sec = String(totalSec % 60).padStart(2, "0");
+    els.sleepTimerBtn.textContent = `🌙 ${min}:${sec}`;
+}
+
+function triggerSleepFadeOut() {
+    if (state.sleepTickTimer) {
+        clearInterval(state.sleepTickTimer);
+        state.sleepTickTimer = null;
+    }
+    if (state.sleepFadeTimer) return;
+
+    // 5초 동안 부드럽게 볼륨을 줄인 뒤 정지
+    let step = 0;
+    const steps = 10;
+    const startAudioVol = els.directAudio.volume ?? 1;
+    let startYtVol = 100;
+    if (state.ytReady && state.ytPlayer?.getVolume) {
+        try { startYtVol = state.ytPlayer.getVolume(); } catch {}
+    }
+
+    state.sleepFadeTimer = setInterval(() => {
+        step++;
+        const ratio = Math.max(0, 1 - step / steps);
+        if (state.audioMode === "radio" || state.audioMode === "archive") {
+            if (!hasNativeAudio()) {
+                els.directAudio.volume = startAudioVol * ratio;
+            }
+        } else if (state.ytReady && state.ytPlayer?.setVolume) {
+            try { state.ytPlayer.setVolume(Math.round(startYtVol * ratio)); } catch {}
+        }
+
+        if (step >= steps) {
+            clearInterval(state.sleepFadeTimer);
+            state.sleepFadeTimer = null;
+            stopEverythingForSleep();
+            // 볼륨 원복 (다음 재생 때 정상 음량!)
+            els.directAudio.volume = startAudioVol || 1;
+            if (state.ytReady && state.ytPlayer?.setVolume) {
+                try { state.ytPlayer.setVolume(startYtVol || 100); } catch {}
+            }
+            clearSleepTimer();
+        }
+    }, 500);
+}
+
+function stopEverythingForSleep() {
+    if (state.audioMode === "radio" || state.audioMode === "archive") {
+        if (hasNativeAudio()) {
+            try { window.ClairNativeAudio.stop(); } catch {}
+        } else {
+            try { els.directAudio.pause(); } catch {}
+        }
+    } else if (state.ytReady && state.ytPlayer?.pauseVideo) {
+        try { state.ytPlayer.pauseVideo(); } catch {}
+    }
+    state.isPlaying = false;
+    updatePlayPauseButtons();
+}
+
+function handleSleepOnTrackEnd() {
+    if (state.sleepTimerMode === "end") {
+        stopEverythingForSleep();
+        clearSleepTimer();
+        return true;
+    }
+    return false;
+}
+
+function clearSleepTimer() {
+    if (state.sleepTickTimer) {
+        clearInterval(state.sleepTickTimer);
+        state.sleepTickTimer = null;
+    }
+    if (state.sleepFadeTimer) {
+        clearInterval(state.sleepFadeTimer);
+        state.sleepFadeTimer = null;
+    }
+    state.sleepTimerMode = null;
+    state.sleepEndsAt = 0;
+    els.sleepTimerBtn.textContent = "🌙 타이머";
+    els.sleepTimerBtn.classList.remove("active");
+    updateSleepModalSelection();
+}
+
+function updateSleepModalSelection() {
+    document.querySelectorAll("[data-sleep-min]").forEach((btn) => {
+        const val = btn.dataset.sleepMin;
+        const active = (val === "end" && state.sleepTimerMode === "end")
+            || (val !== "end" && Number(val) === state.sleepTimerMode);
+        btn.classList.toggle("active", active);
+    });
 }
 
 // === 공식 채널 최신 명연주 ===
@@ -1731,6 +1874,7 @@ function bindAudioEvents() {
         }
     });
     els.directAudio.addEventListener("ended", () => {
+        if (handleSleepOnTrackEnd()) return;
         if (state.audioMode === "archive" && els.autoNextToggle.checked) {
             playRelative(1);
         }
@@ -1760,6 +1904,7 @@ function bindAudioEvents() {
         }
     };
     window.__clairNativeAudioEnded = () => {
+        if (handleSleepOnTrackEnd()) return;
         if (state.audioMode === "archive" && els.autoNextToggle.checked) {
             playRelative(1);
         }

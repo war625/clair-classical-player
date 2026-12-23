@@ -194,3 +194,97 @@ export const FEATURED_ARCHIVE_ALBUMS = [
     { group: "명곡 모음", identifier: "MusopenCollectionAsFlac", title: "Musopen 클래식 명곡 145선", creator: "Musopen Public Domain", year: "", downloadsFormatted: "24.3만회", tag: "145곡", thumbnailUrl: img("MusopenCollectionAsFlac") },
     { group: "명곡 모음", identifier: "ArcangeloCorelliConcertoGrossoOp.6No.8ChristmasConcertoInGMinorFromMasterAndCommander", title: "코렐리 크리스마스 협주곡", creator: "Corelli", year: "", downloadsFormatted: "8.8만회", tag: "바로크", thumbnailUrl: img("ArcangeloCorelliConcertoGrossoOp.6No.8ChristmasConcertoInGMinorFromMasterAndCommander") }
 ];
+
+// === 오늘의 클래식 (작곡가 탄생일 + 거장의 명언) ===
+export const COMPOSER_BIRTHDAYS = [
+    { mmdd: "01-27", composer: "모차르트", group: "모차르트", year: 1756, msg: "오늘은 볼프강 아마데우스 모차르트(1756)의 탄생일입니다." },
+    { mmdd: "01-31", composer: "슈베르트", group: "슈베르트", year: 1797, msg: "오늘은 프란츠 슈베르트(1797)의 탄생일입니다." },
+    { mmdd: "02-03", composer: "멘델스존", group: "명곡 모음", year: 1809, msg: "오늘은 펠릭스 멘델스존(1809)의 탄생일입니다." },
+    { mmdd: "02-23", composer: "헨델", group: "헨델", year: 1685, msg: "오늘은 게오르크 프리드리히 헨델(1685)의 탄생일입니다." },
+    { mmdd: "03-01", composer: "쇼팽", group: "쇼팽", year: 1810, msg: "오늘은 프레데리크 쇼팽(1810)의 탄생일입니다." },
+    { mmdd: "03-04", composer: "비발디", group: "비발디", year: 1678, msg: "오늘은 안토니오 비발디(1678)의 탄생일입니다." },
+    { mmdd: "03-07", composer: "라벨", group: "라벨", year: 1875, msg: "오늘은 모리스 라벨(1875)의 탄생일입니다." },
+    { mmdd: "03-11", composer: "피아졸라", group: "명곡 모음", year: 1921, msg: "오늘은 아스토르 피아졸라(1921)의 탄생일입니다." },
+    { mmdd: "03-21", composer: "바흐", group: "바흐", year: 1685, msg: "오늘은 요한 제바스티안 바흐(1685)의 탄생일입니다." },
+    { mmdd: "04-01", composer: "라흐마니노프", group: "라흐마니노프", year: 1873, msg: "오늘은 세르게이 라흐마니노프(1873)의 탄생일입니다." },
+    { mmdd: "05-07", composer: "브람스", group: "브람스", year: 1833, msg: "오늘은 요하네스 브람스(1833)의 탄생일입니다." },
+    { mmdd: "05-07", composer: "차이콥스키", group: "차이콥스키", year: 1840, msg: "오늘은 표트르 일리치 차이콥스키(1840)의 탄생일입니다." },
+    { mmdd: "07-07", composer: "말러", group: "말러", year: 1860, msg: "오늘은 구스타프 말러(1860)의 탄생일입니다." },
+    { mmdd: "08-22", composer: "드뷔시", group: "드뷔시", year: 1862, msg: "오늘은 클로드 드뷔시(1862)의 탄생일입니다." },
+    { mmdd: "09-08", composer: "드보르자크", group: "드보르자크", year: 1841, msg: "오늘은 안토닌 드보르자크(1841)의 탄생일입니다." },
+    { mmdd: "09-26", composer: "거슈윈", group: "명곡 모음", year: 1898, msg: "오늘은 조지 거슈윈(1898)의 탄생일입니다." },
+    { mmdd: "12-16", composer: "베토벤", group: "베토벤", year: 1770, msg: "오늘은 루트비히 판 베토벤(1770)의 세례/탄생 기념일입니다." },
+    { mmdd: "12-22", composer: "푸치니", group: "명곡 모음", year: 1858, msg: "오늘은 자코모 푸치니(1858)의 탄생일입니다." }
+];
+
+export const CLASSICAL_QUOTES = [
+    { quote: "음악은 어떤 지혜나 철학보다 높은 계시이다.", author: "베토벤", group: "베토벤" },
+    { quote: "음악은 음표 속이 아니라 음표 사이의 침묵 속에 있다.", author: "모차르트", group: "모차르트" },
+    { quote: "음악의 목적과 존재 이유는 오직 영혼의 휴식이다.", author: "바흐", group: "바흐" },
+    { quote: "단순함은 모든 예술의 최종 목표다.", author: "쇼팽", group: "쇼팽" },
+    { quote: "음악은 영혼이 말하는 언어이며, 말이 끝나는 곳에서 시작된다.", author: "말러", group: "말러" },
+    { quote: "음악은 두 개의 음 사이를 흐르는 공기를 듣는 것이다.", author: "드뷔시", group: "드뷔시" },
+    { quote: "인생이 있다면 그것은 음악이 있기 때문이다.", author: "차이콥스키", group: "차이콥스키" },
+    { quote: "영감은 일하는 사람에게만 찾아온다.", author: "차이콥스키", group: "차이콥스키" },
+    { quote: "좋은 음악은 마음의 먼지를 씻어낸다.", author: "브람스", group: "브람스" },
+    { quote: "음악은 평생에 걸쳐도 부족하지만, 한 생애는 음악을 위해 있다.", author: "라흐마니노프", group: "라흐마니노프" },
+    { quote: "슬픔 없는 기쁨은 없다. 슈베르트의 선율이 그것을 안다.", author: "슈베르트", group: "슈베르트" },
+    { quote: "나의 음악이 헨델처럼 사람들을 더 선하게 만들기를 바란다.", author: "헨델", group: "헨델" },
+    { quote: "진정한 아름다움은 자연의 계절처럼 자연스럽게 흐른다.", author: "비발디", group: "비발디" },
+    { quote: "고향의 멜로디는 어디를 가도 심장에 울린다.", author: "드보르자크", group: "드보르자크" },
+    { quote: "완벽함이란 더 보탤 것이 없는 게 아니라 뺄 것이 없는 상태다.", author: "라벨", group: "라벨" }
+];
+
+// 시간대별 자동 추천 명반 매핑
+export function getTimeOfDayRecommendation(hour = new Date().getHours()) {
+    if (hour >= 5 && hour < 11) {
+        return {
+            icon: "☀️",
+            label: "아침 클래식",
+            desc: "상쾌하게 하루를 여는 바로크·고전",
+            groups: ["비발디", "바흐", "모차르트"],
+            albumIds: [
+                "lp_the-four-seasons_antonio-vivaldi-leonard-bernstein-the-new",
+                "BrandenburgConcertoNo.1InFMajor",
+                "WolfgangAmadeusMozartPianoSonataInAK311TurkishMarchFromTheTrumanShow"
+            ]
+        };
+    }
+    if (hour >= 11 && hour < 17) {
+        return {
+            icon: "🌤",
+            label: "오후의 명연주",
+            desc: "생기 있고 풍성한 교향곡·협주곡",
+            groups: ["베토벤", "드보르자크", "헨델"],
+            albumIds: [
+                "HerbertVonKarajanBerlinerPhilharmonikerBeethovenSymphoniesNos47",
+                "DvorakSymphonyNo.9newWorld-Szell-cleveland",
+                "HandelWaterMusic"
+            ]
+        };
+    }
+    if (hour >= 17 && hour < 22) {
+        return {
+            icon: "🌆",
+            label: "저녁 감상실",
+            desc: "깊은 울림의 낭만파 대곡",
+            groups: ["브람스", "차이콥스키", "라흐마니노프"],
+            albumIds: [
+                "TCHAIKOVSKYViolinConcerto-Heifetz-NEWTRANSFER",
+                "RachmaninoffPianoConcertoNo.22ndMvmtrubinsteinReiner",
+                "BRAHMSPianoConcertoNo.2-Horowitz-NEWTRANSFER"
+            ]
+        };
+    }
+    return {
+        icon: "🌙",
+        label: "밤의 야상곡",
+        desc: "고요하게 내려앉는 피아노·현악 선율",
+        groups: ["쇼팽", "드뷔시", "말러"],
+        albumIds: [
+            "ChopinNocturneNo.2InEFlatMajorOp.9No.2PianoArthurRubinstein_869",
+            "ClairDeLunedebussy",
+            "GustavMahlerSymphonyNo.5InCSharpMinorIV.AdagiettoFromDeathInVenice"
+        ]
+    };
+}

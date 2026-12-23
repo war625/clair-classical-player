@@ -14,7 +14,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Noto+Sans+KR:wght@300;400;500;600;700&family=Noto+Serif+KR:wght@400;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/styles.css?v=19">
+    <link rel="stylesheet" href="/styles.css?v=20">
 </head>
 <body data-mobile-view="browse" data-source="youtube">
 <div class="ambient-glow"></div>
@@ -34,11 +34,18 @@
     </form>
 
     <div class="status-pills">
+        <button type="button" id="randomPickBtn" class="btn-random" title="검증된 명반·라디오 중 랜덤 1곡 즉시 재생">🎲 랜덤</button>
         <span id="quotaBadge" class="status-pill" title="YouTube search.list 일일 무료 할당량 (캐시 히트 시 차감되지 않습니다)">
             API 연결 확인 중…
         </span>
     </div>
 </header>
+
+<button type="button" id="dailyBanner" class="daily-banner" title="클릭하면 해당 작곡가 명반을 엽니다" hidden>
+    <span id="dailyBannerBadge" class="daily-badge">오늘의 한마디</span>
+    <span id="dailyBannerText" class="daily-text"></span>
+    <span class="daily-cta">명반 듣기 →</span>
+</button>
 
 <nav class="source-switcher" aria-label="스트리밍 유형 선택">
     <button type="button" class="source-btn active" data-source-btn="youtube">
@@ -148,6 +155,7 @@
         <!-- Archive.org 무료 공개 클래식 명반 -->
         <div id="archiveSection" class="archive-section" hidden>
             <p class="section-note">Internet Archive 퍼블릭 도메인 명반 · <strong>일일 제한 없음 · 전곡 MP3 · 백그라운드 재생</strong></p>
+            <div id="timeRecBar" class="time-rec-bar" hidden></div>
             <form id="archiveSearchForm" class="archive-search-form" autocomplete="off">
                 <input id="archiveSearchInput" type="search" placeholder="한글·영문 검색 (예: 베토벤 교향곡 9번, 카라얀, chopin)" aria-label="명반 검색">
                 <button type="submit" class="btn-primary">검색</button>
@@ -264,7 +272,7 @@
                             <input type="checkbox" id="autoNextToggle" checked>
                             <span>자동 다음곡</span>
                         </label>
-                        <button type="button" id="compareBtn" class="btn-compare" disabled title="같은 곡을 다른 지휘자·오케스트라로 비교 듣기">⇄ 다른 해석</button>
+                        <button type="button" id="sleepTimerBtn" class="btn-sleep" title="부드러운 페이드아웃 취침 타이머">🌙 타이머</button>
                         <button type="button" id="npFavBtn" class="btn-ghost" disabled>♡ 보관</button>
                         <a id="openYouTubeBtn" class="btn-outline disabled" target="_blank" rel="noopener noreferrer">YouTube에서 열기 ↗</a>
                     </div>
@@ -362,34 +370,25 @@
     </div>
 </div>
 
-<!-- 바텀시트 모달: 같은 곡, 다른 지휘자·오케스트라 비교 -->
-<div id="compareModal" class="sheet-backdrop" hidden>
-    <div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="compareTitle">
+<!-- 바텀시트 모달: 부드러운 취침 타이머 (Fade-out) -->
+<div id="sleepTimerModal" class="sheet-backdrop" hidden>
+    <div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="sleepTimerTitle">
         <div class="sheet-handle"></div>
         <div class="sheet-header">
-            <h3 id="compareTitle">⇄ 같은 곡, 다른 해석 비교</h3>
-            <button type="button" class="sheet-close" data-close-modal="compareModal" aria-label="닫기">×</button>
+            <h3 id="sleepTimerTitle">🌙 취침 타이머 (서서히 꺼짐)</h3>
+            <button type="button" class="sheet-close" data-close-modal="sleepTimerModal" aria-label="닫기">×</button>
         </div>
         <div class="sheet-body">
-            <div class="field-group">
-                <label class="field-label" for="compareWorkInput">비교할 곡명 (자동 추출됨 · 수정 가능)</label>
-                <input id="compareWorkInput" type="text" placeholder="예: Beethoven Symphony No. 9">
-            </div>
-            <div class="field-group">
-                <label class="field-label">지휘자 선택</label>
-                <div class="compare-chip-row" id="compareConductors"></div>
-            </div>
-            <div class="field-group">
-                <label class="field-label">오케스트라 선택</label>
-                <div class="compare-chip-row" id="compareOrchestras"></div>
-            </div>
-            <div class="field-group">
-                <label class="field-label">독주자 선택</label>
-                <div class="compare-chip-row" id="compareSoloists"></div>
+            <p class="field-hint" style="font-size:12.5px;">설정한 시간이 되면 마지막 5초 동안 소리가 부드럽게 줄어들며 자동으로 정지합니다.</p>
+            <div class="sleep-grid">
+                <button type="button" class="sleep-option" data-sleep-min="15">15분 후</button>
+                <button type="button" class="sleep-option" data-sleep-min="30">30분 후</button>
+                <button type="button" class="sleep-option" data-sleep-min="60">60분 후</button>
+                <button type="button" class="sleep-option" data-sleep-min="end">이 곡 끝나면</button>
             </div>
             <div class="sheet-actions">
-                <button type="button" id="compareAllBtn" class="btn-ghost sheet-btn">이 곡 전체 비교</button>
-                <button type="button" id="compareGoBtn" class="btn-primary sheet-btn">선택 조합으로 비교</button>
+                <button type="button" id="sleepCancelBtn" class="btn-ghost sheet-btn">타이머 끄기</button>
+                <button type="button" class="btn-primary sheet-btn" data-close-modal="sleepTimerModal">닫기</button>
             </div>
         </div>
     </div>
@@ -397,6 +396,6 @@
 
 <audio id="directAudio" preload="none"></audio>
 <script src="https://www.youtube.com/iframe_api"></script>
-<script type="module" src="/app.js?v=19"></script>
+<script type="module" src="/app.js?v=20"></script>
 </body>
 </html>

@@ -2685,3 +2685,191 @@ body[data-source="archive"] .section-note strong {
 .archive-subgrid {
     width: 100%;
 }
+
+/* === v20: Random Pick, Daily Banner, Time-of-Day Recs & Sleep Timer === */
+.btn-random {
+    background: linear-gradient(135deg, rgba(230, 197, 128, 0.22), rgba(207, 168, 98, 0.12));
+    border: 1px solid rgba(207, 168, 98, 0.5);
+    color: var(--gold-bright);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.btn-random:hover {
+    background: rgba(207, 168, 98, 0.28);
+    transform: translateY(-1px);
+}
+
+.daily-banner {
+    position: relative;
+    z-index: 2;
+    max-width: 1424px;
+    width: calc(100% - 56px);
+    margin: 10px auto 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 14px;
+    border-radius: 12px;
+    background: linear-gradient(90deg, rgba(207, 168, 98, 0.12), rgba(25, 22, 19, 0.92));
+    border: 1px solid rgba(207, 168, 98, 0.28);
+    color: var(--text);
+    text-align: left;
+}
+
+.daily-banner:hover {
+    border-color: var(--gold);
+    background: linear-gradient(90deg, rgba(207, 168, 98, 0.18), rgba(30, 26, 22, 0.95));
+}
+
+.daily-badge {
+    flex-shrink: 0;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #16120e;
+    background: var(--gold);
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+
+.daily-text {
+    flex: 1;
+    min-width: 0;
+    font-family: "Noto Serif KR", Georgia, serif;
+    font-size: 12.5px;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.daily-cta {
+    flex-shrink: 0;
+    font-size: 11.5px;
+    color: var(--gold-bright);
+    white-space: nowrap;
+}
+
+.time-rec-bar {
+    margin-bottom: 12px;
+    padding: 11px 12px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, rgba(154, 166, 212, 0.14), rgba(25, 22, 19, 0.9));
+    border: 1px solid rgba(154, 166, 212, 0.34);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.time-rec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.time-rec-title {
+    font-family: "Noto Serif KR", Georgia, serif;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #e4e8fa;
+}
+
+.time-rec-desc {
+    font-size: 11.5px;
+    color: var(--text-muted);
+}
+
+.time-rec-chips {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.time-rec-chip {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(154, 166, 212, 0.36);
+    color: #e4e8fa;
+    padding: 6px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+}
+
+.time-rec-chip:hover {
+    background: rgba(154, 166, 212, 0.2);
+}
+
+.btn-sleep {
+    background: rgba(154, 166, 212, 0.12);
+    border: 1px solid rgba(154, 166, 212, 0.4);
+    color: #d6dcf5;
+    padding: 7px 12px;
+    border-radius: 999px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.btn-sleep:hover {
+    background: rgba(154, 166, 212, 0.24);
+}
+
+.btn-sleep.active {
+    background: rgba(154, 166, 212, 0.26);
+    border-color: #b7c2ef;
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.sleep-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+}
+
+.sleep-option {
+    min-height: 48px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.sleep-option.active {
+    border-color: #9aa6d4;
+    background: rgba(154, 166, 212, 0.22);
+    color: #ffffff;
+    font-weight: 700;
+}
+
+@media (max-width: 768px) {
+    .daily-banner {
+        width: calc(100% - 28px);
+        margin-top: 8px;
+        padding: 8px 11px;
+        gap: 7px;
+    }
+
+    .daily-text {
+        font-size: 11.5px;
+    }
+
+    .daily-cta {
+        display: none;
+    }
+
+    .btn-sleep {
+        grid-column: 1 / -1;
+        min-height: 44px;
+        font-size: 13.5px;
+    }
+
+    body[data-mobile-view="player"] .daily-banner,
+    body[data-mobile-view="favorites"] .daily-banner {
+        display: none !important;
+    }
+}
