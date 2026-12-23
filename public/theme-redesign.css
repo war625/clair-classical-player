@@ -11,23 +11,51 @@ html[data-theme="ivory"] {
     --bg: #f6f2eb;
     --bg-elevated: #ffffff;
     --bg-card: #ffffff;
-    --bg-card-hover: #fbf8f3;
-    --surface-soft: #eee8dd;
-    --border: #e3dbce;
-    --border-strong: rgba(124, 45, 59, 0.42);
-    --text: #1f1b17;
-    --text-muted: #6c6257;
-    --text-dim: #8c8174;
-    --accent: #7c2d3b;
-    --accent-bright: #953849;
+    --bg-card-hover: #faf6ef;
+    --surface-soft: #ebe4d8;
+    --border: #d8cfc1;
+    --border-strong: rgba(110, 31, 46, 0.52);
+    --text: #14110e;
+    --text-muted: #3a332c;
+    --text-dim: #524a42;
+    --accent: #6e1f2e;
+    --accent-bright: #8a293b;
     --accent-contrast: #ffffff;
-    --accent-soft: rgba(124, 45, 59, 0.10);
-    --gold: #7c2d3b;
-    --gold-bright: #64212e;
-    --gold-soft: rgba(124, 45, 59, 0.10);
-    --ok: #3e6b48;
-    --danger: #a63a33;
-    --shadow: 0 8px 26px rgba(31, 27, 23, 0.06);
+    --accent-soft: rgba(110, 31, 46, 0.11);
+    --gold: #6e1f2e;
+    --gold-bright: #571622;
+    --gold-soft: rgba(110, 31, 46, 0.11);
+    --ok: #2e5d38;
+    --danger: #992e27;
+    --shadow: 0 8px 24px rgba(20, 17, 14, 0.08);
+    --font-ui: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+body,
+button,
+input,
+select,
+textarea {
+    font-family: var(--font-ui) !important;
+    -webkit-font-smoothing: auto !important;
+}
+
+/* 가독성 강화: 얇은 명조/이탤릭 대신 선명하고 진한 고딕 계열 통일 */
+.brand-title,
+.brand-ko,
+.artist-name-ko,
+.artist-name-en,
+.np-title,
+.playlist-title,
+.daily-text,
+.info-row-work,
+.time-rec-title,
+.archive-group-heading,
+.monogram,
+.player-placeholder p,
+.sheet-header h3 {
+    font-family: var(--font-ui) !important;
+    font-style: normal !important;
 }
 
 html[data-theme="navy"] {
@@ -955,5 +983,251 @@ body[data-tab="favorites"] .artist-sub {
         padding-top: 5px !important;
         padding-bottom: 6px !important;
         gap: 6px !important;
+    }
+}
+
+/* === v25: Bold, High-Contrast Legibility Upgrade (Comfortable for 50s Reading) === */
+.brand-title {
+    font-weight: 800 !important;
+    letter-spacing: -0.02em !important;
+}
+
+.brand-ko {
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    color: var(--text-muted) !important;
+}
+
+.daily-badge {
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+}
+
+.daily-text {
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    color: var(--text) !important;
+}
+
+.daily-cta {
+    font-size: 12px !important;
+    font-weight: 700 !important;
+}
+
+.src-text strong {
+    font-size: 13px !important;
+    font-weight: 700 !important;
+}
+
+.preset-label {
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    color: var(--text-muted) !important;
+}
+
+.preset-chip {
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    color: var(--text) !important;
+}
+
+.tab-btn,
+.tab-btn-latest {
+    font-size: 13.5px !important;
+    font-weight: 600 !important;
+    color: var(--text-muted) !important;
+}
+
+.tab-btn.active,
+.tab-btn-latest.active {
+    font-weight: 800 !important;
+    color: var(--accent) !important;
+}
+
+.tab-count {
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    color: var(--text-dim) !important;
+}
+
+.btn-filter-toggle {
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    color: var(--text) !important;
+}
+
+.filter-controls select,
+.filter-controls .btn-ghost,
+.catalog-search-wrap input,
+.archive-search-form input,
+.search-form input {
+    font-size: 13.5px !important;
+    font-weight: 500 !important;
+    color: var(--text) !important;
+}
+
+.catalog-search-wrap input::placeholder,
+.archive-search-form input::placeholder,
+.search-form input::placeholder {
+    color: #6b6157 !important;
+}
+
+.monogram {
+    font-size: 13.5px !important;
+    font-weight: 800 !important;
+}
+
+.artist-card {
+    padding: 9px 12px !important;
+    gap: 3px !important;
+}
+
+.artist-name-ko {
+    font-size: 15.5px !important;
+    font-weight: 700 !important;
+    color: var(--text) !important;
+    letter-spacing: -0.01em !important;
+}
+
+.artist-name-en {
+    font-size: 12px !important;
+    font-weight: 500 !important;
+    color: var(--text-dim) !important;
+}
+
+.artist-sub {
+    font-size: 12px !important;
+    font-weight: 500 !important;
+    color: var(--text-muted) !important;
+}
+
+.artist-sig {
+    font-size: 12.5px !important;
+    font-weight: 500 !important;
+    color: var(--text-muted) !important;
+    line-height: 1.38 !important;
+}
+
+.playlist-title,
+.archive-group-heading {
+    font-size: 16px !important;
+    font-weight: 800 !important;
+    color: var(--text) !important;
+}
+
+.archive-group-heading {
+    color: var(--accent) !important;
+}
+
+.playlist-query,
+.section-note,
+.time-rec-desc,
+.info-row-sub,
+.info-desc {
+    font-size: 12.5px !important;
+    font-weight: 500 !important;
+    color: var(--text-muted) !important;
+}
+
+.np-title {
+    font-size: 17px !important;
+    font-weight: 800 !important;
+    color: var(--text) !important;
+    line-height: 1.38 !important;
+}
+
+.np-channel,
+.np-stats {
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    color: var(--text-muted) !important;
+}
+
+.track-title {
+    font-size: 14.5px !important;
+    font-weight: 700 !important;
+    color: var(--text) !important;
+    line-height: 1.38 !important;
+}
+
+.track-channel,
+.track-sub {
+    font-size: 12.5px !important;
+    font-weight: 500 !important;
+    color: var(--text-muted) !important;
+}
+
+.track-views {
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    color: var(--accent) !important;
+}
+
+.info-row-composer {
+    font-size: 14px !important;
+    font-weight: 800 !important;
+}
+
+.info-row-work {
+    font-size: 14.5px !important;
+    font-weight: 700 !important;
+}
+
+.chip,
+.latest-chip,
+.time-rec-chip,
+.work-chip,
+.btn-add-artist,
+.btn-clear-all,
+.btn-apply-combo,
+.btn-random {
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+}
+
+.mini-title {
+    font-size: 14px !important;
+    font-weight: 700 !important;
+}
+
+.mini-channel {
+    font-size: 12px !important;
+    font-weight: 500 !important;
+}
+
+.mnav-label {
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+}
+
+.btn-sleep,
+.btn-ghost,
+.btn-outline,
+.btn-primary {
+    font-weight: 700 !important;
+}
+
+@media (max-width: 768px) {
+    .daily-text {
+        font-size: 13.5px !important;
+        font-weight: 600 !important;
+        line-height: 1.48 !important;
+    }
+
+    .artist-name-ko {
+        font-size: 15.5px !important;
+    }
+
+    .artist-sig {
+        font-size: 12.5px !important;
+    }
+
+    .track-title {
+        font-size: 14px !important;
+    }
+
+    .src-text strong {
+        font-size: 12.5px !important;
+        font-weight: 700 !important;
     }
 }
