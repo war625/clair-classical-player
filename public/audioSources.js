@@ -213,6 +213,7 @@ export const COMPOSER_BIRTHDAYS = [
     { mmdd: "08-22", composer: "드뷔시", group: "드뷔시", year: 1862, msg: "오늘은 클로드 드뷔시(1862)의 탄생일입니다." },
     { mmdd: "09-08", composer: "드보르자크", group: "드보르자크", year: 1841, msg: "오늘은 안토닌 드보르자크(1841)의 탄생일입니다." },
     { mmdd: "09-26", composer: "거슈윈", group: "명곡 모음", year: 1898, msg: "오늘은 조지 거슈윈(1898)의 탄생일입니다." },
+    { mmdd: "10-09", composer: "생상스", group: "명곡 모음", year: 1835, msg: "오늘은 카미유 생상스(1835)의 탄생일입니다." },
     { mmdd: "12-16", composer: "베토벤", group: "베토벤", year: 1770, msg: "오늘은 루트비히 판 베토벤(1770)의 세례/탄생 기념일입니다." },
     { mmdd: "12-22", composer: "푸치니", group: "명곡 모음", year: 1858, msg: "오늘은 자코모 푸치니(1858)의 탄생일입니다." }
 ];

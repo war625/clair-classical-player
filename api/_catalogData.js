@@ -17,7 +17,8 @@ export const composers = [
   { id: "mendelssohn", category: "COMPOSER", nameKo: "멘델스존", nameEn: "Felix Mendelssohn", queryTerm: "Mendelssohn", subtitle: "낭만 · 독일", signature: "바이올린 협주곡 · 한여름 밤의 꿈 · 이탈리아 교향곡", initials: "FM", accentColor: "#6f8564", suggestedWorks: ["바이올린 협주곡", "교향곡 4번 이탈리아", "한여름 밤의 꿈"] },
   { id: "gershwin", category: "COMPOSER", nameKo: "조지 거슈윈", nameEn: "George Gershwin", queryTerm: "George Gershwin", subtitle: "근현대 · 미국", signature: "랩소디 인 블루 · 파리의 미국인 · 서머타임", initials: "GG", accentColor: "#5e7a9a", suggestedWorks: ["Rhapsody in Blue", "An American in Paris", "Summertime", "Piano Concerto in F"] },
   { id: "piazzolla", category: "COMPOSER", nameKo: "피아졸라", nameEn: "Astor Piazzolla", queryTerm: "Astor Piazzolla", subtitle: "누에보 탱고 · 아르헨티나", signature: "리베르탱고 · 오블리비온 · 아디오스 노니노", initials: "AP", accentColor: "#a85a60", suggestedWorks: ["Libertango", "Oblivion", "Adios Nonino", "Four Seasons of Buenos Aires"] },
-  { id: "handel", category: "COMPOSER", nameKo: "헨델", nameEn: "George Frideric Handel", queryTerm: "Handel", subtitle: "바로크 · 독일/영국", signature: "메시아 · 수상음악 · 왕궁의 불꽃놀이 · 울게 하소서", initials: "GH", accentColor: "#b8904d", suggestedWorks: ["Messiah", "Water Music", "Lascia ch'io pianga", "Sarabande", "Royal Fireworks"] }
+  { id: "handel", category: "COMPOSER", nameKo: "헨델", nameEn: "George Frideric Handel", queryTerm: "Handel", subtitle: "바로크 · 독일/영국", signature: "메시아 · 수상음악 · 왕궁의 불꽃놀이 · 울게 하소서", initials: "GH", accentColor: "#b8904d", suggestedWorks: ["Messiah", "Water Music", "Lascia ch'io pianga", "Sarabande", "Royal Fireworks"] },
+  { id: "saint-saens", category: "COMPOSER", nameKo: "생상스", nameEn: "Camille Saint-Saëns", queryTerm: "Saint-Saens", subtitle: "낭만 · 프랑스", signature: "동물의 사육제 · 죽음의 무도 · 교향곡 3번 오르간 · 백조", initials: "SS", accentColor: "#6d7091", suggestedWorks: ["Carnival of the Animals", "Danse Macabre", "Symphony No. 3 Organ", "The Swan", "Cello Concerto No. 1"] }
 ];
 
 export const soloists = [
