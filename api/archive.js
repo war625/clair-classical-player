@@ -458,10 +458,66 @@ async function runArchiveSearch(keyword) {
   return json?.response?.docs || [];
 }
 
+const NON_MUSIC_EXCLUSION = "-subject:(audiobook OR audiobooks OR lecture OR lectures OR podcast OR sermon OR \"spoken word\" OR \"old time radio\" OR librivox) -title:(audiobook OR lecture OR podcast OR episode OR commentary OR \"part 1 of\" OR \"read by\")";
+
+async function runPopularArchiveSearch(group) {
+  const url = new URL(ARCHIVE_SEARCH);
+  const cleanGroup = String(group || "ALL").trim();
+  let coreQuery = "";
+  if (!cleanGroup || cleanGroup === "ALL" || cleanGroup === "명곡 모음") {
+    coreQuery = "title:(beethoven OR mozart OR bach OR chopin OR tchaikovsky OR rachmaninoff OR brahms OR mahler OR dvorak OR schubert OR debussy OR vivaldi OR ravel OR handel)";
+  } else {
+    const trans = await translateIfKorean(cleanGroup);
+    const term = (trans.english || cleanGroup).replace(/["()]/g, "").trim();
+    const firstWord = term.split(/\s+/)[0] || term;
+    coreQuery = `(title:${firstWord} OR creator:${firstWord})`;
+  }
+  const fullQ = `mediatype:audio AND format:MP3 AND subject:(classical OR symphony OR concerto OR sonata OR opera) AND ${coreQuery} ${NON_MUSIC_EXCLUSION}`;
+  url.searchParams.set("q", fullQ);
+  url.searchParams.append("fl[]", "identifier");
+  url.searchParams.append("fl[]", "title");
+  url.searchParams.append("fl[]", "creator");
+  url.searchParams.append("fl[]", "year");
+  url.searchParams.append("fl[]", "downloads");
+  url.searchParams.append("sort[]", "downloads desc");
+  url.searchParams.set("rows", cleanGroup === "ALL" ? "30" : "24");
+  url.searchParams.set("output", "json");
+
+  const resp = await fetch(url);
+  if (!resp.ok) {
+    throw new Error(`HTTP ${resp.status}`);
+  }
+  const json = await resp.json();
+  return json?.response?.docs || [];
+}
+
 export default async function handler(req, res) {
-  const { item = "", composer = "", soloist = "", orchestra = "", conductor = "", q = "" } = req.query || {};
+  const { mode = "", group = "ALL", item = "", composer = "", soloist = "", orchestra = "", conductor = "", q = "" } = req.query || {};
 
   try {
+    // 모드 0: 하드코딩 없이 Archive.org 다운로드 인기순 동적 명반 목록!
+    if (mode === "popular") {
+      const docs = await runPopularArchiveSearch(group);
+      const albums = docs
+        .filter((d) => d && d.identifier && d.title)
+        .map((d) => ({
+          identifier: d.identifier,
+          title: Array.isArray(d.title) ? d.title[0] : (d.title || d.identifier),
+          creator: Array.isArray(d.creator) ? d.creator.join(", ") : (d.creator || "Classic Archive"),
+          year: d.year || "",
+          downloads: Number(d.downloads || 0),
+          downloadsFormatted: formatDownloadsKo(d.downloads || 0),
+          tag: "인기",
+          thumbnailUrl: `https://archive.org/services/img/${encodeURIComponent(d.identifier)}`
+        }));
+      res.setHeader("Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");
+      return res.status(200).json({
+        mode: "popular",
+        group: String(group || "ALL"),
+        albums
+      });
+    }
+
     // 모드 1: 특정 음반(identifier)의 재생 가능한 MP3 트랙 목록 + 프로그램 노트
     if (item && String(item).trim()) {
       const id = String(item).trim();

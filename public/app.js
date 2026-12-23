@@ -79,6 +79,7 @@ const state = {
     audioMode: "youtube", // "youtube" | "radio" | "archive"
     activeRadioId: null,
     archiveAlbums: [],
+    archiveIsPopular: false,
     archiveAlbumTitle: "",
     archiveAlbumMeta: null,
     archiveTracks: [],
@@ -2214,13 +2215,29 @@ function renderRadioGrid() {
     });
 }
 
-// === Archive.org 명반 아카이브 (작곡가별 55선 + 검색) ===
+// === Archive.org 명반 아카이브 (작곡가별 55선 + 실시간 인기순 + 검색) ===
 function renderArchivePresets() {
     els.archivePresetRow.innerHTML = "";
+
+    const popularChip = document.createElement("button");
+    popularChip.type = "button";
+    popularChip.className = `latest-chip${state.archiveIsPopular ? " active" : ""}`;
+    const popLabel = (!state.archiveIsSearchResult && !state.archiveIsPopular && state.archiveGroup && state.archiveGroup !== "ALL" && state.archiveGroup !== "명곡 모음")
+        ? `🔥 ${state.archiveGroup} 인기순`
+        : "🔥 인기순 자동";
+    popularChip.textContent = popLabel;
+    popularChip.title = "하드코딩 없이 Archive.org 다운로드 상위 음반을 실시간으로 불러옵니다";
+    popularChip.addEventListener("click", () => {
+        els.archiveSearchInput.value = "";
+        const targetGroup = (!state.archiveIsSearchResult && !state.archiveIsPopular && state.archiveGroup) ? state.archiveGroup : "ALL";
+        fetchPopularArchiveAlbums(targetGroup);
+    });
+    els.archivePresetRow.appendChild(popularChip);
+
     const allChip = document.createElement("button");
     allChip.type = "button";
-    allChip.className = `latest-chip${!state.archiveIsSearchResult && state.archiveGroup === "ALL" ? " active" : ""}`;
-    allChip.textContent = `★ 전체 (${FEATURED_ARCHIVE_ALBUMS.length})`;
+    allChip.className = `latest-chip${!state.archiveIsSearchResult && !state.archiveIsPopular && state.archiveGroup === "ALL" ? " active" : ""}`;
+    allChip.textContent = `★ 엄선 (${FEATURED_ARCHIVE_ALBUMS.length})`;
     allChip.addEventListener("click", () => {
         els.archiveSearchInput.value = "";
         showFeaturedArchiveAlbums("ALL");
@@ -2232,19 +2249,57 @@ function renderArchivePresets() {
         if (count === 0) return;
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = `latest-chip${!state.archiveIsSearchResult && state.archiveGroup === group ? " active" : ""}`;
+        btn.className = `latest-chip${!state.archiveIsSearchResult && !state.archiveIsPopular && state.archiveGroup === group ? " active" : ""}`;
         btn.textContent = `${group} (${count})`;
         btn.addEventListener("click", () => {
             els.archiveSearchInput.value = "";
-            showFeaturedArchiveAlbums(group);
+            if (state.archiveIsPopular) {
+                fetchPopularArchiveAlbums(group);
+            } else {
+                showFeaturedArchiveAlbums(group);
+            }
         });
         els.archivePresetRow.appendChild(btn);
     });
 }
 
+async function fetchPopularArchiveAlbums(group = "ALL") {
+    state.archiveSearchLoaded = true;
+    state.archiveIsSearchResult = false;
+    state.archiveIsPopular = true;
+    state.archiveGroup = group;
+    state.archiveView = "albums";
+    renderArchivePresets();
+    els.archiveError.hidden = true;
+    els.archiveTransNotice.hidden = true;
+    els.archiveLoading.hidden = false;
+    els.archiveAlbumHeader.hidden = true;
+    els.archiveTrackList.hidden = true;
+    els.archiveAlbumGrid.hidden = false;
+    els.archiveAlbumGrid.innerHTML = "";
+
+    try {
+        const res = await fetch(`/api/archive?mode=popular&group=${encodeURIComponent(group)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "실시간 인기 명반을 불러오지 못했습니다.");
+        state.archiveAlbums = data.albums || [];
+        els.archiveTransNotice.hidden = false;
+        els.archiveTransNotice.textContent = group === "ALL"
+            ? `Archive.org 실시간 다운로드 인기순 ${state.archiveAlbums.length}선 (하드코딩 없음 · 자동 갱신)`
+            : `${group} · Archive.org 실시간 다운로드 인기순 ${state.archiveAlbums.length}장 (다른 작곡가 칩을 누르면 실시간 조회됩니다)`;
+        renderArchiveAlbums();
+    } catch (err) {
+        els.archiveError.hidden = false;
+        els.archiveError.textContent = err.message;
+    } finally {
+        els.archiveLoading.hidden = true;
+    }
+}
+
 async function fetchArchiveAlbums(q) {
     state.archiveSearchLoaded = true;
     state.archiveIsSearchResult = true;
+    state.archiveIsPopular = false;
     state.archiveView = "albums";
     renderArchivePresets();
     els.archiveError.hidden = true;
@@ -2276,6 +2331,7 @@ async function fetchArchiveAlbums(q) {
 function showFeaturedArchiveAlbums(group = "ALL") {
     state.archiveSearchLoaded = true;
     state.archiveIsSearchResult = false;
+    state.archiveIsPopular = false;
     state.archiveGroup = group;
     state.archiveView = "albums";
     renderArchivePresets();
@@ -2325,7 +2381,7 @@ function renderArchiveAlbums() {
     }
 
     // 전체 보기에서는 작곡가별 섹션 헤더와 함께 시원하게 정렬!
-    if (!state.archiveIsSearchResult && state.archiveGroup === "ALL") {
+    if (!state.archiveIsSearchResult && !state.archiveIsPopular && state.archiveGroup === "ALL") {
         els.archiveAlbumGrid.classList.add("archive-grouped");
         ARCHIVE_COMPOSER_GROUPS.forEach((group) => {
             const list = state.archiveAlbums.filter((a) => a.group === group);
