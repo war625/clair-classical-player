@@ -15,7 +15,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/styles.css?v=20">
-    <link rel="stylesheet" href="/theme-redesign.css?v=28">
+    <link rel="stylesheet" href="/theme-redesign.css?v=29">
 </head>
 <body data-mobile-view="browse" data-source="youtube">
 <div class="ambient-glow"></div>
@@ -42,11 +42,14 @@
     </div>
 </header>
 
-<button type="button" id="dailyBanner" class="daily-banner" title="클릭하면 해당 작곡가 명반을 엽니다" hidden>
-    <span id="dailyBannerBadge" class="daily-badge">오늘의 한마디</span>
+<div id="dailyBanner" class="daily-banner" role="region" aria-label="오늘의 클래식" hidden>
+    <span id="dailyBannerBadge" class="daily-badge">오늘의 클래식</span>
     <span id="dailyBannerText" class="daily-text"></span>
-    <span class="daily-cta">명반 듣기 →</span>
-</button>
+    <div class="daily-actions">
+        <a id="dailyBannerSource" class="daily-source" href="https://ko.wikipedia.org" target="_blank" rel="noopener noreferrer" hidden>위키백과 ↗</a>
+        <button type="button" id="dailyBannerCta" class="daily-cta">명반 듣기 →</button>
+    </div>
+</div>
 
 <nav class="source-switcher" aria-label="스트리밍 유형 선택">
     <button type="button" class="source-btn active" data-source-btn="youtube">
@@ -403,6 +406,6 @@
 
 <audio id="directAudio" preload="none"></audio>
 <script src="https://www.youtube.com/iframe_api"></script>
-<script type="module" src="/app.js?v=24"></script>
+<script type="module" src="/app.js?v=25"></script>
 </body>
 </html>

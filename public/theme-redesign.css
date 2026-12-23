@@ -205,15 +205,23 @@ body {
 }
 
 /* === Slim Daily Banner === */
+.daily-banner[hidden] {
+    display: none !important;
+}
+
 .daily-banner {
     max-width: 1360px !important;
     width: calc(100% - 40px) !important;
     margin: 8px auto 0 !important;
-    padding: 6px 12px !important;
+    padding: 7px 12px !important;
     border-radius: 10px !important;
     background: var(--bg-elevated) !important;
     border: 1px solid var(--border) !important;
-    gap: 8px !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    cursor: pointer !important;
+    text-align: left !important;
 }
 
 .daily-badge {
@@ -221,16 +229,44 @@ body {
     color: var(--accent) !important;
     font-size: 10.5px !important;
     padding: 2px 7px !important;
+    flex-shrink: 0 !important;
 }
 
 .daily-text {
     color: var(--text) !important;
+    font-size: 12.5px !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+}
+
+.daily-actions {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    flex-shrink: 0 !important;
+}
+
+.daily-source {
     font-size: 12px !important;
+    font-weight: 600 !important;
+    color: var(--text-dim) !important;
+    text-decoration: underline !important;
+    text-underline-offset: 2px !important;
+    white-space: nowrap !important;
+}
+.daily-source:hover {
+    color: var(--accent) !important;
 }
 
 .daily-cta {
+    background: none !important;
+    border: none !important;
+    padding: 0 !important;
     color: var(--accent) !important;
-    font-weight: 600 !important;
+    font-weight: 700 !important;
+    font-size: 12.5px !important;
+    cursor: pointer !important;
+    white-space: nowrap !important;
 }
 
 /* === Distinct Folder-Tab Style 3-Source Switcher === */
@@ -928,10 +964,18 @@ body[data-tab="favorites"] .artist-sub {
         line-height: 1.42 !important;
     }
 
+    .daily-actions {
+        order: 2 !important;
+        gap: 10px !important;
+    }
+
+    .daily-source {
+        font-size: 11.5px !important;
+    }
+
     .daily-cta {
         display: inline-flex !important;
-        order: 2 !important;
-        font-size: 11px !important;
+        font-size: 12px !important;
     }
 
     .source-btn {

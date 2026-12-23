@@ -217,24 +217,6 @@ export const COMPOSER_BIRTHDAYS = [
     { mmdd: "12-22", composer: "푸치니", group: "명곡 모음", year: 1858, msg: "오늘은 자코모 푸치니(1858)의 탄생일입니다." }
 ];
 
-export const CLASSICAL_QUOTES = [
-    { quote: "음악은 어떤 지혜나 철학보다 높은 계시이다.", author: "베토벤", group: "베토벤" },
-    { quote: "음악은 음표 속이 아니라 음표 사이의 침묵 속에 있다.", author: "모차르트", group: "모차르트" },
-    { quote: "음악의 목적과 존재 이유는 오직 영혼의 휴식이다.", author: "바흐", group: "바흐" },
-    { quote: "단순함은 모든 예술의 최종 목표다.", author: "쇼팽", group: "쇼팽" },
-    { quote: "음악은 영혼이 말하는 언어이며, 말이 끝나는 곳에서 시작된다.", author: "말러", group: "말러" },
-    { quote: "음악은 두 개의 음 사이를 흐르는 공기를 듣는 것이다.", author: "드뷔시", group: "드뷔시" },
-    { quote: "인생이 있다면 그것은 음악이 있기 때문이다.", author: "차이콥스키", group: "차이콥스키" },
-    { quote: "영감은 일하는 사람에게만 찾아온다.", author: "차이콥스키", group: "차이콥스키" },
-    { quote: "좋은 음악은 마음의 먼지를 씻어낸다.", author: "브람스", group: "브람스" },
-    { quote: "음악은 평생에 걸쳐도 부족하지만, 한 생애는 음악을 위해 있다.", author: "라흐마니노프", group: "라흐마니노프" },
-    { quote: "슬픔 없는 기쁨은 없다. 슈베르트의 선율이 그것을 안다.", author: "슈베르트", group: "슈베르트" },
-    { quote: "나의 음악이 헨델처럼 사람들을 더 선하게 만들기를 바란다.", author: "헨델", group: "헨델" },
-    { quote: "진정한 아름다움은 자연의 계절처럼 자연스럽게 흐른다.", author: "비발디", group: "비발디" },
-    { quote: "고향의 멜로디는 어디를 가도 심장에 울린다.", author: "드보르자크", group: "드보르자크" },
-    { quote: "완벽함이란 더 보탤 것이 없는 게 아니라 뺄 것이 없는 상태다.", author: "라벨", group: "라벨" }
-];
-
 // 시간대별 자동 추천 명반 매핑
 export function getTimeOfDayRecommendation(hour = new Date().getHours()) {
     if (hour >= 5 && hour < 11) {

@@ -3,7 +3,6 @@ import {
     ARCHIVE_COMPOSER_GROUPS,
     FEATURED_ARCHIVE_ALBUMS,
     COMPOSER_BIRTHDAYS,
-    CLASSICAL_QUOTES,
     getTimeOfDayRecommendation
 } from "./audioSources.js";
 
@@ -193,6 +192,8 @@ const els = {
     dailyBanner: document.getElementById("dailyBanner"),
     dailyBannerBadge: document.getElementById("dailyBannerBadge"),
     dailyBannerText: document.getElementById("dailyBannerText"),
+    dailyBannerSource: document.getElementById("dailyBannerSource"),
+    dailyBannerCta: document.getElementById("dailyBannerCta"),
     timeRecBar: document.getElementById("timeRecBar"),
     sleepTimerBtn: document.getElementById("sleepTimerBtn"),
     sleepTimerModal: document.getElementById("sleepTimerModal"),
@@ -968,32 +969,93 @@ function updateMobileFilterSummary() {
     els.mobileFilterSummary.textContent = `⚙ 검색 옵션 · ${mode} · ${pro} · ${ord}${dur}`;
 }
 
-// === 오늘의 클래식 한 줄 배너 (탄생일 / 명언) ===
-function renderDailyBanner() {
-    const now = new Date();
-    const mm = String(now.getMonth() + 1).padStart(2, "0");
-    const dd = String(now.getDate()).padStart(2, "0");
-    const mmdd = `${mm}-${dd}`;
+// === 오늘의 클래식 배너 (탄생일 / 한국어 위키백과 1일 1선) ===
+const DAILY_WIKI_CACHE_PREFIX = "clair_daily_wiki_v1:";
+
+function getKstDateKey() {
+    const kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+    const y = kst.getUTCFullYear();
+    const m = String(kst.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(kst.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+}
+
+function bindDailyBannerTarget(targetGroup) {
+    const goArchive = () => {
+        setSource("archive");
+        showFeaturedArchiveAlbums(targetGroup || "베토벤");
+    };
+    if (els.dailyBannerCta) {
+        els.dailyBannerCta.onclick = (e) => {
+            e.stopPropagation();
+            goArchive();
+        };
+    }
+    els.dailyBanner.onclick = (e) => {
+        if (e.target.closest("a")) return;
+        goArchive();
+    };
+}
+
+function applyDailyWikiData(data) {
+    if (!data || !data.summary) return false;
+    els.dailyBannerBadge.textContent = "오늘의 클래식";
+    els.dailyBannerText.textContent = data.label
+        ? `${data.label} — ${data.summary}`
+        : data.summary;
+    if (els.dailyBannerSource && data.sourceUrl) {
+        els.dailyBannerSource.href = data.sourceUrl;
+        els.dailyBannerSource.textContent = "위키백과 ↗";
+        els.dailyBannerSource.hidden = false;
+    }
+    bindDailyBannerTarget(data.group);
+    els.dailyBanner.hidden = false;
+    return true;
+}
+
+async function renderDailyBanner() {
+    const dateKey = getKstDateKey();
+    const mmdd = dateKey.slice(5);
     const bday = COMPOSER_BIRTHDAYS.find((b) => b.mmdd === mmdd);
 
-    let targetGroup = "베토벤";
     if (bday) {
         els.dailyBannerBadge.textContent = "🎂 탄생 기념일";
         els.dailyBannerText.textContent = bday.msg;
-        targetGroup = bday.group;
-    } else {
-        const dayOfYear = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000);
-        const q = CLASSICAL_QUOTES[dayOfYear % CLASSICAL_QUOTES.length];
-        els.dailyBannerBadge.textContent = "오늘의 한마디";
-        els.dailyBannerText.textContent = `"${q.quote}" — ${q.author}`;
-        targetGroup = q.group;
+        if (els.dailyBannerSource) els.dailyBannerSource.hidden = true;
+        bindDailyBannerTarget(bday.group);
+        els.dailyBanner.hidden = false;
+        return;
     }
 
-    els.dailyBanner.hidden = false;
-    els.dailyBanner.onclick = () => {
-        setSource("archive");
-        showFeaturedArchiveAlbums(targetGroup);
-    };
+    const cacheKey = `${DAILY_WIKI_CACHE_PREFIX}${dateKey}`;
+    try {
+        const cached = localStorage.getItem(cacheKey);
+        if (cached) {
+            const parsed = JSON.parse(cached);
+            if (applyDailyWikiData(parsed)) return;
+        }
+    } catch { /* ignore storage errors */ }
+
+    try {
+        const res = await fetch("/api/daily");
+        if (!res.ok) return;
+        const data = await res.json();
+        if (applyDailyWikiData(data)) {
+            try {
+                // Remove stale previous-day entries cleanly
+                for (let i = localStorage.length - 1; i >= 0; i--) {
+                    const k = localStorage.key(i);
+                    if (k && k.startsWith(DAILY_WIKI_CACHE_PREFIX) && k !== cacheKey) {
+                        localStorage.removeItem(k);
+                    }
+                }
+                localStorage.setItem(cacheKey, JSON.stringify(data));
+            } catch { /* ignore quota errors */ }
+        }
+    } catch {
+        // Keep banner hidden if external Wikipedia fetch fails — never show fake quotes
+        els.dailyBanner.hidden = true;
+    }
 }
 
 // === 시간대별 자동 추천 명반 ===
