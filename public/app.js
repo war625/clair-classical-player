@@ -30,6 +30,12 @@ const OFFICIAL_CHANNELS = [
 ];
 
 const FAVORITES_KEY = "clair_favorites_v1";
+const THEME_KEY = "clair_theme_v1";
+const THEMES = [
+    { id: "ivory", label: "아이보리", metaColor: "#f6f2eb" },
+    { id: "navy", label: "네이비", metaColor: "#0e131b" },
+    { id: "stone", label: "스톤", metaColor: "#f1efea" }
+];
 const HISTORY_KEY = "clair_history_v1";
 const CUSTOM_ARTISTS_KEY = "clair_custom_artists_v1";
 const CACHE_PREFIX = "clair_search_cache_v2:";
@@ -181,6 +187,8 @@ const els = {
     searchInfoYouTubeBtn: document.getElementById("searchInfoYouTubeBtn"),
     searchInfoArchiveBtn: document.getElementById("searchInfoArchiveBtn"),
     randomPickBtn: document.getElementById("randomPickBtn"),
+    themeToggleBtn: document.getElementById("themeToggleBtn"),
+    themeColorMeta: document.getElementById("themeColorMeta"),
     dailyBanner: document.getElementById("dailyBanner"),
     dailyBannerBadge: document.getElementById("dailyBannerBadge"),
     dailyBannerText: document.getElementById("dailyBannerText"),
@@ -262,6 +270,7 @@ window.onYouTubeIframeAPIReady = function () {
 };
 
 async function init() {
+    applyTheme(readStorageJson(THEME_KEY, "ivory"));
     state.autoSearch = readStorageJson(AUTO_SEARCH_KEY, false) === true;
     renderPresets();
     renderDailyBanner();
@@ -439,6 +448,11 @@ function bindEvents() {
         });
     });
     els.addArtistForm.addEventListener("submit", handleAddCustomArtist);
+
+    // 테마 전환 (A 아이보리 / B 네이비 / C 스톤)
+    if (els.themeToggleBtn) {
+        els.themeToggleBtn.addEventListener("click", cycleTheme);
+    }
 
     // 랜덤 명반/라디오 즉시 재생
     els.randomPickBtn.addEventListener("click", playRandomMasterpiece);
@@ -933,6 +947,25 @@ function deleteCustomArtist(id) {
     updateCategoryCounts();
     renderSelectedChips();
     renderCatalog();
+}
+
+function applyTheme(themeId) {
+    const found = THEMES.find((t) => t.id === themeId) || THEMES[0];
+    document.documentElement.dataset.theme = found.id;
+    if (els.themeToggleBtn) {
+        els.themeToggleBtn.textContent = `🎨 ${found.label}`;
+    }
+    if (els.themeColorMeta) {
+        els.themeColorMeta.setAttribute("content", found.metaColor);
+    }
+}
+
+function cycleTheme() {
+    const cur = document.documentElement.dataset.theme || "ivory";
+    const idx = THEMES.findIndex((t) => t.id === cur);
+    const next = THEMES[(idx + 1) % THEMES.length];
+    writeStorageJson(THEME_KEY, next.id);
+    applyTheme(next.id);
 }
 
 // === 오늘의 클래식 한 줄 배너 (탄생일 / 명언) ===

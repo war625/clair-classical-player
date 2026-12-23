@@ -1,0 +1,820 @@
+/* =====================================================================
+   Clair v21 Redesign — Single-Accent Harmony + Minimal Scroll Layout
+   Supports 3 live themes:
+     data-theme="ivory"  (시안 A: 아이보리 콘서트홀 · 버건디)
+     data-theme="navy"   (시안 B: 미드나잇 네이비 · 샴페인 골드)
+     data-theme="stone"  (시안 C: 미니멀 스톤 · 테라코타)
+   ===================================================================== */
+
+:root,
+html[data-theme="ivory"] {
+    --bg: #f6f2eb;
+    --bg-elevated: #ffffff;
+    --bg-card: #ffffff;
+    --bg-card-hover: #fbf8f3;
+    --surface-soft: #eee8dd;
+    --border: #e3dbce;
+    --border-strong: rgba(124, 45, 59, 0.42);
+    --text: #1f1b17;
+    --text-muted: #6c6257;
+    --text-dim: #8c8174;
+    --accent: #7c2d3b;
+    --accent-bright: #953849;
+    --accent-contrast: #ffffff;
+    --accent-soft: rgba(124, 45, 59, 0.10);
+    --gold: #7c2d3b;
+    --gold-bright: #64212e;
+    --gold-soft: rgba(124, 45, 59, 0.10);
+    --ok: #3e6b48;
+    --danger: #a63a33;
+    --shadow: 0 8px 26px rgba(31, 27, 23, 0.06);
+}
+
+html[data-theme="navy"] {
+    --bg: #0e131b;
+    --bg-elevated: #141b25;
+    --bg-card: #161e2a;
+    --bg-card-hover: #1d2736;
+    --surface-soft: #1b2432;
+    --border: #233042;
+    --border-strong: rgba(223, 192, 122, 0.48);
+    --text: #eef2f6;
+    --text-muted: #98a6b6;
+    --text-dim: #738294;
+    --accent: #dfc07a;
+    --accent-bright: #ead193;
+    --accent-contrast: #0e131b;
+    --accent-soft: rgba(223, 192, 122, 0.14);
+    --gold: #dfc07a;
+    --gold-bright: #ecd59d;
+    --gold-soft: rgba(223, 192, 122, 0.14);
+    --ok: #8ab893;
+    --danger: #e0827a;
+    --shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+}
+
+html[data-theme="stone"] {
+    --bg: #f1efea;
+    --bg-elevated: #faf8f5;
+    --bg-card: #ffffff;
+    --bg-card-hover: #f7f4ef;
+    --surface-soft: #e6e1d9;
+    --border: #dcd6cc;
+    --border-strong: rgba(194, 94, 62, 0.45);
+    --text: #221e1a;
+    --text-muted: #6e655b;
+    --text-dim: #8f867b;
+    --accent: #c25e3e;
+    --accent-bright: #d46d4c;
+    --accent-contrast: #ffffff;
+    --accent-soft: rgba(194, 94, 62, 0.11);
+    --gold: #c25e3e;
+    --gold-bright: #a4492d;
+    --gold-soft: rgba(194, 94, 62, 0.11);
+    --ok: #3f6f4c;
+    --danger: #a83c32;
+    --shadow: 0 4px 16px rgba(34, 30, 26, 0.05);
+}
+
+/* Remove loud ambient glow for calm elegance */
+.ambient-glow {
+    display: none !important;
+}
+
+body {
+    background: var(--bg) !important;
+    color: var(--text) !important;
+}
+
+/* === Ultra-slim unified header & reduced vertical padding === */
+.topbar,
+.source-switcher,
+.preset-strip,
+.filter-bar,
+.workspace,
+.footer {
+    max-width: 1400px !important;
+    padding-left: 20px !important;
+    padding-right: 20px !important;
+}
+
+.topbar {
+    padding-top: 10px !important;
+    padding-bottom: 10px !important;
+    gap: 12px !important;
+    background: var(--bg-elevated);
+    border-bottom: 1px solid var(--border) !important;
+}
+
+.brand-mark {
+    width: 34px !important;
+    height: 34px !important;
+    border-radius: 10px !important;
+    font-size: 17px !important;
+    background: var(--accent) !important;
+    color: var(--accent-contrast) !important;
+    box-shadow: none !important;
+}
+
+.brand-title {
+    font-size: 21px !important;
+    color: var(--text) !important;
+}
+
+.brand-ko {
+    font-size: 13px !important;
+    color: var(--text-muted) !important;
+    margin-left: 5px !important;
+}
+
+.brand-sub {
+    display: none !important;
+}
+
+.search-form input {
+    background: var(--bg) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text) !important;
+    padding: 7px 14px !important;
+    font-size: 13px !important;
+}
+
+.btn-primary {
+    background: var(--accent) !important;
+    color: var(--accent-contrast) !important;
+    padding: 7px 15px !important;
+    font-size: 12.5px !important;
+    box-shadow: none !important;
+}
+
+.btn-random,
+.btn-theme,
+.status-pill {
+    background: var(--surface-soft) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text) !important;
+    padding: 6px 10px !important;
+    font-size: 11.5px !important;
+    border-radius: 999px !important;
+    font-weight: 600 !important;
+    white-space: nowrap;
+}
+
+.btn-theme:hover,
+.btn-random:hover {
+    border-color: var(--accent) !important;
+    color: var(--accent) !important;
+}
+
+.status-pill.ok {
+    color: var(--text-muted) !important;
+    font-weight: 500 !important;
+}
+
+.status-pill.warn {
+    color: var(--danger) !important;
+    border-color: rgba(166, 58, 51, 0.35) !important;
+}
+
+/* === Slim Daily Banner === */
+.daily-banner {
+    max-width: 1360px !important;
+    width: calc(100% - 40px) !important;
+    margin: 8px auto 0 !important;
+    padding: 6px 12px !important;
+    border-radius: 10px !important;
+    background: var(--bg-elevated) !important;
+    border: 1px solid var(--border) !important;
+    gap: 8px !important;
+}
+
+.daily-badge {
+    background: var(--accent-soft) !important;
+    color: var(--accent) !important;
+    font-size: 10.5px !important;
+    padding: 2px 7px !important;
+}
+
+.daily-text {
+    color: var(--text) !important;
+    font-size: 12px !important;
+}
+
+.daily-cta {
+    color: var(--accent) !important;
+    font-weight: 600 !important;
+}
+
+/* === Unified 3-Source Switcher (single accent, NO rainbow clash!) === */
+.source-switcher {
+    padding-top: 8px !important;
+    padding-bottom: 6px !important;
+    gap: 6px !important;
+}
+
+.source-btn {
+    padding: 7px 12px !important;
+    border-radius: 10px !important;
+    background: var(--bg-elevated) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text-muted) !important;
+    gap: 8px !important;
+}
+
+.src-icon {
+    width: 28px !important;
+    height: 28px !important;
+    border-radius: 7px !important;
+    font-size: 13px !important;
+    background: var(--surface-soft) !important;
+    color: var(--text-muted) !important;
+}
+
+.src-text strong {
+    font-size: 12.5px !important;
+    color: inherit !important;
+}
+
+.src-text small {
+    display: none !important;
+}
+
+.source-btn.active {
+    background: var(--accent) !important;
+    border-color: var(--accent) !important;
+    color: var(--accent-contrast) !important;
+    box-shadow: none !important;
+}
+
+.source-btn.active .src-icon {
+    background: rgba(255, 255, 255, 0.2) !important;
+    color: var(--accent-contrast) !important;
+}
+
+html[data-theme="navy"] .source-btn.active .src-icon {
+    background: rgba(14, 19, 27, 0.18) !important;
+}
+
+/* === Compact Preset Strip & Filter Bar === */
+.preset-strip {
+    padding-top: 6px !important;
+    padding-bottom: 6px !important;
+    gap: 6px !important;
+}
+
+.preset-label {
+    color: var(--text-dim) !important;
+    font-size: 10.5px !important;
+}
+
+.preset-chip {
+    background: var(--bg-elevated) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text-muted) !important;
+    padding: 4px 10px !important;
+    font-size: 11.5px !important;
+}
+
+.preset-chip:hover {
+    border-color: var(--accent) !important;
+    color: var(--accent) !important;
+    background: var(--accent-soft) !important;
+}
+
+.filter-bar {
+    padding-top: 6px !important;
+    padding-bottom: 8px !important;
+    margin-bottom: 10px !important;
+    gap: 8px !important;
+    border-top: none !important;
+    border-bottom: 1px solid var(--border) !important;
+}
+
+.filter-controls select,
+.filter-controls .btn-ghost {
+    background: var(--bg-elevated) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text) !important;
+    padding: 5px 10px !important;
+    font-size: 11.5px !important;
+}
+
+.btn-auto-search.on {
+    background: var(--accent-soft) !important;
+    border-color: var(--accent) !important;
+    color: var(--accent) !important;
+}
+
+.btn-apply-combo {
+    background: var(--accent) !important;
+    color: var(--accent-contrast) !important;
+    box-shadow: none !important;
+    animation: none !important;
+}
+
+.btn-clear-all {
+    background: var(--surface-soft) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text-muted) !important;
+}
+
+.btn-clear-all:hover {
+    border-color: var(--danger) !important;
+    color: var(--danger) !important;
+}
+
+.chip {
+    background: var(--accent-soft) !important;
+    border: 1px solid var(--border-strong) !important;
+    color: var(--accent) !important;
+    font-size: 11.5px !important;
+    padding: 3px 8px 3px 10px !important;
+}
+
+.chip-cat {
+    color: var(--text-muted) !important;
+}
+
+.chip button {
+    color: var(--accent) !important;
+}
+
+/* === Tighter Main Workspace === */
+.workspace {
+    gap: 18px !important;
+    padding-top: 2px !important;
+    padding-bottom: 24px !important;
+    grid-template-columns: minmax(0, 1.2fr) minmax(350px, 0.8fr) !important;
+}
+
+/* Category tabs — calm single-accent underline pills */
+.category-tabs {
+    gap: 4px !important;
+    padding-bottom: 6px !important;
+    margin-bottom: 8px !important;
+    border-bottom: 1px solid var(--border) !important;
+}
+
+.tab-btn,
+.tab-btn-latest {
+    background: transparent !important;
+    border: 1px solid transparent !important;
+    color: var(--text-muted) !important;
+    padding: 5px 11px !important;
+    font-size: 12.5px !important;
+    min-height: 32px !important;
+}
+
+.tab-btn:hover {
+    background: var(--surface-soft) !important;
+    color: var(--text) !important;
+}
+
+.tab-btn.active,
+.tab-btn-latest.active {
+    background: var(--accent-soft) !important;
+    border-color: var(--border-strong) !important;
+    color: var(--accent) !important;
+    font-weight: 600 !important;
+}
+
+.tab-count {
+    color: var(--text-dim) !important;
+}
+
+/* Compact catalog search toolbar */
+.catalog-toolbar {
+    margin-bottom: 8px !important;
+    gap: 6px !important;
+}
+
+.catalog-search-wrap input {
+    background: var(--bg-elevated) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text) !important;
+    padding: 6px 30px 6px 12px !important;
+    font-size: 12.5px !important;
+}
+
+.btn-add-artist {
+    background: var(--bg-elevated) !important;
+    border: 1px solid var(--border-strong) !important;
+    color: var(--accent) !important;
+    padding: 6px 12px !important;
+    font-size: 12px !important;
+}
+
+/* === Ultra-Compact Artist Chips/Cards (far less scroll!) === */
+.catalog-grid {
+    gap: 6px !important;
+    grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)) !important;
+}
+
+.artist-card {
+    background: var(--bg-card) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 10px !important;
+    padding: 7px 10px !important;
+    gap: 2px !important;
+    box-shadow: none !important;
+}
+
+.artist-card:hover {
+    background: var(--bg-card-hover) !important;
+    border-color: var(--border-strong) !important;
+    transform: none !important;
+}
+
+.artist-card.selected,
+.radio-section .artist-card.playing {
+    background: var(--accent-soft) !important;
+    border-color: var(--accent) !important;
+    box-shadow: none !important;
+}
+
+.artist-card.selected::after,
+.radio-section .artist-card.playing::after {
+    background: var(--accent) !important;
+    color: var(--accent-contrast) !important;
+    top: 50% !important;
+    transform: translateY(-50%) !important;
+    right: 8px !important;
+    font-size: 9px !important;
+    padding: 1px 6px !important;
+}
+
+.monogram {
+    width: 30px !important;
+    height: 30px !important;
+    border-radius: 8px !important;
+    font-size: 12.5px !important;
+    background: var(--surface-soft) !important;
+    color: var(--accent) !important;
+    box-shadow: none !important;
+}
+
+.artist-card.selected .monogram {
+    background: var(--accent) !important;
+    color: var(--accent-contrast) !important;
+}
+
+.artist-name-ko {
+    color: var(--text) !important;
+    font-size: 13.5px !important;
+}
+
+.artist-name-en {
+    color: var(--text-dim) !important;
+    font-size: 11px !important;
+}
+
+.artist-sub {
+    color: var(--text-dim) !important;
+    font-size: 10.5px !important;
+    display: none !important;
+}
+
+.artist-sig {
+    color: var(--text-muted) !important;
+    font-size: 11px !important;
+    padding-left: 40px !important;
+}
+
+.archive-grid .artist-sub,
+body[data-tab="favorites"] .artist-sub {
+    display: block !important;
+}
+
+.archive-grid .artist-sig,
+.radio-grid .artist-sig {
+    padding-left: 0 !important;
+}
+
+/* === Archive / Radio / Notes calm styling === */
+.section-note,
+.time-rec-bar,
+.info-card,
+.archive-trans-notice,
+.suggested-works {
+    background: var(--bg-elevated) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text-muted) !important;
+}
+
+.section-note strong,
+.time-rec-title,
+.info-row-composer,
+.info-card-label,
+.suggested-label,
+.archive-album-title,
+.archive-group-heading {
+    color: var(--accent) !important;
+}
+
+.time-rec-chip,
+.latest-chip,
+.work-chip,
+.info-tag {
+    background: var(--bg-card) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text) !important;
+}
+
+.latest-chip.active {
+    background: var(--accent) !important;
+    border-color: var(--accent) !important;
+    color: var(--accent-contrast) !important;
+}
+
+.archive-group-heading {
+    border-bottom-color: var(--border) !important;
+}
+
+.archive-search-form input {
+    background: var(--bg-elevated) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text) !important;
+}
+
+.archive-track-list,
+.latest-feed-inline,
+.empty-state {
+    background: var(--bg-elevated) !important;
+    border: 1px solid var(--border) !important;
+}
+
+/* Unified muted source pills */
+.source-pill,
+.pro-badge,
+.radio-live-tag,
+.my-badge {
+    background: var(--accent-soft) !important;
+    color: var(--accent) !important;
+    border: 1px solid var(--border-strong) !important;
+}
+
+.radio-live-tag.no {
+    background: var(--surface-soft) !important;
+    color: var(--text-dim) !important;
+    border-color: var(--border) !important;
+}
+
+/* === Player Card & Track List === */
+.player-card,
+.playlist-card {
+    background: var(--bg-elevated) !important;
+    border: 1px solid var(--border) !important;
+    box-shadow: var(--shadow) !important;
+}
+
+.player-placeholder,
+.audio-stage {
+    background: var(--surface-soft) !important;
+    color: var(--text-muted) !important;
+}
+
+.player-placeholder p,
+.np-title,
+.playlist-title,
+.track-title {
+    color: var(--text) !important;
+}
+
+.placeholder-vinyl {
+    border-color: var(--border-strong) !important;
+    background: var(--accent-soft) !important;
+    color: var(--accent) !important;
+}
+
+.audio-mode-badge {
+    background: var(--accent) !important;
+    color: var(--accent-contrast) !important;
+}
+
+.audio-disc {
+    color: var(--accent) !important;
+}
+
+.audio-progress-wrap input[type="range"] {
+    accent-color: var(--accent) !important;
+}
+
+.np-label,
+.track-views {
+    color: var(--accent) !important;
+}
+
+.btn-play {
+    background: var(--accent) !important;
+    color: var(--accent-contrast) !important;
+    box-shadow: none !important;
+}
+
+.btn-icon {
+    background: var(--surface-soft) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text) !important;
+}
+
+.btn-icon:hover:not(:disabled) {
+    border-color: var(--accent) !important;
+    color: var(--accent) !important;
+}
+
+.btn-sleep,
+.btn-outline,
+.btn-ghost {
+    background: var(--bg-card) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text) !important;
+}
+
+.btn-sleep.active,
+.btn-ghost.active {
+    background: var(--accent-soft) !important;
+    border-color: var(--accent) !important;
+    color: var(--accent) !important;
+}
+
+.track-row {
+    padding: 6px 8px !important;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0 !important;
+}
+
+.track-row:last-child {
+    border-bottom: none;
+}
+
+.track-row:hover {
+    background: var(--bg-card-hover) !important;
+    border-color: var(--border) !important;
+}
+
+.track-row.playing {
+    background: var(--accent-soft) !important;
+    border-color: var(--border-strong) !important;
+    border-radius: 8px !important;
+}
+
+.track-row.playing .track-title {
+    color: var(--accent) !important;
+}
+
+.fav-btn.saved {
+    color: var(--accent) !important;
+}
+
+.cache-badge.hit {
+    color: var(--ok) !important;
+    background: transparent !important;
+    border-color: var(--border) !important;
+}
+
+.cache-badge.live {
+    color: var(--accent) !important;
+    background: var(--accent-soft) !important;
+    border-color: var(--border-strong) !important;
+}
+
+.segmented-control {
+    background: var(--surface-soft) !important;
+    border: 1px solid var(--border) !important;
+}
+
+.seg-btn {
+    color: var(--text-muted) !important;
+}
+
+.seg-btn.active {
+    background: var(--bg-card) !important;
+    color: var(--accent) !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+/* Modals */
+.bottom-sheet {
+    background: var(--bg-elevated) !important;
+    border-color: var(--border) !important;
+    color: var(--text) !important;
+}
+
+.field-label {
+    color: var(--accent) !important;
+}
+
+.field-group input,
+.pick-chip,
+.sleep-option,
+.sheet-close {
+    background: var(--bg) !important;
+    border-color: var(--border) !important;
+    color: var(--text) !important;
+}
+
+.pick-chip.active,
+.sleep-option.active {
+    background: var(--accent-soft) !important;
+    border-color: var(--accent) !important;
+    color: var(--accent) !important;
+}
+
+.footer {
+    color: var(--text-dim) !important;
+    border-top-color: var(--border) !important;
+    padding-top: 12px !important;
+    padding-bottom: 18px !important;
+}
+
+/* === Mobile Compact Harmony === */
+@media (max-width: 768px) {
+    .topbar,
+    .source-switcher,
+    .preset-strip,
+    .filter-bar,
+    .workspace {
+        padding-left: 12px !important;
+        padding-right: 12px !important;
+    }
+
+    .topbar {
+        padding-top: calc(8px + env(safe-area-inset-top)) !important;
+        padding-bottom: 8px !important;
+        gap: 8px !important;
+    }
+
+    .daily-banner {
+        width: calc(100% - 24px) !important;
+        margin-top: 6px !important;
+    }
+
+    .source-btn {
+        flex-direction: row !important;
+        padding: 7px 6px !important;
+        min-height: 40px !important;
+        gap: 5px !important;
+        justify-content: center !important;
+    }
+
+    .src-icon {
+        width: 22px !important;
+        height: 22px !important;
+        font-size: 12px !important;
+        border-radius: 6px !important;
+    }
+
+    .src-text strong {
+        font-size: 11.5px !important;
+    }
+
+    .catalog-grid {
+        grid-template-columns: 1fr !important;
+        gap: 5px !important;
+    }
+
+    .artist-card {
+        padding: 7px 10px !important;
+    }
+
+    .artist-sig {
+        padding-left: 40px !important;
+        font-size: 10.5px !important;
+    }
+
+    .mobile-nav {
+        background: var(--bg-elevated) !important;
+        border-top: 1px solid var(--border) !important;
+    }
+
+    .mobile-nav-btn {
+        color: var(--text-dim) !important;
+    }
+
+    .mobile-nav-btn.active {
+        color: var(--accent) !important;
+    }
+
+    .mnav-badge {
+        background: var(--accent) !important;
+        color: var(--accent-contrast) !important;
+        border-color: var(--bg-elevated) !important;
+    }
+
+    body:not([data-mobile-view="player"]) .player-card {
+        background: var(--bg-elevated) !important;
+        border: 1px solid var(--border-strong) !important;
+        box-shadow: var(--shadow) !important;
+    }
+
+    .mini-title {
+        color: var(--text) !important;
+    }
+
+    .mini-channel {
+        color: var(--text-muted) !important;
+    }
+
+    .status-pill {
+        display: none !important;
+    }
+}
