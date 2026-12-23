@@ -85,6 +85,87 @@ export const RADIO_STATIONS = [
         initials: "MP",
         accent: "#6c8068",
         streamUrl: "https://cms.stream.publicradio.org/cms.mp3"
+    },
+    {
+        id: "fm-opera",
+        name: "France Musique Opéra",
+        country: "프랑스 공영 · 오페라 전문",
+        desc: "베르디·푸치니·모차르트 등 24시간 오페라 전곡·아리아",
+        initials: "FO",
+        accent: "#9c4e56",
+        streamUrl: "https://icecast.radiofrance.fr/francemusiqueopera-midfi.mp3"
+    },
+    {
+        id: "fm-baroque",
+        name: "France Musique Baroque",
+        country: "프랑스 공영 · 바로크 전문",
+        desc: "바흐·비발디·헨델 등 고음악·바로크 명연주",
+        initials: "FB",
+        accent: "#8c6d4d",
+        streamUrl: "https://icecast.radiofrance.fr/francemusiquebaroque-midfi.mp3"
+    },
+    {
+        id: "fm-classiqueplus",
+        name: "France Musique Classique Plus",
+        country: "프랑스 공영 · 깊이 있는 명연",
+        desc: "교향곡·협주곡·실내악의 깊이 있는 24시간 선곡",
+        initials: "FP",
+        accent: "#546e8a",
+        streamUrl: "https://icecast.radiofrance.fr/francemusiqueclassiqueplus-midfi.mp3"
+    },
+    {
+        id: "orf-oe1",
+        name: "ORF Ö1",
+        country: "오스트리아 빈 공영",
+        desc: "빈 필하모닉·잘츠부르크 본고장의 정통 클래식·문화",
+        initials: "Ö1",
+        accent: "#995c52",
+        streamUrl: "https://orf-live.ors-shoutcast.at/oe1-q1a"
+    },
+    {
+        id: "klassik-radio",
+        name: "Klassik Radio",
+        country: "독일 · 클래식 & 영화음악",
+        desc: "독일 인기 클래식 방송 · 명곡과 시네마 사운드트랙",
+        initials: "KR",
+        accent: "#6e5c78",
+        streamUrl: "https://stream.klassikradio.de/live/mp3-192/stream.klassikradio.de/"
+    },
+    {
+        id: "bartok",
+        name: "Bartók Rádió",
+        country: "헝가리 국영 · 클래식",
+        desc: "리스트·바르톡의 나라 · 중동유럽 정통 클래식 방송",
+        initials: "BK",
+        accent: "#5e7a66",
+        streamUrl: "https://icast.connectmedia.hu/4741/mr3.mp3"
+    },
+    {
+        id: "rai-radio3",
+        name: "RAI Radio 3",
+        country: "이탈리아 국영 · 문화·클래식",
+        desc: "이탈리아 오페라·심포니 실황과 예술 프로그램",
+        initials: "R3",
+        accent: "#4f6d82",
+        streamUrl: "https://icestreaming.rai.it/3.mp3"
+    },
+    {
+        id: "all-classical",
+        name: "All Classical Radio",
+        country: "미국 포틀랜드 공영",
+        desc: "24시간 광고 없이 흐르는 고음질 클래식",
+        initials: "AC",
+        accent: "#66788a",
+        streamUrl: "https://allclassical-ice.streamguys.com/ac128kmp3"
+    },
+    {
+        id: "wcrb",
+        name: "CRB Classical 99.5",
+        country: "미국 보스턴 공영 (AAC)",
+        desc: "보스턴 심포니(BSO) 실황과 24시간 클래식 방송",
+        initials: "CR",
+        accent: "#7a6856",
+        streamUrl: "https://wgbh-live.streamguys1.com/classical-hi"
     }
 ];
 

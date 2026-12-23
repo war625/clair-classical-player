@@ -4,7 +4,7 @@ import {
     FEATURED_ARCHIVE_ALBUMS,
     COMPOSER_BIRTHDAYS,
     getTimeOfDayRecommendation
-} from "./audioSources.js?v=2";
+} from "./audioSources.js?v=3";
 
 const PRESETS = [
     { label: "베토벤 × 카라얀 × 베를린 필", composer: "beethoven", orchestra: "berlin-phil", conductor: "karajan", q: "Symphony 9" },
