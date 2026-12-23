@@ -1,3 +1,5 @@
+import { RADIO_STATIONS, AUDIO_PRESET_QUERIES } from "./audioSources.js";
+
 const PRESETS = [
     { label: "베토벤 × 카라얀 × 베를린 필", composer: "beethoven", orchestra: "berlin-phil", conductor: "karajan", q: "Symphony 9" },
     { label: "라흐마니노프 × 임윤찬", composer: "rachmaninoff", soloist: "yunchan-lim", q: "Piano Concerto 3" },
@@ -61,6 +63,13 @@ const state = {
     tracks: [],
     latestChannel: "all",
     latestTracks: [],
+    audioMode: "youtube", // "youtube" | "radio" | "archive"
+    activeRadioId: null,
+    archiveAlbums: [],
+    archiveAlbumTitle: "",
+    archiveTracks: [],
+    archiveView: "albums", // "albums" | "tracks"
+    archiveSearchLoaded: false,
     favorites: [],
     history: [],
     currentIndex: -1,
@@ -117,6 +126,29 @@ const els = {
     favoritesEmpty: document.getElementById("favoritesEmpty"),
     favoritesEmptyTitle: document.getElementById("favoritesEmptyTitle"),
     favoritesEmptyDesc: document.getElementById("favoritesEmptyDesc"),
+    radioSection: document.getElementById("radioSection"),
+    radioGrid: document.getElementById("radioGrid"),
+    archiveSection: document.getElementById("archiveSection"),
+    archiveSearchForm: document.getElementById("archiveSearchForm"),
+    archiveSearchInput: document.getElementById("archiveSearchInput"),
+    archivePresetRow: document.getElementById("archivePresetRow"),
+    archiveLoading: document.getElementById("archiveLoading"),
+    archiveError: document.getElementById("archiveError"),
+    archiveAlbumHeader: document.getElementById("archiveAlbumHeader"),
+    archiveBackBtn: document.getElementById("archiveBackBtn"),
+    archiveAlbumTitle: document.getElementById("archiveAlbumTitle"),
+    archiveAlbumGrid: document.getElementById("archiveAlbumGrid"),
+    archiveTrackList: document.getElementById("archiveTrackList"),
+    directAudio: document.getElementById("directAudio"),
+    audioStage: document.getElementById("audioStage"),
+    audioArt: document.getElementById("audioArt"),
+    audioDisc: document.getElementById("audioDisc"),
+    audioModeBadge: document.getElementById("audioModeBadge"),
+    audioBgHint: document.getElementById("audioBgHint"),
+    audioProgressWrap: document.getElementById("audioProgressWrap"),
+    audioSeekBar: document.getElementById("audioSeekBar"),
+    audioTimeCur: document.getElementById("audioTimeCur"),
+    audioTimeDur: document.getElementById("audioTimeDur"),
     trackList: document.getElementById("trackList"),
     resultsTitle: document.getElementById("resultsTitle"),
     resultsQuery: document.getElementById("resultsQuery"),
@@ -211,6 +243,9 @@ async function init() {
     state.autoSearch = readStorageJson(AUTO_SEARCH_KEY, false) === true;
     renderPresets();
     renderLatestChannelChips();
+    renderRadioGrid();
+    renderArchivePresets();
+    bindAudioEvents();
     loadCustomArtists();
     loadFavorites();
     loadHistory();
@@ -276,6 +311,8 @@ function bindEvents() {
             }
             if (state.activeTab === "LATEST") {
                 fetchLatestFeed(false);
+            } else if (state.activeTab === "ARCHIVE" && !state.archiveSearchLoaded) {
+                fetchArchiveAlbums(els.archiveSearchInput.value.trim() || "beethoven karajan");
             }
             renderCatalog();
         });
@@ -318,6 +355,19 @@ function bindEvents() {
 
     // 공식 채널 최신 명연주 새로고침
     els.refreshLatestBtn.addEventListener("click", () => fetchLatestFeed(true));
+
+    // Archive.org 명반 검색
+    els.archiveSearchForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        fetchArchiveAlbums(els.archiveSearchInput.value.trim() || "beethoven symphony");
+    });
+
+    els.archiveBackBtn.addEventListener("click", () => {
+        state.archiveView = "albums";
+        els.archiveAlbumHeader.hidden = true;
+        els.archiveTrackList.hidden = true;
+        els.archiveAlbumGrid.hidden = false;
+    });
 
     // 나만의 음악가 추가 모달
     els.openAddArtistBtn.addEventListener("click", openAddArtistModal);
@@ -450,12 +500,35 @@ function setMobileView(view) {
 }
 
 function seekRelative(deltaSeconds) {
+    if (state.audioMode === "archive") {
+        const cur = Number(els.directAudio.currentTime || 0);
+        const target = Math.max(0, cur + deltaSeconds);
+        if (hasNativeAudio()) {
+            window.ClairNativeAudio.seekTo(Math.round(target * 1000));
+        } else {
+            els.directAudio.currentTime = target;
+        }
+        return;
+    }
+    if (state.audioMode === "radio") return;
     if (!state.ytReady || !state.ytPlayer || !state.currentTrack || !state.ytPlayer.getCurrentTime) return;
     const current = Number(state.ytPlayer.getCurrentTime() || 0);
     state.ytPlayer.seekTo(Math.max(0, current + deltaSeconds), true);
 }
 
 function togglePlayPause() {
+    if (state.audioMode === "radio" || state.audioMode === "archive") {
+        if (hasNativeAudio()) {
+            window.ClairNativeAudio.togglePlayPause();
+            return;
+        }
+        if (els.directAudio.paused) {
+            els.directAudio.play().catch(() => {});
+        } else {
+            els.directAudio.pause();
+        }
+        return;
+    }
     if (!state.ytReady || !state.ytPlayer || !state.currentTrack) return;
     const playerState = state.ytPlayer.getPlayerState ? state.ytPlayer.getPlayerState() : -1;
     if (playerState === YT.PlayerState.PLAYING) {
@@ -468,11 +541,12 @@ function togglePlayPause() {
 function updatePlayPauseButtons() {
     const icon = state.isPlaying ? "❚❚" : "▶";
     const enabled = Boolean(state.currentTrack);
+    const isSeekable = state.audioMode !== "radio";
     els.playPauseBtn.textContent = icon;
     els.playPauseBtn.disabled = !enabled;
-    els.rewindBtn.disabled = !enabled;
-    els.forwardBtn.disabled = !enabled;
-    els.compareBtn.disabled = !enabled;
+    els.rewindBtn.disabled = !enabled || !isSeekable;
+    els.forwardBtn.disabled = !enabled || !isSeekable;
+    els.compareBtn.disabled = !enabled || state.audioMode === "radio";
     els.miniPlayPauseBtn.textContent = icon;
     els.miniPlayPauseBtn.disabled = !enabled;
 }
@@ -547,10 +621,15 @@ function loadHistory() {
 function recordHistory(track) {
     const entry = {
         videoId: track.videoId,
+        source: track.source || "youtube",
+        streamUrl: track.streamUrl || "",
+        albumId: track.albumId || "",
+        radioId: track.radioId || "",
         title: track.title,
         channelTitle: track.channelTitle || "",
         thumbnailUrl: track.thumbnailUrl || "",
         durationFormatted: track.durationFormatted || "",
+        durationSeconds: track.durationSeconds || 0,
         viewCount: track.viewCount || 0,
         viewCountFormatted: track.viewCountFormatted || "",
         isVerifiedPro: Boolean(track.isVerifiedPro),
@@ -880,16 +959,21 @@ function renderCatalog() {
     els.catalogGrid.innerHTML = "";
     const isLatest = state.activeTab === "LATEST";
     const isFavorites = state.activeTab === "FAVORITES";
+    const isRadio = state.activeTab === "RADIO";
+    const isArchive = state.activeTab === "ARCHIVE";
 
-    els.catalogToolbar.hidden = isLatest || isFavorites;
+    els.catalogToolbar.hidden = isLatest || isFavorites || isRadio || isArchive;
     els.latestChannelBar.hidden = !isLatest;
     els.latestFeedInline.hidden = !isLatest;
     els.librarySubTabs.hidden = !isFavorites;
-    els.catalogGrid.hidden = isLatest;
+    els.radioSection.hidden = !isRadio;
+    els.archiveSection.hidden = !isArchive;
+    els.catalogGrid.hidden = isLatest || isRadio || isArchive;
 
-    if (isLatest) {
+    if (isLatest || isRadio || isArchive) {
         els.suggestedWorksBar.hidden = true;
         els.favoritesEmpty.hidden = true;
+        if (isRadio) renderRadioGrid();
         return;
     }
 
@@ -1245,6 +1329,15 @@ function renderTrackList() {
 }
 
 function playTrack(track, index) {
+    if (track.streamUrl && (track.source === "radio" || track.source === "archive")) {
+        playDirectAudio(track, index);
+        return;
+    }
+    stopDirectAudio();
+    state.audioMode = "youtube";
+    state.activeRadioId = null;
+    els.audioStage.hidden = true;
+
     state.currentTrack = track;
     state.currentIndex = index;
     recordHistory(track);
@@ -1255,6 +1348,7 @@ function playTrack(track, index) {
     els.npChannel.textContent = track.channelTitle;
     els.npStats.textContent = [track.viewCountFormatted, track.durationFormatted].filter(Boolean).join(" · ");
     els.openYouTubeBtn.href = `https://www.youtube.com/watch?v=${encodeURIComponent(track.videoId)}`;
+    els.openYouTubeBtn.textContent = "YouTube에서 열기 ↗";
     els.openYouTubeBtn.classList.remove("disabled");
     els.npFavBtn.disabled = false;
 
@@ -1277,6 +1371,7 @@ function playTrack(track, index) {
     updateNowPlayingFavButton();
     updateTransportButtons();
     updatePlayPauseButtons();
+    updateMediaSession(track.title, track.channelTitle, track.thumbnailUrl);
 
     if (state.ytReady && state.ytPlayer) {
         state.ytPlayer.loadVideoById(track.videoId);
@@ -1285,9 +1380,357 @@ function playTrack(track, index) {
     }
 
     renderTrackList();
-    if (state.activeTab === "LATEST") {
-        renderLatestTrackList();
+    if (state.activeTab === "LATEST") renderLatestTrackList();
+    if (state.activeTab === "RADIO") renderRadioGrid();
+}
+
+// === 무료 라디오 & Archive.org 직접 오디오 스트리밍 (백그라운드 재생 지원!) ===
+function hasNativeAudio() {
+    return Boolean(window.ClairNativeAudio && typeof window.ClairNativeAudio.play === "function");
+}
+
+function stopDirectAudio() {
+    if (hasNativeAudio()) {
+        try { window.ClairNativeAudio.stop(); } catch {}
     }
+    try {
+        els.directAudio.pause();
+        els.directAudio.removeAttribute("src");
+        els.directAudio.load();
+    } catch {}
+}
+
+function playDirectAudio(track, index) {
+    // YouTube가 재생 중이면 정지
+    if (state.ytReady && state.ytPlayer && state.ytPlayer.pauseVideo) {
+        try { state.ytPlayer.pauseVideo(); } catch {}
+    }
+
+    state.audioMode = track.source; // "radio" | "archive"
+    state.activeRadioId = track.source === "radio" ? track.radioId : null;
+    state.currentTrack = track;
+    state.currentIndex = index;
+    state.isPlaying = true;
+    recordHistory(track);
+
+    els.playerPlaceholder.classList.add("hidden");
+    els.audioStage.hidden = false;
+    els.embedNotice.hidden = true;
+    els.audioModeBadge.textContent = track.source === "radio" ? "● ON AIR · 무료" : "ARCHIVE · 전곡 MP3";
+    els.audioBgHint.textContent = hasNativeAudio()
+        ? "앱을 내려도 계속 재생됩니다"
+        : "백그라운드 오디오 재생 지원";
+    els.audioProgressWrap.hidden = track.source === "radio";
+    els.audioSeekBar.value = 0;
+    els.audioTimeCur.textContent = "0:00";
+    els.audioTimeDur.textContent = track.durationFormatted || "0:00";
+
+    if (track.thumbnailUrl) {
+        els.audioArt.src = track.thumbnailUrl;
+        els.audioArt.hidden = false;
+        els.audioDisc.hidden = true;
+    } else {
+        els.audioArt.hidden = true;
+        els.audioDisc.hidden = false;
+    }
+
+    els.npTitle.textContent = track.title;
+    els.npChannel.textContent = track.channelTitle;
+    els.npStats.textContent = track.source === "radio"
+        ? "24시간 광고 없음"
+        : [track.durationFormatted, "무료 공개 음원"].filter(Boolean).join(" · ");
+
+    if (track.source === "archive" && track.albumId) {
+        els.openYouTubeBtn.href = `https://archive.org/details/${encodeURIComponent(track.albumId)}`;
+        els.openYouTubeBtn.textContent = "Archive.org 열기 ↗";
+        els.openYouTubeBtn.classList.remove("disabled");
+    } else {
+        els.openYouTubeBtn.classList.add("disabled");
+        els.openYouTubeBtn.textContent = "무료 실시간 방송";
+    }
+    els.npFavBtn.disabled = false;
+
+    els.miniTitle.textContent = track.title;
+    els.miniChannel.textContent = track.source === "radio" ? "● ON AIR · 클래식 라디오" : track.channelTitle;
+    if (track.thumbnailUrl) {
+        els.miniThumb.src = track.thumbnailUrl;
+        els.miniThumb.hidden = false;
+        els.miniThumbPlaceholder.hidden = true;
+    } else {
+        els.miniThumb.hidden = true;
+        els.miniThumbPlaceholder.hidden = false;
+    }
+
+    if (isMobileViewport() && state.mobileView !== "player") {
+        setMobileView("player");
+    }
+
+    updateNowPlayingFavButton();
+    updateTransportButtons();
+    updatePlayPauseButtons();
+    updateMediaSession(track.title, track.channelTitle, track.thumbnailUrl);
+
+    if (hasNativeAudio()) {
+        // Android APK 네이티브 ForegroundService 백그라운드 재생!
+        window.ClairNativeAudio.play(
+            track.streamUrl,
+            track.title,
+            track.channelTitle,
+            track.source === "radio"
+        );
+    } else {
+        els.directAudio.src = track.streamUrl;
+        els.directAudio.play().catch(() => {
+            state.isPlaying = false;
+            updatePlayPauseButtons();
+        });
+    }
+
+    if (state.activeTab === "RADIO") renderRadioGrid();
+    if (state.activeTab === "ARCHIVE" && state.archiveView === "tracks") renderArchiveTrackList();
+}
+
+function bindAudioEvents() {
+    els.directAudio.addEventListener("play", () => {
+        if (state.audioMode === "radio" || state.audioMode === "archive") {
+            state.isPlaying = true;
+            updatePlayPauseButtons();
+        }
+    });
+    els.directAudio.addEventListener("pause", () => {
+        if (state.audioMode === "radio" || state.audioMode === "archive") {
+            state.isPlaying = false;
+            updatePlayPauseButtons();
+        }
+    });
+    els.directAudio.addEventListener("timeupdate", () => {
+        if (state.audioMode !== "archive") return;
+        const cur = els.directAudio.currentTime || 0;
+        const dur = els.directAudio.duration || 0;
+        els.audioTimeCur.textContent = formatSec(cur);
+        if (dur > 0 && Number.isFinite(dur)) {
+            els.audioTimeDur.textContent = formatSec(dur);
+            els.audioSeekBar.value = Math.min(100, Math.round((cur / dur) * 100));
+        }
+    });
+    els.directAudio.addEventListener("ended", () => {
+        if (state.audioMode === "archive" && els.autoNextToggle.checked) {
+            playRelative(1);
+        }
+    });
+    els.audioSeekBar.addEventListener("input", () => {
+        const pct = Number(els.audioSeekBar.value || 0) / 100;
+        if (hasNativeAudio()) {
+            const durSec = state.currentTrack?.durationSeconds || 0;
+            if (durSec > 0) window.ClairNativeAudio.seekTo(Math.round(durSec * pct * 1000));
+            return;
+        }
+        const dur = els.directAudio.duration || 0;
+        if (dur > 0 && Number.isFinite(dur)) {
+            els.directAudio.currentTime = dur * pct;
+        }
+    });
+
+    // Native Android callback hooks
+    window.__clairNativeAudioState = (playing, posMs, durMs) => {
+        if (state.audioMode !== "radio" && state.audioMode !== "archive") return;
+        state.isPlaying = Boolean(playing);
+        updatePlayPauseButtons();
+        if (state.audioMode === "archive" && durMs > 0) {
+            els.audioTimeCur.textContent = formatSec(posMs / 1000);
+            els.audioTimeDur.textContent = formatSec(durMs / 1000);
+            els.audioSeekBar.value = Math.min(100, Math.round((posMs / durMs) * 100));
+        }
+    };
+    window.__clairNativeAudioEnded = () => {
+        if (state.audioMode === "archive" && els.autoNextToggle.checked) {
+            playRelative(1);
+        }
+    };
+}
+
+function updateMediaSession(title, artist, artUrl) {
+    if (!("mediaSession" in navigator)) return;
+    try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+            title: title || "Clair 클래식",
+            artist: artist || "Clair",
+            artwork: artUrl ? [{ src: artUrl, sizes: "512x512", type: "image/jpeg" }] : []
+        });
+        navigator.mediaSession.setActionHandler("play", () => togglePlayPause());
+        navigator.mediaSession.setActionHandler("pause", () => togglePlayPause());
+        navigator.mediaSession.setActionHandler("previoustrack", () => playRelative(-1));
+        navigator.mediaSession.setActionHandler("nexttrack", () => playRelative(1));
+    } catch {}
+}
+
+function formatSec(sec) {
+    const total = Math.max(0, Math.floor(sec || 0));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    const pad = (n) => String(n).padStart(2, "0");
+    return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
+// === 라디오 탭 렌더링 ===
+function renderRadioGrid() {
+    els.radioGrid.innerHTML = "";
+    RADIO_STATIONS.forEach((st, idx) => {
+        const isCurrent = state.audioMode === "radio" && state.activeRadioId === st.id;
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = `artist-card${isCurrent ? " playing" : ""}`;
+        card.innerHTML = `
+            <div class="card-head">
+                <div class="monogram" style="background: linear-gradient(135deg, ${escapeAttr(st.accent)}, #221d18);">
+                    ${escapeHtml(st.initials)}
+                </div>
+                <div style="min-width:0; flex:1;">
+                    <div class="artist-name-ko">${escapeHtml(st.name)}</div>
+                    <div class="artist-name-en">${escapeHtml(st.country)}</div>
+                </div>
+            </div>
+            <div class="artist-sig">${escapeHtml(st.desc)}</div>
+        `;
+        card.addEventListener("click", () => {
+            const radioTracks = RADIO_STATIONS.map((r) => ({
+                videoId: `radio:${r.id}`,
+                radioId: r.id,
+                source: "radio",
+                title: r.name,
+                channelTitle: r.country,
+                thumbnailUrl: "",
+                durationFormatted: "LIVE",
+                viewCountFormatted: "무료·광고 없음",
+                streamUrl: r.streamUrl
+            }));
+            state.tracks = radioTracks;
+            playTrack(radioTracks[idx], idx);
+        });
+        els.radioGrid.appendChild(card);
+    });
+}
+
+// === Archive.org 명반 아카이브 ===
+function renderArchivePresets() {
+    els.archivePresetRow.innerHTML = "";
+    AUDIO_PRESET_QUERIES.forEach((preset) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "latest-chip";
+        btn.textContent = preset.label;
+        btn.addEventListener("click", () => {
+            els.archiveSearchInput.value = preset.q;
+            fetchArchiveAlbums(preset.q);
+        });
+        els.archivePresetRow.appendChild(btn);
+    });
+}
+
+async function fetchArchiveAlbums(q) {
+    state.archiveSearchLoaded = true;
+    state.archiveView = "albums";
+    els.archiveError.hidden = true;
+    els.archiveLoading.hidden = false;
+    els.archiveAlbumHeader.hidden = true;
+    els.archiveTrackList.hidden = true;
+    els.archiveAlbumGrid.hidden = false;
+    els.archiveAlbumGrid.innerHTML = "";
+
+    try {
+        const res = await fetch(`/api/archive?q=${encodeURIComponent(q)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "명반 검색에 실패했습니다.");
+        state.archiveAlbums = data.albums || [];
+        renderArchiveAlbums();
+    } catch (err) {
+        els.archiveError.hidden = false;
+        els.archiveError.textContent = err.message;
+    } finally {
+        els.archiveLoading.hidden = true;
+    }
+}
+
+function renderArchiveAlbums() {
+    els.archiveAlbumGrid.innerHTML = "";
+    if (state.archiveAlbums.length === 0) {
+        els.archiveAlbumGrid.innerHTML = `<div class="empty-state"><p>검색 결과가 없습니다.</p><span>영문 이름(예: beethoven, chopin, karajan)으로 다시 검색해 보세요.</span></div>`;
+        return;
+    }
+    state.archiveAlbums.forEach((album) => {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "artist-card";
+        card.innerHTML = `
+            <div class="card-head">
+                <div class="thumb-wrap" style="width:48px; height:48px; aspect-ratio:1/1;">
+                    <img src="${escapeAttr(album.thumbnailUrl)}" alt="" loading="lazy">
+                </div>
+                <div style="min-width:0; flex:1;">
+                    <div class="artist-name-ko" style="font-size:13.5px;">${escapeHtml(album.title)}</div>
+                    <div class="artist-name-en">${escapeHtml(album.creator)}</div>
+                </div>
+            </div>
+            <div class="artist-sig">${[album.year, `다운로드 ${album.downloadsFormatted}`].filter(Boolean).join(" · ")} · 전곡 MP3</div>
+        `;
+        card.addEventListener("click", () => fetchArchiveTracks(album));
+        els.archiveAlbumGrid.appendChild(card);
+    });
+}
+
+async function fetchArchiveTracks(album) {
+    els.archiveError.hidden = true;
+    els.archiveLoading.hidden = false;
+    els.archiveAlbumGrid.hidden = true;
+    els.archiveTrackList.hidden = false;
+    els.archiveTrackList.innerHTML = "";
+    els.archiveAlbumHeader.hidden = false;
+    els.archiveAlbumTitle.textContent = album.title;
+    state.archiveAlbumTitle = album.title;
+    state.archiveView = "tracks";
+
+    try {
+        const res = await fetch(`/api/archive?item=${encodeURIComponent(album.identifier)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "트랙 목록을 불러오지 못했습니다.");
+        state.archiveTracks = (data.tracks || []).map((t) => ({
+            videoId: `archive:${t.trackId}`,
+            source: "archive",
+            albumId: t.albumId,
+            title: t.title,
+            channelTitle: t.artist || album.creator,
+            thumbnailUrl: t.thumbnailUrl || album.thumbnailUrl,
+            durationFormatted: t.durationFormatted,
+            durationSeconds: t.durationSeconds,
+            viewCountFormatted: "Archive.org 무료",
+            streamUrl: t.streamUrl
+        }));
+        renderArchiveTrackList();
+    } catch (err) {
+        els.archiveError.hidden = false;
+        els.archiveError.textContent = err.message;
+    } finally {
+        els.archiveLoading.hidden = true;
+    }
+}
+
+function renderArchiveTrackList() {
+    els.archiveTrackList.innerHTML = "";
+    if (state.archiveTracks.length === 0) {
+        els.archiveTrackList.innerHTML = `<div class="empty-state" style="margin:12px;"><p>재생 가능한 MP3 파일이 없습니다.</p><span>다른 음반을 선택해 주세요.</span></div>`;
+        return;
+    }
+    const favSet = new Set(state.favorites.map((f) => f.videoId));
+    state.archiveTracks.forEach((track, idx) => {
+        els.archiveTrackList.appendChild(
+            createTrackRow(track, favSet.has(track.videoId), () => {
+                state.tracks = [...state.archiveTracks];
+                updateMobileBadges();
+                playTrack(track, idx);
+            })
+        );
+    });
 }
 
 function playRelative(delta) {
@@ -1318,10 +1761,15 @@ function toggleFavorite(track) {
     } else {
         state.favorites.unshift({
             videoId: track.videoId,
+            source: track.source || "youtube",
+            streamUrl: track.streamUrl || "",
+            albumId: track.albumId || "",
+            radioId: track.radioId || "",
             title: track.title,
             channelTitle: track.channelTitle || "",
             thumbnailUrl: track.thumbnailUrl || "",
             durationFormatted: track.durationFormatted || "",
+            durationSeconds: track.durationSeconds || 0,
             viewCount: track.viewCount || 0,
             viewCountFormatted: track.viewCountFormatted || "",
             savedAt: new Date().toISOString()
