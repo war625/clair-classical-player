@@ -1045,9 +1045,18 @@ body[data-audio-mode="archive"] .audio-mode-badge {
 }
 
 /* === Keep Player Controls Always at the Top (Above Notes & Wiki Card) === */
-.now-playing-info {
-    display: flex !important;
-    flex-direction: column !important;
+@media (min-width: 769px) {
+    .now-playing-info {
+        display: flex !important;
+        flex-direction: column !important;
+    }
+}
+
+@media (max-width: 768px) {
+    body[data-mobile-view="player"] .now-playing-info {
+        display: flex !important;
+        flex-direction: column !important;
+    }
 }
 
 .now-playing-info > .np-meta { order: 1; }
