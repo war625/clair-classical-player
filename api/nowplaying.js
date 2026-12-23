@@ -44,6 +44,11 @@ const STREAM_MAP = {
     name: "France Musique Classic Easy",
     url: "https://icecast.radiofrance.fr/francemusiqueeasyclassique-midfi.mp3",
     encoding: "utf-8"
+  },
+  "all-classical": {
+    name: "All Classical Radio",
+    url: "https://allclassical-ice.streamguys.com/ac128kmp3",
+    encoding: "utf-8"
   }
 };
 

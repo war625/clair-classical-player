@@ -156,6 +156,7 @@ export const RADIO_STATIONS = [
         desc: "24시간 광고 없이 흐르는 고음질 클래식",
         initials: "AC",
         accent: "#66788a",
+        hasLiveMeta: true,
         streamUrl: "https://allclassical-ice.streamguys.com/ac128kmp3"
     },
     {

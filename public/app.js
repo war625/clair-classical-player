@@ -4,7 +4,7 @@ import {
     FEATURED_ARCHIVE_ALBUMS,
     COMPOSER_BIRTHDAYS,
     getTimeOfDayRecommendation
-} from "./audioSources.js?v=3";
+} from "./audioSources.js?v=4";
 
 const PRESETS = [
     { label: "베토벤 × 카라얀 × 베를린 필", composer: "beethoven", orchestra: "berlin-phil", conductor: "karajan", q: "Symphony 9" },
@@ -1896,13 +1896,23 @@ function playDirectAudio(track, index) {
 
     stopRadioPolling();
     if (track.source === "radio") {
-        showRadioInfoLoading(track.title);
-        fetchRadioNowPlaying(track.radioId);
-        state.radioPollTimer = setInterval(() => {
-            if (state.audioMode === "radio" && state.activeRadioId === track.radioId) {
-                fetchRadioNowPlaying(track.radioId);
-            }
-        }, 25000);
+        const station = RADIO_STATIONS.find((s) => s.id === track.radioId);
+        if (station && station.hasLiveMeta) {
+            showRadioInfoLoading(track.title);
+            fetchRadioNowPlaying(track.radioId);
+            state.radioPollTimer = setInterval(() => {
+                if (state.audioMode === "radio" && state.activeRadioId === track.radioId) {
+                    fetchRadioNowPlaying(track.radioId);
+                }
+            }, 25000);
+        } else {
+            state.currentLiveQuery = "";
+            lastRadioWikiKey = "";
+            resetWikiCard();
+            els.infoCard.hidden = true;
+            els.refreshInfoBtn.hidden = true;
+            els.infoCardActions.hidden = true;
+        }
     } else if (track.source === "archive") {
         renderArchiveProgramNote(track);
     } else {
@@ -1932,7 +1942,13 @@ async function fetchRadioNowPlaying(stationId) {
     if (!stationId) return;
     try {
         const res = await fetch(`/api/nowplaying?station=${encodeURIComponent(stationId)}`);
-        if (!res.ok) return;
+        if (!res.ok) {
+            if (state.audioMode === "radio" && state.activeRadioId === stationId) {
+                els.infoCard.hidden = true;
+                resetWikiCard();
+            }
+            return;
+        }
         const data = await res.json();
         if (state.audioMode !== "radio" || state.activeRadioId !== stationId) return;
 
