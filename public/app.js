@@ -63,6 +63,7 @@ const state = {
     tracks: [],
     latestChannel: "all",
     latestTracks: [],
+    activeSource: "youtube", // "youtube" | "radio" | "archive"
     audioMode: "youtube", // "youtube" | "radio" | "archive"
     activeRadioId: null,
     archiveAlbums: [],
@@ -161,6 +162,7 @@ const els = {
     playerPlaceholder: document.getElementById("playerPlaceholder"),
     npTitle: document.getElementById("npTitle"),
     npChannel: document.getElementById("npChannel"),
+    npSourcePill: document.getElementById("npSourcePill"),
     npStats: document.getElementById("npStats"),
     infoCard: document.getElementById("infoCard"),
     infoCardLabel: document.getElementById("infoCardLabel"),
@@ -311,6 +313,12 @@ function renderLatestChannelChips() {
 }
 
 function bindEvents() {
+    document.querySelectorAll("[data-source-btn]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            setSource(btn.dataset.sourceBtn);
+        });
+    });
+
     document.querySelectorAll(".tab-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
             document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
@@ -321,8 +329,6 @@ function bindEvents() {
             }
             if (state.activeTab === "LATEST") {
                 fetchLatestFeed(false);
-            } else if (state.activeTab === "ARCHIVE" && !state.archiveSearchLoaded) {
-                fetchArchiveAlbums(els.archiveSearchInput.value.trim() || "beethoven karajan");
             }
             renderCatalog();
         });
@@ -390,26 +396,16 @@ function bindEvents() {
         state.selected = { composer: null, soloist: null, orchestra: null, conductor: null };
         state.keyword = state.currentLiveQuery;
         els.keywordInput.value = state.keyword;
-        state.activeTab = "COMPOSER";
-        state.lastBrowseTab = "COMPOSER";
-        document.querySelectorAll(".tab-btn").forEach((b) => {
-            b.classList.toggle("active", b.dataset.tab === "COMPOSER");
-        });
+        setSource("youtube");
         renderSelectedChips();
-        renderCatalog();
         fetchTracks(false);
         if (isMobileViewport()) setMobileView("tracks");
     });
 
     els.searchInfoArchiveBtn.addEventListener("click", () => {
         if (!state.currentLiveQuery) return;
-        state.activeTab = "ARCHIVE";
-        state.lastBrowseTab = "ARCHIVE";
-        document.querySelectorAll(".tab-btn").forEach((b) => {
-            b.classList.toggle("active", b.dataset.tab === "ARCHIVE");
-        });
+        setSource("archive");
         els.archiveSearchInput.value = state.currentLiveQuery;
-        renderCatalog();
         fetchArchiveAlbums(state.currentLiveQuery);
         if (isMobileViewport()) setMobileView("browse");
     });
@@ -507,6 +503,55 @@ function bindEvents() {
     });
 }
 
+function setSource(source) {
+    state.activeSource = source;
+    document.body.dataset.source = source;
+    document.querySelectorAll("[data-source-btn]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.sourceBtn === source);
+    });
+
+    if (source === "radio") {
+        state.activeTab = "RADIO";
+        renderCatalog();
+    } else if (source === "archive") {
+        state.activeTab = "ARCHIVE";
+        if (!state.archiveSearchLoaded) {
+            fetchArchiveAlbums(els.archiveSearchInput.value.trim() || "beethoven karajan");
+        }
+        renderCatalog();
+    } else {
+        const restore = ["COMPOSER", "SOLOIST", "ORCHESTRA", "CONDUCTOR", "LATEST"].includes(state.lastBrowseTab)
+            ? state.lastBrowseTab
+            : "COMPOSER";
+        state.activeTab = restore;
+        document.querySelectorAll(".tab-btn").forEach((b) => {
+            b.classList.toggle("active", b.dataset.tab === restore);
+        });
+        renderCatalog();
+    }
+
+    if (isMobileViewport() && state.mobileView !== "browse") {
+        setMobileView("browse");
+    }
+}
+
+function updateNowPlayingSourcePill(source) {
+    const map = {
+        youtube: { cls: "src-youtube", label: "▶ YouTube" },
+        radio: { cls: "src-radio", label: "📻 24h 라디오" },
+        archive: { cls: "src-archive", label: "🏛 명반 MP3" }
+    };
+    const info = map[source] || map.youtube;
+    els.npSourcePill.className = `source-pill ${info.cls}`;
+    els.npSourcePill.textContent = info.label;
+}
+
+function sourceMiniPillHtml(source) {
+    if (source === "radio") return `<span class="source-pill src-radio">LIVE</span>`;
+    if (source === "archive") return `<span class="source-pill src-archive">MP3</span>`;
+    return `<span class="source-pill src-youtube">YT</span>`;
+}
+
 function isMobileViewport() {
     return window.matchMedia("(max-width: 768px)").matches;
 }
@@ -526,7 +571,11 @@ function setMobileView(view) {
         state.activeTab = "FAVORITES";
         renderCatalog();
     } else if (view === "browse") {
-        if (state.activeTab === "FAVORITES") {
+        if (state.activeSource === "radio") {
+            state.activeTab = "RADIO";
+        } else if (state.activeSource === "archive") {
+            state.activeTab = "ARCHIVE";
+        } else if (state.activeTab === "FAVORITES") {
             state.activeTab = state.lastBrowseTab || "COMPOSER";
             document.querySelectorAll(".tab-btn").forEach((b) => {
                 b.classList.toggle("active", b.dataset.tab === state.activeTab);
@@ -1045,6 +1094,7 @@ function renderCatalog() {
             card.type = "button";
             card.className = "artist-card";
             const timeLabel = isHistory && item.playedAt ? formatRelativeTime(item.playedAt) : "";
+            const srcPill = sourceMiniPillHtml(item.source || "youtube");
             card.innerHTML = `
                 <div class="card-head">
                     <div class="thumb-wrap" style="width:82px;">
@@ -1053,7 +1103,7 @@ function renderCatalog() {
                     </div>
                     <div style="min-width:0;">
                         <div class="artist-name-ko" style="font-size:13.5px; white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${escapeHtml(item.title)}</div>
-                        <div class="artist-sub" style="margin-top:3px;">${escapeHtml(item.channelTitle)}</div>
+                        <div class="artist-sub" style="margin-top:3px;">${srcPill} ${escapeHtml(item.channelTitle)}</div>
                     </div>
                 </div>
                 <div class="artist-sig">${[escapeHtml(item.viewCountFormatted || ""), timeLabel ? `최근 재생: ${timeLabel}` : "클릭하여 바로 재생"].filter(Boolean).join(" · ")}</div>
@@ -1418,6 +1468,7 @@ function playTrack(track, index) {
     updateNowPlayingFavButton();
     updateTransportButtons();
     updatePlayPauseButtons();
+    updateNowPlayingSourcePill("youtube");
     updateMediaSession(track.title, track.channelTitle, track.thumbnailUrl);
 
     if (state.ytReady && state.ytPlayer) {
@@ -1515,6 +1566,7 @@ function playDirectAudio(track, index) {
     updateNowPlayingFavButton();
     updateTransportButtons();
     updatePlayPauseButtons();
+    updateNowPlayingSourcePill(track.source);
     updateMediaSession(track.title, track.channelTitle, track.thumbnailUrl);
 
     if (hasNativeAudio()) {
@@ -1722,13 +1774,16 @@ function renderRadioGrid() {
         const card = document.createElement("button");
         card.type = "button";
         card.className = `artist-card${isCurrent ? " playing" : ""}`;
+        const metaTag = st.hasLiveMeta
+            ? `<span class="radio-live-tag yes">곡명 실시간</span>`
+            : `<span class="radio-live-tag no">라이브 방송</span>`;
         card.innerHTML = `
             <div class="card-head">
                 <div class="monogram" style="background: linear-gradient(135deg, ${escapeAttr(st.accent)}, #221d18);">
                     ${escapeHtml(st.initials)}
                 </div>
                 <div style="min-width:0; flex:1;">
-                    <div class="artist-name-ko">${escapeHtml(st.name)}</div>
+                    <div class="artist-name-ko">${escapeHtml(st.name)}${metaTag}</div>
                     <div class="artist-name-en">${escapeHtml(st.country)}</div>
                 </div>
             </div>

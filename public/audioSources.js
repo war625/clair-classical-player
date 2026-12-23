@@ -7,6 +7,7 @@ export const RADIO_STATIONS = [
         desc: "클래식 애호가 1순위 · 24시간 중단 없는 명연주",
         initials: "SC",
         accent: "#b84f4f",
+        hasLiveMeta: true,
         streamUrl: "https://stream.srg-ssr.ch/srgssr/rsc_de/mp3/128"
     },
     {
@@ -34,6 +35,7 @@ export const RADIO_STATIONS = [
         desc: "뉴욕 필하모닉·카네기홀 소식과 폭넓은 선곡",
         initials: "WQ",
         accent: "#8f6f4c",
+        hasLiveMeta: true,
         streamUrl: "https://stream.wqxr.org/wqxr-web"
     },
     {
@@ -43,6 +45,7 @@ export const RADIO_STATIONS = [
         desc: "바이에른 방송교향악단(BRSO)의 고품격 클래식",
         initials: "BR",
         accent: "#5c7a7c",
+        hasLiveMeta: true,
         streamUrl: "https://dispatcher.rndfnk.com/br/brklassik/live/mp3/mid"
     },
     {
@@ -52,6 +55,7 @@ export const RADIO_STATIONS = [
         desc: "로열 콘세르트허바우의 나라 · 감각적 선곡",
         initials: "NP",
         accent: "#a8704a",
+        hasLiveMeta: true,
         streamUrl: "https://icecast.omroep.nl/radio4-bb-mp3"
     },
     {
@@ -70,6 +74,7 @@ export const RADIO_STATIONS = [
         desc: "바로크·고전·낭만 명연주 24시간 논스톱",
         initials: "VC",
         accent: "#9c605c",
+        hasLiveMeta: true,
         streamUrl: "https://uk2.streamingpulse.com/ssl/vcr1"
     },
     {

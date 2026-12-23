@@ -14,9 +14,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Noto+Sans+KR:wght@300;400;500;600;700&family=Noto+Serif+KR:wght@400;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/styles.css?v=13">
+    <link rel="stylesheet" href="/styles.css?v=14">
 </head>
-<body data-mobile-view="browse">
+<body data-mobile-view="browse" data-source="youtube">
 <div class="ambient-glow"></div>
 
 <header class="topbar">
@@ -39,6 +39,30 @@
         </span>
     </div>
 </header>
+
+<nav class="source-switcher" aria-label="스트리밍 유형 선택">
+    <button type="button" class="source-btn active" data-source-btn="youtube">
+        <span class="src-icon">▶</span>
+        <span class="src-text">
+            <strong>YouTube 영상</strong>
+            <small>최신 명연주 · 전문 필터</small>
+        </span>
+    </button>
+    <button type="button" class="source-btn" data-source-btn="radio">
+        <span class="src-icon">📻</span>
+        <span class="src-text">
+            <strong>24h 라디오</strong>
+            <small>광고 없음 · 백그라운드</small>
+        </span>
+    </button>
+    <button type="button" class="source-btn" data-source-btn="archive">
+        <span class="src-icon">🏛</span>
+        <span class="src-text">
+            <strong>명반 아카이브</strong>
+            <small>무제한 MP3 · 백그라운드</small>
+        </span>
+    </button>
+</nav>
 
 <section class="preset-strip" aria-label="추천 조합">
     <span class="preset-label">추천 조합</span>
@@ -84,8 +108,6 @@
             <button type="button" class="tab-btn" data-tab="ORCHESTRA" role="tab">오케스트라 <span class="tab-count" id="countOrchestra"></span></button>
             <button type="button" class="tab-btn" data-tab="CONDUCTOR" role="tab">지휘자 <span class="tab-count" id="countConductor"></span></button>
             <button type="button" class="tab-btn tab-btn-latest" data-tab="LATEST" role="tab">✨ 최신 명연주</button>
-            <button type="button" class="tab-btn tab-btn-audio" data-tab="RADIO" role="tab">📻 라디오</button>
-            <button type="button" class="tab-btn tab-btn-audio" data-tab="ARCHIVE" role="tab">🏛 명반</button>
             <button type="button" class="tab-btn" data-tab="FAVORITES" role="tab">보관함 <span class="tab-count" id="countFavorites">0</span></button>
         </nav>
 
@@ -206,7 +228,10 @@
 
             <div class="now-playing-info">
                 <div class="np-meta">
-                    <span class="np-label">NOW PLAYING</span>
+                    <span class="np-label-wrap">
+                        <span class="np-label">NOW PLAYING</span>
+                        <span id="npSourcePill" class="source-pill src-youtube">YouTube</span>
+                    </span>
                     <span id="npStats" class="np-stats"></span>
                 </div>
                 <h2 id="npTitle" class="np-title">선택된 연주 없음</h2>
@@ -371,6 +396,6 @@
 
 <audio id="directAudio" preload="none"></audio>
 <script src="https://www.youtube.com/iframe_api"></script>
-<script type="module" src="/app.js?v=13"></script>
+<script type="module" src="/app.js?v=14"></script>
 </body>
 </html>
