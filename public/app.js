@@ -1,4 +1,4 @@
-import { RADIO_STATIONS, AUDIO_PRESET_QUERIES } from "./audioSources.js";
+import { RADIO_STATIONS, AUDIO_PRESET_QUERIES, FEATURED_ARCHIVE_ALBUMS } from "./audioSources.js";
 
 const PRESETS = [
     { label: "베토벤 × 카라얀 × 베를린 필", composer: "beethoven", orchestra: "berlin-phil", conductor: "karajan", q: "Symphony 9" },
@@ -529,12 +529,7 @@ function setSource(source) {
             if (q) {
                 fetchArchiveAlbums(q);
             } else {
-                els.archiveError.hidden = true;
-                els.archiveLoading.hidden = true;
-                els.archiveAlbumHeader.hidden = true;
-                els.archiveTrackList.hidden = true;
-                els.archiveAlbumGrid.hidden = false;
-                els.archiveAlbumGrid.innerHTML = `<div class="empty-state"><p>원하는 명반을 검색해 보세요.</p><span>검색창에 한글·영문으로 작곡가·지휘자·곡명을 입력하거나 위 추천 태그를 선택하세요.</span></div>`;
+                showFeaturedArchiveAlbums();
             }
         }
         renderCatalog();
@@ -1838,6 +1833,17 @@ function renderRadioGrid() {
 // === Archive.org 명반 아카이브 ===
 function renderArchivePresets() {
     els.archivePresetRow.innerHTML = "";
+    // Archive.org 명반 추천 칩 맨 앞에 '추천 명반 10선' 원클릭 복귀 버튼 추가
+    const homeChip = document.createElement("button");
+    homeChip.type = "button";
+    homeChip.className = "latest-chip active";
+    homeChip.textContent = "★ 추천 명반";
+    homeChip.addEventListener("click", () => {
+        els.archiveSearchInput.value = "";
+        showFeaturedArchiveAlbums();
+    });
+    els.archivePresetRow.appendChild(homeChip);
+
     AUDIO_PRESET_QUERIES.forEach((preset) => {
         const btn = document.createElement("button");
         btn.type = "button";
@@ -1880,23 +1886,39 @@ async function fetchArchiveAlbums(q) {
     }
 }
 
+function showFeaturedArchiveAlbums() {
+    state.archiveView = "albums";
+    state.archiveAlbums = [...FEATURED_ARCHIVE_ALBUMS];
+    els.archiveError.hidden = true;
+    els.archiveTransNotice.hidden = false;
+    els.archiveTransNotice.textContent = "엄선한 역사적 추천 명반 10선입니다. 원하는 곡을 한글·영문으로 검색해 보세요.";
+    els.archiveLoading.hidden = true;
+    els.archiveAlbumHeader.hidden = true;
+    els.archiveTrackList.hidden = true;
+    els.archiveAlbumGrid.hidden = false;
+    renderArchiveAlbums();
+}
+
 function renderArchiveAlbums() {
     els.archiveAlbumGrid.innerHTML = "";
     if (state.archiveAlbums.length === 0) {
-        els.archiveAlbumGrid.innerHTML = `<div class="empty-state"><p>검색 결과가 없습니다.</p><span>영문 이름(예: beethoven, chopin, karajan)으로 다시 검색해 보세요.</span></div>`;
+        els.archiveAlbumGrid.innerHTML = `<div class="empty-state"><p>검색 결과가 없습니다.</p><span>한글·영문으로 작곡가·지휘자·곡명을 다시 검색해 보세요.</span></div>`;
         return;
     }
     state.archiveAlbums.forEach((album) => {
         const card = document.createElement("button");
         card.type = "button";
         card.className = "artist-card";
+        const tagHtml = album.tag
+            ? `<span class="source-pill src-archive" style="margin-left:5px; vertical-align:middle;">${escapeHtml(album.tag)}</span>`
+            : "";
         card.innerHTML = `
             <div class="card-head">
                 <div class="thumb-wrap" style="width:48px; height:48px; aspect-ratio:1/1;">
                     <img src="${escapeAttr(album.thumbnailUrl)}" alt="" loading="lazy">
                 </div>
                 <div style="min-width:0; flex:1;">
-                    <div class="artist-name-ko" style="font-size:13.5px;">${escapeHtml(album.title)}</div>
+                    <div class="artist-name-ko" style="font-size:13.5px;">${escapeHtml(album.title)}${tagHtml}</div>
                     <div class="artist-name-en">${escapeHtml(album.creator)}</div>
                 </div>
             </div>

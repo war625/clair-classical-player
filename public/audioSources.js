@@ -89,12 +89,106 @@ export const RADIO_STATIONS = [
 ];
 
 export const AUDIO_PRESET_QUERIES = [
-    { label: "베토벤 · 카라얀", q: "beethoven karajan" },
-    { label: "모차르트", q: "mozart symphony" },
-    { label: "바흐 · 굴드", q: "bach glenn gould" },
-    { label: "쇼팽 · 호로비츠", q: "chopin horowitz" },
-    { label: "브람스", q: "brahms symphony" },
-    { label: "차이콥스키", q: "tchaikovsky symphony" },
-    { label: "비발디 사계", q: "vivaldi four seasons" },
-    { label: "라흐마니노프", q: "rachmaninoff concerto" }
+    { label: "베토벤 · 카라얀", q: "베토벤 카라얀" },
+    { label: "모차르트", q: "모차르트 교향곡" },
+    { label: "바흐 · 굴드", q: "바흐 글렌 굴드" },
+    { label: "쇼팽 · 루빈스타인", q: "쇼팽 루빈스타인" },
+    { label: "브람스", q: "브람스 교향곡" },
+    { label: "차이콥스키", q: "차이콥스키" },
+    { label: "비발디 사계", q: "비발디 사계" },
+    { label: "라흐마니노프", q: "라흐마니노프 협주곡" }
+];
+
+// Archive.org에서 실제 MP3 재생이 검증된 추천 역사적 명반 10선 (0ms 즉시 노출)
+export const FEATURED_ARCHIVE_ALBUMS = [
+    {
+        identifier: "HerbertVonKarajanBerlinerPhilharmonikerBeethovenSymphoniesNos47",
+        title: "베토벤 교향곡 4번 & 7번",
+        creator: "카라얀 · 베를린 필하모닉",
+        year: "1993",
+        downloadsFormatted: "4,278회",
+        tag: "추천 명반",
+        thumbnailUrl: "https://archive.org/services/img/HerbertVonKarajanBerlinerPhilharmonikerBeethovenSymphoniesNos47"
+    },
+    {
+        identifier: "lp_symphony-no-7_ludwig-van-beethoven-wiener-philharmoniker",
+        title: "베토벤 교향곡 7번",
+        creator: "카라얀 · 빈 필하모닉",
+        year: "1961",
+        downloadsFormatted: "3,278회",
+        tag: "LP 명반",
+        thumbnailUrl: "https://archive.org/services/img/lp_symphony-no-7_ludwig-van-beethoven-wiener-philharmoniker"
+    },
+    {
+        identifier: "gould-glen-1956-goldberg-variations-by-bach-side-b-archive",
+        title: "바흐 골드베르크 변주곡",
+        creator: "글렌 굴드 (Glenn Gould)",
+        year: "1956",
+        downloadsFormatted: "9,897회",
+        tag: "전설의 LP",
+        thumbnailUrl: "https://archive.org/services/img/gould-glen-1956-goldberg-variations-by-bach-side-b-archive"
+    },
+    {
+        identifier: "lp_the-four-seasons_antonio-vivaldi-leonard-bernstein-the-new",
+        title: "비발디 사계 (전곡)",
+        creator: "번스타인 · 뉴욕 필하모닉",
+        year: "1965",
+        downloadsFormatted: "3.0만회",
+        tag: "추천 명반",
+        thumbnailUrl: "https://archive.org/services/img/lp_the-four-seasons_antonio-vivaldi-leonard-bernstein-the-new"
+    },
+    {
+        identifier: "ChopinNocturneNo.2InEFlatMajorOp.9No.2PianoArthurRubinstein_869",
+        title: "쇼팽 야상곡 Op.9 No.2",
+        creator: "아르투르 루빈스타인 (피아노)",
+        year: "",
+        downloadsFormatted: "7,175회",
+        tag: "피아노 명연",
+        thumbnailUrl: "https://archive.org/services/img/ChopinNocturneNo.2InEFlatMajorOp.9No.2PianoArthurRubinstein_869"
+    },
+    {
+        identifier: "RachmaninoffPianoConcertoNo.2InCMinorOp.16",
+        title: "라흐마니노프 피아노 협주곡 2번",
+        creator: "Archive Classic",
+        year: "",
+        downloadsFormatted: "3.1만회",
+        tag: "인기 협주곡",
+        thumbnailUrl: "https://archive.org/services/img/RachmaninoffPianoConcertoNo.2InCMinorOp.16"
+    },
+    {
+        identifier: "SymphonyNo.25InGMinorK.183",
+        title: "모차르트 교향곡 25번 g단조",
+        creator: "Archive Classic",
+        year: "",
+        downloadsFormatted: "24.5만회",
+        tag: "최다 감상",
+        thumbnailUrl: "https://archive.org/services/img/SymphonyNo.25InGMinorK.183"
+    },
+    {
+        identifier: "SymphonyNo.3InEFlatMajorEroicaOp.55",
+        title: "베토벤 교향곡 3번 '영웅'",
+        creator: "Archive Classic",
+        year: "",
+        downloadsFormatted: "5.9만회",
+        tag: "대곡",
+        thumbnailUrl: "https://archive.org/services/img/SymphonyNo.3InEFlatMajorEroicaOp.55"
+    },
+    {
+        identifier: "GustavMahlerSymphonyNo.5InCSharpMinorIV.AdagiettoFromDeathInVenice",
+        title: "말러 교향곡 5번 아다지에토",
+        creator: "Archive Classic",
+        year: "",
+        downloadsFormatted: "7.8만회",
+        tag: "명곡",
+        thumbnailUrl: "https://archive.org/services/img/GustavMahlerSymphonyNo.5InCSharpMinorIV.AdagiettoFromDeathInVenice"
+    },
+    {
+        identifier: "MusopenCollectionAsFlac",
+        title: "Musopen 클래식 명곡 145선",
+        creator: "Musopen Public Domain",
+        year: "",
+        downloadsFormatted: "24.3만회",
+        tag: "전곡 모음",
+        thumbnailUrl: "https://archive.org/services/img/MusopenCollectionAsFlac"
+    }
 ];
