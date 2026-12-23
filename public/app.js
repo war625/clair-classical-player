@@ -185,6 +185,12 @@ const els = {
     infoCardLabel: document.getElementById("infoCardLabel"),
     infoCardBody: document.getElementById("infoCardBody"),
     infoCardActions: document.getElementById("infoCardActions"),
+    wikiCard: document.getElementById("wikiCard"),
+    wikiCardBadge: document.getElementById("wikiCardBadge"),
+    wikiCardLink: document.getElementById("wikiCardLink"),
+    wikiCardThumb: document.getElementById("wikiCardThumb"),
+    wikiCardTitle: document.getElementById("wikiCardTitle"),
+    wikiCardSummary: document.getElementById("wikiCardSummary"),
     refreshInfoBtn: document.getElementById("refreshInfoBtn"),
     searchInfoYouTubeBtn: document.getElementById("searchInfoYouTubeBtn"),
     searchInfoArchiveBtn: document.getElementById("searchInfoArchiveBtn"),
@@ -1711,6 +1717,7 @@ function playTrack(track, index) {
     stopDirectAudio();
     stopRadioPolling();
     els.infoCard.hidden = true;
+    resetWikiCard();
     state.audioMode = "youtube";
     state.activeRadioId = null;
     els.audioStage.hidden = true;
@@ -1750,6 +1757,7 @@ function playTrack(track, index) {
     updatePlayPauseButtons();
     updateNowPlayingSourcePill("youtube");
     updateMediaSession(track.title, track.channelTitle, track.thumbnailUrl);
+    loadPlayingWikiInfo({ q: track.title });
 
     if (state.ytReady && state.ytPlayer) {
         state.ytPlayer.loadVideoById(track.videoId);
@@ -1893,6 +1901,8 @@ function stopRadioPolling() {
 
 function showRadioInfoLoading(stationName) {
     state.currentLiveQuery = "";
+    lastRadioWikiKey = "";
+    resetWikiCard();
     els.infoCard.hidden = false;
     els.infoCardLabel.textContent = "현재 방송 곡 정보 · LIVE";
     els.refreshInfoBtn.hidden = false;
@@ -1929,8 +1939,19 @@ async function fetchRadioNowPlaying(stationId) {
                 els.miniChannel.textContent = miniLabel;
                 updateMediaSession(miniLabel, data.stationName || "Clair 라디오", "");
             }
+            const radioWikiKey = `${data.composer || ""}|${data.work || ""}|${data.raw || ""}`;
+            if (radioWikiKey !== lastRadioWikiKey) {
+                lastRadioWikiKey = radioWikiKey;
+                loadPlayingWikiInfo({
+                    composer: data.composer || "",
+                    work: data.work || "",
+                    q: data.raw || ""
+                });
+            }
         } else {
             state.currentLiveQuery = "";
+            lastRadioWikiKey = "";
+            resetWikiCard();
             els.infoCardActions.hidden = true;
             const showLine = data.showTitle
                 ? `<div class="info-row-work">${escapeHtml(data.showTitle)}</div>`
@@ -1961,6 +1982,87 @@ function renderArchiveProgramNote(track) {
     const q = [meta?.creator || track.channelTitle, track.title].filter(Boolean).join(" ").trim();
     state.currentLiveQuery = q.slice(0, 60);
     els.infoCardActions.hidden = !state.currentLiveQuery;
+    loadPlayingWikiInfo({
+        composer: meta?.creator || track.channelTitle || "",
+        work: meta?.title || track.title || "",
+        q: `${meta?.title || ""} ${track.title || ""}`.trim()
+    });
+}
+
+// === 재생 곡 한국어 위키백과 해설 카드 ===
+const WIKI_CACHE_PREFIX = "clair_wiki_cache_v1:";
+const WIKI_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+let wikiRequestSeq = 0;
+let lastRadioWikiKey = "";
+
+function resetWikiCard() {
+    wikiRequestSeq++;
+    if (els.wikiCard) els.wikiCard.hidden = true;
+}
+
+function renderWikiCardData(data) {
+    if (!els.wikiCard || !data || !data.found || !data.summary) {
+        if (els.wikiCard) els.wikiCard.hidden = true;
+        return;
+    }
+    const isComposer = data.kind === "composer";
+    els.wikiCardBadge.textContent = isComposer ? "👤 작곡가 소개" : "📖 작품 해설";
+    els.wikiCardBadge.dataset.kind = isComposer ? "composer" : "work";
+    els.wikiCardTitle.textContent = data.title || "";
+    els.wikiCardSummary.textContent = data.summary || "";
+    if (data.sourceUrl) {
+        els.wikiCardLink.href = data.sourceUrl;
+        els.wikiCardLink.hidden = false;
+    } else {
+        els.wikiCardLink.hidden = true;
+    }
+    if (data.thumbnailUrl) {
+        els.wikiCardThumb.src = data.thumbnailUrl;
+        els.wikiCardThumb.hidden = false;
+    } else {
+        els.wikiCardThumb.hidden = true;
+        els.wikiCardThumb.removeAttribute("src");
+    }
+    els.wikiCard.hidden = false;
+}
+
+async function loadPlayingWikiInfo({ q = "", composer = "", work = "" } = {}) {
+    if (!els.wikiCard) return;
+    const rawKey = `${composer}|${work}|${q}`.trim().toLowerCase();
+    if (!rawKey || rawKey === "||") {
+        resetWikiCard();
+        return;
+    }
+    const seq = ++wikiRequestSeq;
+    const cacheKey = `${WIKI_CACHE_PREFIX}${rawKey.slice(0, 140)}`;
+    try {
+        const cached = localStorage.getItem(cacheKey);
+        if (cached) {
+            const parsed = JSON.parse(cached);
+            if (parsed && Date.now() - (parsed.savedAt || 0) < WIKI_CACHE_TTL_MS) {
+                if (seq === wikiRequestSeq) renderWikiCardData(parsed.data);
+                return;
+            }
+        }
+    } catch { /* ignore storage errors */ }
+
+    const params = new URLSearchParams();
+    if (q) params.set("q", q.slice(0, 140));
+    if (composer) params.set("composer", composer.slice(0, 80));
+    if (work) params.set("work", work.slice(0, 100));
+
+    try {
+        const res = await fetch(`/api/wiki?${params.toString()}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (seq !== wikiRequestSeq) return;
+        renderWikiCardData(data);
+        try {
+            localStorage.setItem(cacheKey, JSON.stringify({ savedAt: Date.now(), data }));
+        } catch { /* ignore quota errors */ }
+    } catch {
+        if (seq === wikiRequestSeq) els.wikiCard.hidden = true;
+    }
 }
 
 function bindAudioEvents() {
