@@ -191,6 +191,7 @@ const els = {
     wikiCardThumb: document.getElementById("wikiCardThumb"),
     wikiCardTitle: document.getElementById("wikiCardTitle"),
     wikiCardSummary: document.getElementById("wikiCardSummary"),
+    wikiCardToggle: document.getElementById("wikiCardToggle"),
     refreshInfoBtn: document.getElementById("refreshInfoBtn"),
     searchInfoYouTubeBtn: document.getElementById("searchInfoYouTubeBtn"),
     searchInfoArchiveBtn: document.getElementById("searchInfoArchiveBtn"),
@@ -1995,13 +1996,15 @@ function renderArchiveProgramNote(track) {
 }
 
 // === 재생 곡 한국어 위키백과 해설 카드 ===
-const WIKI_CACHE_PREFIX = "clair_wiki_cache_v2:";
+const WIKI_CACHE_PREFIX = "clair_wiki_cache_v3:";
 const WIKI_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 let wikiRequestSeq = 0;
 let lastRadioWikiKey = "";
+let wikiExpanded = false;
 
 function resetWikiCard() {
     wikiRequestSeq++;
+    wikiExpanded = false;
     if (els.wikiCard) els.wikiCard.hidden = true;
 }
 
@@ -2011,10 +2014,24 @@ function renderWikiCardData(data) {
         return;
     }
     const isComposer = data.kind === "composer";
+    wikiExpanded = false;
     els.wikiCardBadge.textContent = isComposer ? "👤 작곡가 소개" : "📖 작품 해설";
     els.wikiCardBadge.dataset.kind = isComposer ? "composer" : "work";
     els.wikiCardTitle.textContent = data.title || "";
     els.wikiCardSummary.textContent = data.summary || "";
+    if (els.wikiCardToggle) {
+        if (data.fullText && data.fullText.length > (data.summary || "").length + 25) {
+            els.wikiCardToggle.hidden = false;
+            els.wikiCardToggle.textContent = "설명 더 보기 ▾";
+            els.wikiCardToggle.onclick = () => {
+                wikiExpanded = !wikiExpanded;
+                els.wikiCardSummary.textContent = wikiExpanded ? data.fullText : data.summary;
+                els.wikiCardToggle.textContent = wikiExpanded ? "간략히 접기 ▴" : "설명 더 보기 ▾";
+            };
+        } else {
+            els.wikiCardToggle.hidden = true;
+        }
+    }
     if (data.sourceUrl) {
         els.wikiCardLink.href = data.sourceUrl;
         els.wikiCardLink.hidden = false;

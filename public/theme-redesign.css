@@ -373,8 +373,24 @@ body {
     font-size: 13px;
     font-weight: 500;
     color: var(--text-muted);
-    line-height: 1.5;
+    line-height: 1.52;
     word-break: keep-all;
+}
+
+.wiki-card-toggle {
+    margin-top: 6px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    color: #1e3e66;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.wiki-card-toggle:hover {
+    background: rgba(30, 62, 102, 0.08);
+    border-color: #9fb7d4;
 }
 
 /* === 1번: Capsule Segmented Bar (Apple Music / iOS Style) === */
