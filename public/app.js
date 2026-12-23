@@ -269,20 +269,22 @@ async function init() {
     renderCatalog();
     renderSelectedChips();
 
-    // 첫 진입 시 불필요한 API 호출 방지: 프리셋 0번이 캐시에 있으면 즉시 표시, 없으면 선택 칩만 세팅!
-    const first = PRESETS[0];
+    // 초기 진입 시 기본 검색어/아티스트 선택값 없이 빈 상태로 시작
     state.selected = {
-        composer: findCatalogItem("COMPOSER", first.composer),
-        soloist: findCatalogItem("SOLOIST", first.soloist),
-        orchestra: findCatalogItem("ORCHESTRA", first.orchestra),
-        conductor: findCatalogItem("CONDUCTOR", first.conductor)
+        composer: null,
+        soloist: null,
+        orchestra: null,
+        conductor: null
     };
-    state.keyword = first.q || "";
-    els.keywordInput.value = state.keyword;
+    state.keyword = "";
+    els.keywordInput.value = "";
+    state.pendingSearch = false;
     renderSelectedChips();
     renderCatalog();
     renderSuggestedWorks();
-    requestTracksOrPrompt(false, true);
+    updateApplyComboButton();
+    els.resultsTitle.textContent = "원하는 조합이나 곡명을 선택해 검색하세요";
+    els.resultsQuery.textContent = "작곡가·독주자·오케스트라·지휘자를 선택하거나 검색창에 곡명을 입력하세요. ✨ 최신 명연주 탭은 할당량 걱정 없이 바로 볼 수 있습니다.";
 }
 
 function renderPresets() {
@@ -376,7 +378,13 @@ function bindEvents() {
     // Archive.org 명반 검색
     els.archiveSearchForm.addEventListener("submit", (e) => {
         e.preventDefault();
-        fetchArchiveAlbums(els.archiveSearchInput.value.trim() || "beethoven symphony");
+        const q = els.archiveSearchInput.value.trim();
+        if (!q) {
+            els.archiveError.textContent = "검색할 작곡가·지휘자·곡명을 입력하거나 위 추천 태그를 눌러 주세요.";
+            els.archiveError.hidden = false;
+            return;
+        }
+        fetchArchiveAlbums(q);
     });
 
     els.archiveBackBtn.addEventListener("click", () => {
@@ -517,7 +525,17 @@ function setSource(source) {
     } else if (source === "archive") {
         state.activeTab = "ARCHIVE";
         if (!state.archiveSearchLoaded) {
-            fetchArchiveAlbums(els.archiveSearchInput.value.trim() || "beethoven karajan");
+            const q = els.archiveSearchInput.value.trim();
+            if (q) {
+                fetchArchiveAlbums(q);
+            } else {
+                els.archiveError.hidden = true;
+                els.archiveLoading.hidden = true;
+                els.archiveAlbumHeader.hidden = true;
+                els.archiveTrackList.hidden = true;
+                els.archiveAlbumGrid.hidden = false;
+                els.archiveAlbumGrid.innerHTML = `<div class="empty-state"><p>원하는 명반을 검색해 보세요.</p><span>검색창에 한글·영문으로 작곡가·지휘자·곡명을 입력하거나 위 추천 태그를 선택하세요.</span></div>`;
+            }
         }
         renderCatalog();
     } else {
@@ -1239,6 +1257,14 @@ function buildCurrentSearchParams(refresh) {
 }
 
 function requestTracksOrPrompt(refresh, isInitial) {
+    const hasSelection = Object.values(state.selected).some(Boolean) || Boolean(state.keyword.trim());
+    if (!hasSelection) {
+        state.pendingSearch = false;
+        updateApplyComboButton();
+        els.resultsTitle.textContent = "원하는 조합이나 곡명을 선택해 검색하세요";
+        els.resultsQuery.textContent = "작곡가·독주자·오케스트라·지휘자를 선택하거나 검색창에 곡명을 입력하세요.";
+        return;
+    }
     const { cacheKey } = buildCurrentSearchParams(false);
     const localHit = readTimedCache(cacheKey, CACHE_TTL_MS);
     if (localHit) {
