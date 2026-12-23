@@ -240,15 +240,19 @@ const els = {
     customSubtitle: document.getElementById("customSubtitle")
 };
 
-// YouTube IFrame API callback
-window.onYouTubeIframeAPIReady = function () {
+// YouTube IFrame API initialization (safe against ES module race condition)
+function initYouTubePlayer() {
+    if (state.ytPlayer || !window.YT || typeof window.YT.Player !== "function") return;
+    const slot = document.getElementById("youtubePlayer");
+    if (!slot) return;
     state.ytPlayer = new YT.Player("youtubePlayer", {
         width: "100%",
         height: "100%",
         playerVars: {
             rel: 0,
             modestbranding: 1,
-            playsinline: 1
+            playsinline: 1,
+            origin: window.location.origin
         },
         events: {
             onReady: () => {
@@ -280,7 +284,14 @@ window.onYouTubeIframeAPIReady = function () {
             }
         }
     });
-};
+}
+
+window.onYouTubeIframeAPIReady = initYouTubePlayer;
+if (window.YT && typeof window.YT.Player === "function") {
+    initYouTubePlayer();
+} else if (window.YT && typeof window.YT.ready === "function") {
+    window.YT.ready(initYouTubePlayer);
+}
 
 async function init() {
     document.documentElement.dataset.theme = "ivory";
@@ -1768,6 +1779,7 @@ function playTrack(track, index) {
         state.ytPlayer.loadVideoById(track.videoId);
     } else {
         state.pendingVideoId = track.videoId;
+        initYouTubePlayer();
     }
 
     renderTrackList();
