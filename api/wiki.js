@@ -102,7 +102,12 @@ const COMPOSER_KO_MAP = [
     ["villa-lobos", "빌라로보스", "에이토르 빌라로보스"],
     ["arvo part", "아르보 패르트", "아르보 패르트"],
     ["arvo pärt", "아르보 패르트", "아르보 패르트"],
-    ["chabrier", "샤브리에", "에마뉘엘 샤브리에"]
+    ["chabrier", "샤브리에", "에마뉘엘 샤브리에"],
+    ["schoenberg", "쇤베르크", "아르놀트 쇤베르크"],
+    ["schönberg", "쇤베르크", "아르놀트 쇤베르크"],
+    ["balakirev", "발라키레프", "밀리 발라키레프"],
+    ["korngold", "코른골트", "에리히 볼프강 코른골트"],
+    ["delibes", "들리브", "레오 들리브"]
 ];
 
 // 240+ direct canonical Korean Wikipedia work titles across Baroque, Classical, Romantic, and 20th Century
@@ -472,7 +477,13 @@ const CANONICAL_WORK_MAP = [
     [/war requiem|전쟁 레퀴엠/i, "전쟁 레퀴엠", "브리튼"],
     [/quartet for the end of time|세상의 종말을 위한 사중주/i, "세상의 종말을 위한 사중주", "메시앙"],
     [/spiegel im spiegel|거울 속의 거울/i, "거울 속의 거울", "아르보 패르트"],
-    [/\bfratres\b|프라트레스/i, "프라트레스", "아르보 패르트"]
+    [/\bfratres\b|프라트레스/i, "프라트레스", "아르보 패르트"],
+    [/verkl[aä]rte nacht|정화된 밤/i, "정화된 밤", "쇤베르크"],
+    [/pierrot lunaire|달에 홀린 피에로/i, "달에 홀린 피에로", "쇤베르크"],
+    [/islamey|이슬라메이/i, "이슬라메이", "발라키레프"],
+    [/die tote stadt|죽음의 도시/i, "죽음의 도시", "코른골트"],
+    [/\blakm[eé]\b|꽃의 이중창|라크메/i, "라크메", "들리브"],
+    [/copp[eé]lia|코펠리아/i, "코펠리아", "들리브"]
 ];
 
 const WORK_MAP = [
