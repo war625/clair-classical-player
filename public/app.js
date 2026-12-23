@@ -1982,15 +1982,20 @@ function renderArchiveProgramNote(track) {
     const q = [meta?.creator || track.channelTitle, track.title].filter(Boolean).join(" ").trim();
     state.currentLiveQuery = q.slice(0, 60);
     els.infoCardActions.hidden = !state.currentLiveQuery;
+    const featured = FEATURED_ARCHIVE_ALBUMS.find((a) => a.identifier === track.albumId);
+    const composerHint = (featured && featured.group && featured.group !== "명곡 모음")
+        ? featured.group
+        : (meta?.creator || track.channelTitle || "");
+    const workHint = featured?.title || meta?.title || track.title || "";
     loadPlayingWikiInfo({
-        composer: meta?.creator || track.channelTitle || "",
-        work: meta?.title || track.title || "",
-        q: `${meta?.title || ""} ${track.title || ""}`.trim()
+        composer: composerHint,
+        work: workHint,
+        q: `${featured?.title || ""} ${meta?.title || ""} ${track.title || ""}`.trim()
     });
 }
 
 // === 재생 곡 한국어 위키백과 해설 카드 ===
-const WIKI_CACHE_PREFIX = "clair_wiki_cache_v1:";
+const WIKI_CACHE_PREFIX = "clair_wiki_cache_v2:";
 const WIKI_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 let wikiRequestSeq = 0;
 let lastRadioWikiKey = "";

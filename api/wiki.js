@@ -139,6 +139,53 @@ const MUSIC_KEYWORDS = [
     "음악", "Op.", "BWV", "K.", "RV", "D.", "Hob."
 ];
 
+const NICKNAME_COMPOSER_MAP = [
+    [/\beroica\b|영웅/i, "베토벤"],
+    [/\bpastoral\b|전원/i, "베토벤"],
+    [/\bmoonlight\b|월광/i, "베토벤"],
+    [/\bemperor\b|황제/i, "베토벤"],
+    [/\bappassionata\b|열정/i, "베토벤"],
+    [/\bwaldstein\b|발트슈타인/i, "베토벤"],
+    [/\bchoral\b|합창/i, "베토벤"],
+    [/\bop\.?\s*55\b/i, "베토벤"],
+    [/\bop\.?\s*67\b/i, "베토벤"],
+    [/\bop\.?\s*125\b/i, "베토벤"],
+    [/\bnew world\b|신세계/i, "드보르자크"],
+    [/\bpathetique\b|pathétique|비창/i, "차이콥스키"],
+    [/\bswan lake\b|백조의 호수/i, "차이콥스키"],
+    [/\bnutcracker\b|호두까기 인형/i, "차이콥스키"],
+    [/\bsleeping beauty\b|잠자는 숲속의 미녀/i, "차이콥스키"],
+    [/\bunfinished\b|미완성/i, "슈베르트"],
+    [/\bwinterreise\b|겨울 나그네/i, "슈베르트"],
+    [/\bdeath and the maiden\b|죽음과 소녀/i, "슈베르트"],
+    [/\bjupiter\b|주피터/i, "모차르트"],
+    [/\beine kleine nachtmusik\b|아이네 클라이네/i, "모차르트"],
+    [/\bmagic flute\b|zauberflöte|zauberflote|마술피리/i, "모차르트"],
+    [/\bgoldberg\b|골드베르크/i, "바흐"],
+    [/\bbrandenburg\b|브란덴부르크/i, "바흐"],
+    [/\bmatthew passion\b|마태 수난곡/i, "바흐"],
+    [/\bwell-tempered clavier\b|평균율/i, "바흐"],
+    [/\bbolero\b|boléro|볼레로/i, "라벨"],
+    [/\bla mer\b|바다/i, "드뷔시"],
+    [/\bclair de lune\b|달빛/i, "드뷔시"],
+    [/\bfour seasons\b|사계/i, "비발디"],
+    [/\bmessiah\b|메시아/i, "헨델"],
+    [/\bwater music\b|수상 음악/i, "헨델"],
+    [/\brhapsody in blue\b|랩소디 인 블루/i, "거슈윈"],
+    [/\bfinlandia\b|핀란디아/i, "시벨리우스"],
+    [/\bpictures at an exhibition\b|전람회의 그림/i, "무소륵스키"],
+    [/\blibertango\b|리베르탱고/i, "피아졸라"],
+    [/\boblivion\b|오블리비온/i, "피아졸라"],
+    [/\bturandot\b|투란도트/i, "푸치니"],
+    [/\bla boh[eè]me\b|라 보엠/i, "푸치니"],
+    [/\bla traviata\b|라 트라비아타/i, "베르디"],
+    [/\bcarmen\b|카르멘/i, "비제"],
+    [/\bpeer gynt\b|페르 귄트/i, "그리그"],
+    [/\bthe planets\b|행성/i, "홀스트"]
+];
+
+const GENERIC_WORK_TYPES = new Set(["교향곡", "협주곡", "소나타", "피아노 협주곡", "바이올린 협주곡", "첼로 협주곡", "피아노 소나타", "현악 사중주", "야상곡", "연습곡", "전주곡", "왈츠", "미사"]);
+
 function cleanNoise(raw) {
     return String(raw || "")
         .replace(/\[[^\]]*\]/g, " ")
@@ -154,6 +201,12 @@ function detectComposer(text) {
     for (const [en, ko, fullKo] of COMPOSER_KO_MAP) {
         if (lower.includes(en) || text.includes(ko)) {
             return { en, ko, fullKo };
+        }
+    }
+    for (const [re, ko] of NICKNAME_COMPOSER_MAP) {
+        if (re.test(text)) {
+            const match = COMPOSER_KO_MAP.find(([, cKo]) => cKo === ko);
+            if (match) return { en: match[0], ko: match[1], fullKo: match[2] };
         }
     }
     return null;
@@ -271,6 +324,11 @@ export default async function handler(req, res) {
         if (num) workQueries.push(`${work} ${num}번 (${composer.ko})`);
         workQueries.push(`${composer.ko} ${work}${num ? ` ${num}번` : ""}`);
     } else if (work) {
+        // Avoid guessing a random composer's generic Symphony No. N when no composer clue exists
+        if (GENERIC_WORK_TYPES.has(work)) {
+            res.setHeader("Cache-Control", "public, s-maxage=86400");
+            return res.status(200).json({ found: false });
+        }
         workQueries.push(`${work}${num ? ` ${num}번` : ""}`);
     } else if (cleaned.length >= 2) {
         workQueries.push(cleaned);
