@@ -2103,7 +2103,7 @@ function createArchiveAlbumCard(album) {
                 <img src="${escapeAttr(album.thumbnailUrl)}" alt="" loading="lazy">
             </div>
             <div style="min-width:0; flex:1;">
-                <div class="artist-name-ko" style="font-size:13.5px;">${escapeHtml(album.title)}${tagHtml}</div>
+                <div class="artist-name-ko" style="font-size:13.5px;"><span class="album-title-text">${escapeHtml(album.title)}</span>${tagHtml}</div>
                 <div class="artist-name-en">${escapeHtml(album.creator)}</div>
             </div>
         </div>

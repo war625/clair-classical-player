@@ -344,7 +344,12 @@ html[data-theme="navy"] .source-btn.active .src-icon {
     gap: 18px !important;
     padding-top: 2px !important;
     padding-bottom: 24px !important;
-    grid-template-columns: minmax(0, 1.2fr) minmax(350px, 0.8fr) !important;
+}
+
+@media (min-width: 769px) {
+    .workspace {
+        grid-template-columns: minmax(0, 1.2fr) minmax(350px, 0.8fr) !important;
+    }
 }
 
 /* Category tabs — calm single-accent underline pills */
@@ -478,6 +483,42 @@ html[data-theme="navy"] .source-btn.active .src-icon {
     color: var(--text-muted) !important;
     font-size: 11px !important;
     padding-left: 40px !important;
+}
+
+.archive-grid .thumb-wrap {
+    background: linear-gradient(135deg, var(--surface-soft), var(--bg-card)) !important;
+    border: 1px solid var(--border);
+    display: grid;
+    place-items: center;
+}
+
+.archive-grid .thumb-wrap::before {
+    content: "♪";
+    font-family: Georgia, serif;
+    font-size: 18px;
+    color: var(--accent);
+    opacity: 0.55;
+    position: absolute;
+}
+
+.archive-grid .thumb-wrap img {
+    position: relative;
+    z-index: 1;
+}
+
+.archive-grid .artist-name-ko {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+}
+
+.archive-grid .album-title-text {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .archive-grid .artist-sub,
@@ -728,6 +769,10 @@ body[data-tab="favorites"] .artist-sub {
 
 /* === Mobile Compact Harmony === */
 @media (max-width: 768px) {
+    .workspace {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+
     .topbar,
     .source-switcher,
     .preset-strip,
@@ -770,6 +815,21 @@ body[data-tab="favorites"] .artist-sub {
     .catalog-grid {
         grid-template-columns: 1fr !important;
         gap: 5px !important;
+    }
+
+    .category-tabs {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        flex-direction: row !important;
+    }
+
+    .catalog-toolbar {
+        width: 100% !important;
+    }
+
+    .catalog-search-wrap {
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
     }
 
     .artist-card {
