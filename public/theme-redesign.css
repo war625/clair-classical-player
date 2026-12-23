@@ -899,3 +899,61 @@ body[data-tab="favorites"] .artist-sub {
         display: none !important;
     }
 }
+
+/* === v24: Collapsible Mobile Filter Drawer === */
+.filter-toggle-row {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    .filter-toggle-row {
+        display: block;
+        width: 100%;
+    }
+
+    .btn-filter-toggle {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        background: var(--bg-elevated) !important;
+        border: 1px solid var(--border) !important;
+        color: var(--text-muted) !important;
+        padding: 7px 12px !important;
+        border-radius: 10px !important;
+        font-size: 12px !important;
+        font-weight: 500 !important;
+        min-height: 36px;
+    }
+
+    .btn-filter-toggle.open {
+        border-color: var(--accent) !important;
+        color: var(--accent) !important;
+        background: var(--accent-soft) !important;
+    }
+
+    .filter-chevron {
+        transition: transform 0.2s ease;
+        font-size: 13px;
+    }
+
+    .btn-filter-toggle.open .filter-chevron {
+        transform: rotate(180deg);
+    }
+
+    #filterControlsPanel {
+        display: none !important;
+    }
+
+    #filterControlsPanel.open {
+        display: grid !important;
+        margin-top: 2px;
+    }
+
+    .filter-bar {
+        padding-top: 5px !important;
+        padding-bottom: 6px !important;
+        gap: 6px !important;
+    }
+}

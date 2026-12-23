@@ -117,6 +117,9 @@ const els = {
     selectedChips: document.getElementById("selectedChips"),
     applyComboBtn: document.getElementById("applyComboBtn"),
     autoSearchToggle: document.getElementById("autoSearchToggle"),
+    mobileFilterToggle: document.getElementById("mobileFilterToggle"),
+    mobileFilterSummary: document.getElementById("mobileFilterSummary"),
+    filterControlsPanel: document.getElementById("filterControlsPanel"),
     clearAllBtn: document.getElementById("clearAllBtn"),
     proFilterSelect: document.getElementById("proFilterSelect"),
     orderSelect: document.getElementById("orderSelect"),
@@ -187,8 +190,6 @@ const els = {
     searchInfoYouTubeBtn: document.getElementById("searchInfoYouTubeBtn"),
     searchInfoArchiveBtn: document.getElementById("searchInfoArchiveBtn"),
     randomPickBtn: document.getElementById("randomPickBtn"),
-    themeToggleBtn: document.getElementById("themeToggleBtn"),
-    themeColorMeta: document.getElementById("themeColorMeta"),
     dailyBanner: document.getElementById("dailyBanner"),
     dailyBannerBadge: document.getElementById("dailyBannerBadge"),
     dailyBannerText: document.getElementById("dailyBannerText"),
@@ -270,7 +271,7 @@ window.onYouTubeIframeAPIReady = function () {
 };
 
 async function init() {
-    applyTheme(readStorageJson(THEME_KEY, "ivory"));
+    document.documentElement.dataset.theme = "ivory";
     state.autoSearch = readStorageJson(AUTO_SEARCH_KEY, false) === true;
     renderPresets();
     renderDailyBanner();
@@ -284,6 +285,7 @@ async function init() {
     loadHistory();
     bindEvents();
     updateAutoSearchButton();
+    updateMobileFilterSummary();
     await loadCatalog();
     updateCategoryCounts();
     renderCatalog();
@@ -449,9 +451,13 @@ function bindEvents() {
     });
     els.addArtistForm.addEventListener("submit", handleAddCustomArtist);
 
-    // 테마 전환 (A 아이보리 / B 네이비 / C 스톤)
-    if (els.themeToggleBtn) {
-        els.themeToggleBtn.addEventListener("click", cycleTheme);
+    // 모바일 필터 접기/펼치기
+    if (els.mobileFilterToggle && els.filterControlsPanel) {
+        els.mobileFilterToggle.addEventListener("click", () => {
+            const isOpen = els.filterControlsPanel.classList.toggle("open");
+            els.mobileFilterToggle.classList.toggle("open", isOpen);
+            els.mobileFilterToggle.setAttribute("aria-expanded", String(isOpen));
+        });
     }
 
     // 랜덤 명반/라디오 즉시 재생
@@ -501,6 +507,7 @@ function bindEvents() {
         state.autoSearch = !state.autoSearch;
         writeStorageJson(AUTO_SEARCH_KEY, state.autoSearch);
         updateAutoSearchButton();
+        updateMobileFilterSummary();
         if (state.autoSearch && state.pendingSearch) {
             fetchTracks(false);
         }
@@ -508,16 +515,19 @@ function bindEvents() {
 
     els.proFilterSelect.addEventListener("change", () => {
         state.proFilter = els.proFilterSelect.value;
+        updateMobileFilterSummary();
         requestTracksOrPrompt(false, false);
     });
 
     els.orderSelect.addEventListener("change", () => {
         state.order = els.orderSelect.value;
+        updateMobileFilterSummary();
         requestTracksOrPrompt(false, false);
     });
 
     els.durationSelect.addEventListener("change", () => {
         state.duration = els.durationSelect.value;
+        updateMobileFilterSummary();
         requestTracksOrPrompt(false, false);
     });
 
@@ -949,23 +959,13 @@ function deleteCustomArtist(id) {
     renderCatalog();
 }
 
-function applyTheme(themeId) {
-    const found = THEMES.find((t) => t.id === themeId) || THEMES[0];
-    document.documentElement.dataset.theme = found.id;
-    if (els.themeToggleBtn) {
-        els.themeToggleBtn.textContent = `🎨 ${found.label}`;
-    }
-    if (els.themeColorMeta) {
-        els.themeColorMeta.setAttribute("content", found.metaColor);
-    }
-}
-
-function cycleTheme() {
-    const cur = document.documentElement.dataset.theme || "ivory";
-    const idx = THEMES.findIndex((t) => t.id === cur);
-    const next = THEMES[(idx + 1) % THEMES.length];
-    writeStorageJson(THEME_KEY, next.id);
-    applyTheme(next.id);
+function updateMobileFilterSummary() {
+    if (!els.mobileFilterSummary) return;
+    const mode = state.autoSearch ? "자동검색" : "절약";
+    const pro = state.proFilter === "strict" ? "공식만" : (state.proFilter === "all" ? "전체" : "전문");
+    const ord = state.order === "date" ? "최신순" : (state.order === "relevance" ? "관련도" : "인기순");
+    const dur = state.duration === "long" ? " · 20분+" : (state.duration === "medium" ? " · 4~20분" : (state.duration === "short" ? " · 4분↓" : ""));
+    els.mobileFilterSummary.textContent = `⚙ 검색 옵션 · ${mode} · ${pro} · ${ord}${dur}`;
 }
 
 // === 오늘의 클래식 한 줄 배너 (탄생일 / 명언) ===
