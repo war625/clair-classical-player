@@ -1,4 +1,4 @@
-import { RADIO_STATIONS, AUDIO_PRESET_QUERIES, FEATURED_ARCHIVE_ALBUMS } from "./audioSources.js";
+import { RADIO_STATIONS, ARCHIVE_COMPOSER_GROUPS, FEATURED_ARCHIVE_ALBUMS } from "./audioSources.js";
 
 const PRESETS = [
     { label: "베토벤 × 카라얀 × 베를린 필", composer: "beethoven", orchestra: "berlin-phil", conductor: "karajan", q: "Symphony 9" },
@@ -71,6 +71,8 @@ const state = {
     archiveAlbumMeta: null,
     archiveTracks: [],
     archiveView: "albums", // "albums" | "tracks"
+    archiveGroup: "ALL",
+    archiveIsSearchResult: false,
     archiveSearchLoaded: false,
     radioPollTimer: null,
     currentLiveQuery: "",
@@ -1830,28 +1832,29 @@ function renderRadioGrid() {
     });
 }
 
-// === Archive.org 명반 아카이브 ===
+// === Archive.org 명반 아카이브 (작곡가별 55선 + 검색) ===
 function renderArchivePresets() {
     els.archivePresetRow.innerHTML = "";
-    // Archive.org 명반 추천 칩 맨 앞에 '추천 명반 10선' 원클릭 복귀 버튼 추가
-    const homeChip = document.createElement("button");
-    homeChip.type = "button";
-    homeChip.className = "latest-chip active";
-    homeChip.textContent = "★ 추천 명반";
-    homeChip.addEventListener("click", () => {
+    const allChip = document.createElement("button");
+    allChip.type = "button";
+    allChip.className = `latest-chip${!state.archiveIsSearchResult && state.archiveGroup === "ALL" ? " active" : ""}`;
+    allChip.textContent = `★ 전체 (${FEATURED_ARCHIVE_ALBUMS.length})`;
+    allChip.addEventListener("click", () => {
         els.archiveSearchInput.value = "";
-        showFeaturedArchiveAlbums();
+        showFeaturedArchiveAlbums("ALL");
     });
-    els.archivePresetRow.appendChild(homeChip);
+    els.archivePresetRow.appendChild(allChip);
 
-    AUDIO_PRESET_QUERIES.forEach((preset) => {
+    ARCHIVE_COMPOSER_GROUPS.forEach((group) => {
+        const count = FEATURED_ARCHIVE_ALBUMS.filter((a) => a.group === group).length;
+        if (count === 0) return;
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = "latest-chip";
-        btn.textContent = preset.label;
+        btn.className = `latest-chip${!state.archiveIsSearchResult && state.archiveGroup === group ? " active" : ""}`;
+        btn.textContent = `${group} (${count})`;
         btn.addEventListener("click", () => {
-            els.archiveSearchInput.value = preset.q;
-            fetchArchiveAlbums(preset.q);
+            els.archiveSearchInput.value = "";
+            showFeaturedArchiveAlbums(group);
         });
         els.archivePresetRow.appendChild(btn);
     });
@@ -1859,7 +1862,9 @@ function renderArchivePresets() {
 
 async function fetchArchiveAlbums(q) {
     state.archiveSearchLoaded = true;
+    state.archiveIsSearchResult = true;
     state.archiveView = "albums";
+    renderArchivePresets();
     els.archiveError.hidden = true;
     els.archiveTransNotice.hidden = true;
     els.archiveLoading.hidden = false;
@@ -1886,17 +1891,48 @@ async function fetchArchiveAlbums(q) {
     }
 }
 
-function showFeaturedArchiveAlbums() {
+function showFeaturedArchiveAlbums(group = "ALL") {
+    state.archiveSearchLoaded = true;
+    state.archiveIsSearchResult = false;
+    state.archiveGroup = group;
     state.archiveView = "albums";
-    state.archiveAlbums = [...FEATURED_ARCHIVE_ALBUMS];
+    renderArchivePresets();
     els.archiveError.hidden = true;
     els.archiveTransNotice.hidden = false;
-    els.archiveTransNotice.textContent = "엄선한 역사적 추천 명반 10선입니다. 원하는 곡을 한글·영문으로 검색해 보세요.";
+    els.archiveTransNotice.textContent = group === "ALL"
+        ? `작곡가별 검증된 역사적 명반 ${FEATURED_ARCHIVE_ALBUMS.length}선입니다. 상단 칩으로 작곡가를 고르거나 한글·영문으로 검색해 보세요.`
+        : `${group} 추천 명반 (${FEATURED_ARCHIVE_ALBUMS.filter((a) => a.group === group).length}장) · 더 많은 음반은 검색창에서 '${group}'으로 찾아보세요.`;
     els.archiveLoading.hidden = true;
     els.archiveAlbumHeader.hidden = true;
     els.archiveTrackList.hidden = true;
     els.archiveAlbumGrid.hidden = false;
+    state.archiveAlbums = group === "ALL"
+        ? [...FEATURED_ARCHIVE_ALBUMS]
+        : FEATURED_ARCHIVE_ALBUMS.filter((a) => a.group === group);
     renderArchiveAlbums();
+}
+
+function createArchiveAlbumCard(album) {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "artist-card";
+    const tagHtml = album.tag
+        ? `<span class="source-pill src-archive" style="margin-left:5px; vertical-align:middle;">${escapeHtml(album.tag)}</span>`
+        : "";
+    card.innerHTML = `
+        <div class="card-head">
+            <div class="thumb-wrap" style="width:48px; height:48px; aspect-ratio:1/1;">
+                <img src="${escapeAttr(album.thumbnailUrl)}" alt="" loading="lazy">
+            </div>
+            <div style="min-width:0; flex:1;">
+                <div class="artist-name-ko" style="font-size:13.5px;">${escapeHtml(album.title)}${tagHtml}</div>
+                <div class="artist-name-en">${escapeHtml(album.creator)}</div>
+            </div>
+        </div>
+        <div class="artist-sig">${[album.year, `다운로드 ${album.downloadsFormatted}`].filter(Boolean).join(" · ")} · 전곡 MP3</div>
+    `;
+    card.addEventListener("click", () => fetchArchiveTracks(album));
+    return card;
 }
 
 function renderArchiveAlbums() {
@@ -1905,27 +1941,29 @@ function renderArchiveAlbums() {
         els.archiveAlbumGrid.innerHTML = `<div class="empty-state"><p>검색 결과가 없습니다.</p><span>한글·영문으로 작곡가·지휘자·곡명을 다시 검색해 보세요.</span></div>`;
         return;
     }
+
+    // 전체 보기에서는 작곡가별 섹션 헤더와 함께 시원하게 정렬!
+    if (!state.archiveIsSearchResult && state.archiveGroup === "ALL") {
+        els.archiveAlbumGrid.classList.add("archive-grouped");
+        ARCHIVE_COMPOSER_GROUPS.forEach((group) => {
+            const list = state.archiveAlbums.filter((a) => a.group === group);
+            if (list.length === 0) return;
+            const heading = document.createElement("div");
+            heading.className = "archive-group-heading";
+            heading.innerHTML = `<span>${escapeHtml(group)}</span><small>${list.length}장</small>`;
+            els.archiveAlbumGrid.appendChild(heading);
+
+            const subGrid = document.createElement("div");
+            subGrid.className = "catalog-grid archive-subgrid";
+            list.forEach((album) => subGrid.appendChild(createArchiveAlbumCard(album)));
+            els.archiveAlbumGrid.appendChild(subGrid);
+        });
+        return;
+    }
+
+    els.archiveAlbumGrid.classList.remove("archive-grouped");
     state.archiveAlbums.forEach((album) => {
-        const card = document.createElement("button");
-        card.type = "button";
-        card.className = "artist-card";
-        const tagHtml = album.tag
-            ? `<span class="source-pill src-archive" style="margin-left:5px; vertical-align:middle;">${escapeHtml(album.tag)}</span>`
-            : "";
-        card.innerHTML = `
-            <div class="card-head">
-                <div class="thumb-wrap" style="width:48px; height:48px; aspect-ratio:1/1;">
-                    <img src="${escapeAttr(album.thumbnailUrl)}" alt="" loading="lazy">
-                </div>
-                <div style="min-width:0; flex:1;">
-                    <div class="artist-name-ko" style="font-size:13.5px;">${escapeHtml(album.title)}${tagHtml}</div>
-                    <div class="artist-name-en">${escapeHtml(album.creator)}</div>
-                </div>
-            </div>
-            <div class="artist-sig">${[album.year, `다운로드 ${album.downloadsFormatted}`].filter(Boolean).join(" · ")} · 전곡 MP3</div>
-        `;
-        card.addEventListener("click", () => fetchArchiveTracks(album));
-        els.archiveAlbumGrid.appendChild(card);
+        els.archiveAlbumGrid.appendChild(createArchiveAlbumCard(album));
     });
 }
 

@@ -99,96 +99,98 @@ export const AUDIO_PRESET_QUERIES = [
     { label: "라흐마니노프", q: "라흐마니노프 협주곡" }
 ];
 
-// Archive.org에서 실제 MP3 재생이 검증된 추천 역사적 명반 10선 (0ms 즉시 노출)
+// Archive.org에서 실제 MP3 재생이 검증된 작곡가별 추천 역사적 명반 55선 (0ms 즉시 노출)
+const img = (id) => `https://archive.org/services/img/${id}`;
+
+export const ARCHIVE_COMPOSER_GROUPS = [
+    "베토벤", "모차르트", "바흐", "쇼팽", "브람스", "차이콥스키",
+    "슈베르트", "드보르자크", "라흐마니노프", "말러", "비발디", "드뷔시",
+    "헨델", "라벨", "명곡 모음"
+];
+
 export const FEATURED_ARCHIVE_ALBUMS = [
-    {
-        identifier: "HerbertVonKarajanBerlinerPhilharmonikerBeethovenSymphoniesNos47",
-        title: "베토벤 교향곡 4번 & 7번",
-        creator: "카라얀 · 베를린 필하모닉",
-        year: "1993",
-        downloadsFormatted: "4,278회",
-        tag: "추천 명반",
-        thumbnailUrl: "https://archive.org/services/img/HerbertVonKarajanBerlinerPhilharmonikerBeethovenSymphoniesNos47"
-    },
-    {
-        identifier: "lp_symphony-no-7_ludwig-van-beethoven-wiener-philharmoniker",
-        title: "베토벤 교향곡 7번",
-        creator: "카라얀 · 빈 필하모닉",
-        year: "1961",
-        downloadsFormatted: "3,278회",
-        tag: "LP 명반",
-        thumbnailUrl: "https://archive.org/services/img/lp_symphony-no-7_ludwig-van-beethoven-wiener-philharmoniker"
-    },
-    {
-        identifier: "gould-glen-1956-goldberg-variations-by-bach-side-b-archive",
-        title: "바흐 골드베르크 변주곡",
-        creator: "글렌 굴드 (Glenn Gould)",
-        year: "1956",
-        downloadsFormatted: "9,897회",
-        tag: "전설의 LP",
-        thumbnailUrl: "https://archive.org/services/img/gould-glen-1956-goldberg-variations-by-bach-side-b-archive"
-    },
-    {
-        identifier: "lp_the-four-seasons_antonio-vivaldi-leonard-bernstein-the-new",
-        title: "비발디 사계 (전곡)",
-        creator: "번스타인 · 뉴욕 필하모닉",
-        year: "1965",
-        downloadsFormatted: "3.0만회",
-        tag: "추천 명반",
-        thumbnailUrl: "https://archive.org/services/img/lp_the-four-seasons_antonio-vivaldi-leonard-bernstein-the-new"
-    },
-    {
-        identifier: "ChopinNocturneNo.2InEFlatMajorOp.9No.2PianoArthurRubinstein_869",
-        title: "쇼팽 야상곡 Op.9 No.2",
-        creator: "아르투르 루빈스타인 (피아노)",
-        year: "",
-        downloadsFormatted: "7,175회",
-        tag: "피아노 명연",
-        thumbnailUrl: "https://archive.org/services/img/ChopinNocturneNo.2InEFlatMajorOp.9No.2PianoArthurRubinstein_869"
-    },
-    {
-        identifier: "RachmaninoffPianoConcertoNo.2InCMinorOp.16",
-        title: "라흐마니노프 피아노 협주곡 2번",
-        creator: "Archive Classic",
-        year: "",
-        downloadsFormatted: "3.1만회",
-        tag: "인기 협주곡",
-        thumbnailUrl: "https://archive.org/services/img/RachmaninoffPianoConcertoNo.2InCMinorOp.16"
-    },
-    {
-        identifier: "SymphonyNo.25InGMinorK.183",
-        title: "모차르트 교향곡 25번 g단조",
-        creator: "Archive Classic",
-        year: "",
-        downloadsFormatted: "24.5만회",
-        tag: "최다 감상",
-        thumbnailUrl: "https://archive.org/services/img/SymphonyNo.25InGMinorK.183"
-    },
-    {
-        identifier: "SymphonyNo.3InEFlatMajorEroicaOp.55",
-        title: "베토벤 교향곡 3번 '영웅'",
-        creator: "Archive Classic",
-        year: "",
-        downloadsFormatted: "5.9만회",
-        tag: "대곡",
-        thumbnailUrl: "https://archive.org/services/img/SymphonyNo.3InEFlatMajorEroicaOp.55"
-    },
-    {
-        identifier: "GustavMahlerSymphonyNo.5InCSharpMinorIV.AdagiettoFromDeathInVenice",
-        title: "말러 교향곡 5번 아다지에토",
-        creator: "Archive Classic",
-        year: "",
-        downloadsFormatted: "7.8만회",
-        tag: "명곡",
-        thumbnailUrl: "https://archive.org/services/img/GustavMahlerSymphonyNo.5InCSharpMinorIV.AdagiettoFromDeathInVenice"
-    },
-    {
-        identifier: "MusopenCollectionAsFlac",
-        title: "Musopen 클래식 명곡 145선",
-        creator: "Musopen Public Domain",
-        year: "",
-        downloadsFormatted: "24.3만회",
-        tag: "전곡 모음",
-        thumbnailUrl: "https://archive.org/services/img/MusopenCollectionAsFlac"
-    }
+    // 베토벤 (5)
+    { group: "베토벤", identifier: "HerbertVonKarajanBerlinerPhilharmonikerBeethovenSymphoniesNos47", title: "교향곡 4번 & 7번", creator: "카라얀 · 베를린 필", year: "1993", downloadsFormatted: "4,278회", tag: "명반", thumbnailUrl: img("HerbertVonKarajanBerlinerPhilharmonikerBeethovenSymphoniesNos47") },
+    { group: "베토벤", identifier: "lp_symphony-no-7_ludwig-van-beethoven-wiener-philharmoniker", title: "교향곡 7번", creator: "카라얀 · 빈 필", year: "1961", downloadsFormatted: "3,278회", tag: "LP", thumbnailUrl: img("lp_symphony-no-7_ludwig-van-beethoven-wiener-philharmoniker") },
+    { group: "베토벤", identifier: "SymphonyNo.3InEFlatMajorEroicaOp.55", title: "교향곡 3번 '영웅' Op.55", creator: "Archive Classic", year: "", downloadsFormatted: "5.9만회", tag: "전곡", thumbnailUrl: img("SymphonyNo.3InEFlatMajorEroicaOp.55") },
+    { group: "베토벤", identifier: "LudwigVanBeethovenPianoSonataNo.14InCSharpMinorOp.27No.2MoonlightI.AdagioSostenutoFromCrimsonTide", title: "피아노 소나타 14번 '월광' 1악장", creator: "Beethoven", year: "", downloadsFormatted: "22.6만회", tag: "인기", thumbnailUrl: img("LudwigVanBeethovenPianoSonataNo.14InCSharpMinorOp.27No.2MoonlightI.AdagioSostenutoFromCrimsonTide") },
+    { group: "베토벤", identifier: "LudwigVanBeethovenSymphonyNo.5Op.67I.AllegroConBrioFromAustinPowersGoldmember", title: "교향곡 5번 '운명' 1악장", creator: "Beethoven", year: "", downloadsFormatted: "15.1만회", tag: "인기", thumbnailUrl: img("LudwigVanBeethovenSymphonyNo.5Op.67I.AllegroConBrioFromAustinPowersGoldmember") },
+
+    // 모차르트 (6)
+    { group: "모차르트", identifier: "SymphonyNo.25InGMinorK.183", title: "교향곡 25번 g단조 K.183", creator: "Archive Classic", year: "", downloadsFormatted: "24.5만회", tag: "최다", thumbnailUrl: img("SymphonyNo.25InGMinorK.183") },
+    { group: "모차르트", identifier: "PianoConcertoNo.20InDMollKV466", title: "피아노 협주곡 20번 d단조 K.466", creator: "Archive Classic", year: "", downloadsFormatted: "7.0만회", tag: "전곡", thumbnailUrl: img("PianoConcertoNo.20InDMollKV466") },
+    { group: "모차르트", identifier: "WolfgangAmadeusMozartPianoConcertoNo.21InCMajorKV467II.AndanteFromJamesBondTheSpyWhoLovedMe", title: "피아노 협주곡 21번 K.467 2악장", creator: "Mozart", year: "", downloadsFormatted: "25.0만회", tag: "인기", thumbnailUrl: img("WolfgangAmadeusMozartPianoConcertoNo.21InCMajorKV467II.AndanteFromJamesBondTheSpyWhoLovedMe") },
+    { group: "모차르트", identifier: "WolfgangAmadeusMozartClarinetConcertoInAMajorK.622II.Adagio", title: "클라리넷 협주곡 K.622 2악장", creator: "Mozart", year: "", downloadsFormatted: "10.7만회", tag: "명곡", thumbnailUrl: img("WolfgangAmadeusMozartClarinetConcertoInAMajorK.622II.Adagio") },
+    { group: "모차르트", identifier: "WolfgangAmadeusMozartViolinConcertoNo.1InBFlat1.AllegroModeratoFromImmortalBeloved", title: "바이올린 협주곡 1번", creator: "Mozart", year: "", downloadsFormatted: "79.8만회", tag: "최다", thumbnailUrl: img("WolfgangAmadeusMozartViolinConcertoNo.1InBFlat1.AllegroModeratoFromImmortalBeloved") },
+    { group: "모차르트", identifier: "WolfgangAmadeusMozartPianoSonataInAK311TurkishMarchFromTheTrumanShow", title: "터키 행진곡 (피아노 소나타)", creator: "Mozart", year: "", downloadsFormatted: "28.3만회", tag: "인기", thumbnailUrl: img("WolfgangAmadeusMozartPianoSonataInAK311TurkishMarchFromTheTrumanShow") },
+
+    // 바흐 (3)
+    { group: "바흐", identifier: "gould-glen-1956-goldberg-variations-by-bach-side-b-archive", title: "골드베르크 변주곡", creator: "글렌 굴드 (Glenn Gould)", year: "1956", downloadsFormatted: "9,897회", tag: "전설 LP", thumbnailUrl: img("gould-glen-1956-goldberg-variations-by-bach-side-b-archive") },
+    { group: "바흐", identifier: "BrandenburgConcertoNo.1InFMajor", title: "브란덴부르크 협주곡 1번", creator: "J.S. Bach", year: "", downloadsFormatted: "15.2만회", tag: "전곡", thumbnailUrl: img("BrandenburgConcertoNo.1InFMajor") },
+    { group: "바흐", identifier: "BrandenburgConcertoNo2InFMajor", title: "브란덴부르크 협주곡 2번", creator: "J.S. Bach", year: "", downloadsFormatted: "6.7만회", tag: "전곡", thumbnailUrl: img("BrandenburgConcertoNo2InFMajor") },
+
+    // 쇼팽 (3)
+    { group: "쇼팽", identifier: "Complete_Chopin_Nocturnes", title: "쇼팽 야상곡(녹턴) 전곡 (42곡)", creator: "Chopin", year: "", downloadsFormatted: "13.6만회", tag: "전곡", thumbnailUrl: img("Complete_Chopin_Nocturnes") },
+    { group: "쇼팽", identifier: "ChopinNocturneNo.2InEFlatMajorOp.9No.2PianoArthurRubinstein_869", title: "야상곡 Op.9 No.2", creator: "아르투르 루빈스타인", year: "", downloadsFormatted: "7,175회", tag: "거장", thumbnailUrl: img("ChopinNocturneNo.2InEFlatMajorOp.9No.2PianoArthurRubinstein_869") },
+    { group: "쇼팽", identifier: "FredericChopinPianoConcertoNo.1InEMinorOp.11II.RomanceLarghetto", title: "피아노 협주곡 1번 2악장 로망스", creator: "Chopin", year: "", downloadsFormatted: "9.3만회", tag: "명곡", thumbnailUrl: img("FredericChopinPianoConcertoNo.1InEMinorOp.11II.RomanceLarghetto") },
+
+    // 브람스 (4)
+    { group: "브람스", identifier: "BRAHMSPianoConcertoNo.2-Horowitz-NEWTRANSFER", title: "피아노 협주곡 2번", creator: "블라디미르 호로비츠", year: "", downloadsFormatted: "9,162회", tag: "거장", thumbnailUrl: img("BRAHMSPianoConcertoNo.2-Horowitz-NEWTRANSFER") },
+    { group: "브람스", identifier: "BrahmsSymphonyNo.4-koussevitzky", title: "교향곡 4번", creator: "쿠세비츠키 지휘", year: "", downloadsFormatted: "7,319회", tag: "전곡", thumbnailUrl: img("BrahmsSymphonyNo.4-koussevitzky") },
+    { group: "브람스", identifier: "BrahmsDoubleConcerto_339", title: "이중 협주곡 (바이올린·첼로)", creator: "Brahms", year: "", downloadsFormatted: "8,828회", tag: "전곡", thumbnailUrl: img("BrahmsDoubleConcerto_339") },
+    { group: "브람스", identifier: "uso20080202", title: "스메타나 나의 조국 · 브람스 협주곡 2번", creator: "USO Live (21곡)", year: "2008", downloadsFormatted: "1.1만회", tag: "실황", thumbnailUrl: img("uso20080202") },
+
+    // 차이콥스키 (4)
+    { group: "차이콥스키", identifier: "TCHAIKOVSKYViolinConcerto-Heifetz-NEWTRANSFER", title: "바이올린 협주곡", creator: "야샤 하이페츠 (Heifetz)", year: "", downloadsFormatted: "2.4만회", tag: "전설", thumbnailUrl: img("TCHAIKOVSKYViolinConcerto-Heifetz-NEWTRANSFER") },
+    { group: "차이콥스키", identifier: "TCHAIKOVSKYPianoConcertoNo.1-Horowitz-NEWTRANSFER", title: "피아노 협주곡 1번", creator: "블라디미르 호로비츠", year: "", downloadsFormatted: "1.2만회", tag: "전설", thumbnailUrl: img("TCHAIKOVSKYPianoConcertoNo.1-Horowitz-NEWTRANSFER") },
+    { group: "차이콥스키", identifier: "TchaikovskySymphonyNo.5InEMinorOp.64-2ndMovement", title: "교향곡 5번 2악장", creator: "Tchaikovsky", year: "", downloadsFormatted: "1.6만회", tag: "명곡", thumbnailUrl: img("TchaikovskySymphonyNo.5InEMinorOp.64-2ndMovement") },
+    { group: "차이콥스키", identifier: "ClassicalTchaikovskySwanLakeBallet", title: "백조의 호수 발레 모음", creator: "Tchaikovsky", year: "", downloadsFormatted: "8,033회", tag: "발레", thumbnailUrl: img("ClassicalTchaikovskySwanLakeBallet") },
+
+    // 슈베르트 (4)
+    { group: "슈베르트", identifier: "FischerDieskauDemusSchubertWinterreise", title: "겨울 나그네 전곡 (24곡)", creator: "피셔-디스카우 · 외르크 데무스", year: "", downloadsFormatted: "2,375회", tag: "전설", thumbnailUrl: img("FischerDieskauDemusSchubertWinterreise") },
+    { group: "슈베르트", identifier: "SchubertSymphonyNo.5completewand", title: "교향곡 5번 전곡", creator: "귄터 반트 (Günter Wand)", year: "", downloadsFormatted: "3,759회", tag: "전곡", thumbnailUrl: img("SchubertSymphonyNo.5completewand") },
+    { group: "슈베르트", identifier: "SchubertSymphonyNo.8unfinished_347", title: "교향곡 8번 '미완성'", creator: "Schubert", year: "", downloadsFormatted: "1,769회", tag: "전곡", thumbnailUrl: img("SchubertSymphonyNo.8unfinished_347") },
+    { group: "슈베르트", identifier: "SCHUBERTSymphonyNo.9TheGreat-NEWTRANSFER", title: "교향곡 9번 '더 그레이트'", creator: "Schubert", year: "", downloadsFormatted: "2,132회", tag: "대곡", thumbnailUrl: img("SCHUBERTSymphonyNo.9TheGreat-NEWTRANSFER") },
+
+    // 드보르자크 (4)
+    { group: "드보르자크", identifier: "DVORAKCelloConcerto-Casals-NEWTRANSFER", title: "첼로 협주곡 b단조", creator: "파블로 카잘스 (Casals)", year: "", downloadsFormatted: "6,592회", tag: "전설", thumbnailUrl: img("DVORAKCelloConcerto-Casals-NEWTRANSFER") },
+    { group: "드보르자크", identifier: "DvorakSymphonyNo.9newWorld-Szell-cleveland", title: "교향곡 9번 '신세계'", creator: "조지 셀 · 클리블랜드", year: "", downloadsFormatted: "9,211회", tag: "명반", thumbnailUrl: img("DvorakSymphonyNo.9newWorld-Szell-cleveland") },
+    { group: "드보르자크", identifier: "Dvorak_Symphony_9", title: "교향곡 9번 '신세계' (5트랙)", creator: "Dvorak", year: "", downloadsFormatted: "3.0만회", tag: "인기", thumbnailUrl: img("Dvorak_Symphony_9") },
+    { group: "드보르자크", identifier: "DvorakSymphonyNo.8", title: "교향곡 8번 G장조", creator: "Dvorak", year: "", downloadsFormatted: "5,702회", tag: "전곡", thumbnailUrl: img("DvorakSymphonyNo.8") },
+
+    // 라흐마니노프 (4)
+    { group: "라흐마니노프", identifier: "RachmaninoffPianoConcertoNo.22ndMvmtrubinsteinReiner", title: "피아노 협주곡 2번 2악장", creator: "루빈스타인 · 프리츠 라이너", year: "", downloadsFormatted: "2.0만회", tag: "거장", thumbnailUrl: img("RachmaninoffPianoConcertoNo.22ndMvmtrubinsteinReiner") },
+    { group: "라흐마니노프", identifier: "RachmaninoffPianoConcertoNo.2InCMinorOp.16", title: "피아노 협주곡 2번 Op.16", creator: "Archive Classic", year: "", downloadsFormatted: "3.1만회", tag: "인기", thumbnailUrl: img("RachmaninoffPianoConcertoNo.2InCMinorOp.16") },
+    { group: "라흐마니노프", identifier: "RachmaninoffPianoConcertoNo.2", title: "피아노 협주곡 2번 (전곡)", creator: "Rachmaninoff", year: "", downloadsFormatted: "1.3만회", tag: "전곡", thumbnailUrl: img("RachmaninoffPianoConcertoNo.2") },
+    { group: "라흐마니노프", identifier: "Rachmaninoff-PianoConcertoNo.3InDMinorOp.30", title: "피아노 협주곡 3번 Op.30", creator: "Rachmaninoff", year: "", downloadsFormatted: "1.2만회", tag: "대곡", thumbnailUrl: img("Rachmaninoff-PianoConcertoNo.3InDMinorOp.30") },
+
+    // 말러 (3)
+    { group: "말러", identifier: "GustavMahlerSymphonyNo.5InCSharpMinorIV.AdagiettoFromDeathInVenice", title: "교향곡 5번 아다지에토", creator: "Mahler", year: "", downloadsFormatted: "7.8만회", tag: "명곡", thumbnailUrl: img("GustavMahlerSymphonyNo.5InCSharpMinorIV.AdagiettoFromDeathInVenice") },
+    { group: "말러", identifier: "Mahler_Symphony_5", title: "교향곡 5번 전곡 (15트랙)", creator: "Mahler", year: "", downloadsFormatted: "5.1만회", tag: "전곡", thumbnailUrl: img("Mahler_Symphony_5") },
+    { group: "말러", identifier: "uso20080601", title: "교향곡 2번 '부활' 실황", creator: "USO Live (15트랙)", year: "2008", downloadsFormatted: "2.8만회", tag: "실황", thumbnailUrl: img("uso20080601") },
+
+    // 비발디 (3)
+    { group: "비발디", identifier: "lp_the-four-seasons_antonio-vivaldi-leonard-bernstein-the-new", title: "사계 전곡 (12트랙)", creator: "번스타인 · 뉴욕 필", year: "1965", downloadsFormatted: "3.0만회", tag: "LP 명반", thumbnailUrl: img("lp_the-four-seasons_antonio-vivaldi-leonard-bernstein-the-new") },
+    { group: "비발디", identifier: "FluteConcertoInGMinorRV104LaNotte", title: "플루트 협주곡 '밤' RV 104", creator: "Vivaldi", year: "", downloadsFormatted: "10.3만회", tag: "바로크", thumbnailUrl: img("FluteConcertoInGMinorRV104LaNotte") },
+    { group: "비발디", identifier: "LuteConcertoInDRV93", title: "류트 협주곡 D장조 RV 93", creator: "Vivaldi", year: "", downloadsFormatted: "15.7만회", tag: "바로크", thumbnailUrl: img("LuteConcertoInDRV93") },
+
+    // 드뷔시 (4)
+    { group: "드뷔시", identifier: "ClairDeLunedebussy", title: "달빛 (Clair de Lune)", creator: "Debussy", year: "", downloadsFormatted: "23.0만회", tag: "최다", thumbnailUrl: img("ClairDeLunedebussy") },
+    { group: "드뷔시", identifier: "ClaudeDebussyClairDeLuneFromTwilight", title: "달빛 (피아노 명연)", creator: "Debussy", year: "", downloadsFormatted: "19.5만회", tag: "인기", thumbnailUrl: img("ClaudeDebussyClairDeLuneFromTwilight") },
+    { group: "드뷔시", identifier: "ClaudeDebussyLaFilleAuxCheveuxDeLinPreludeForPianoL.1178", title: "아마빛 머리의 소녀 (전주곡)", creator: "Debussy", year: "", downloadsFormatted: "25.0만회", tag: "명곡", thumbnailUrl: img("ClaudeDebussyLaFilleAuxCheveuxDeLinPreludeForPianoL.1178") },
+    { group: "드뷔시", identifier: "ClaudeDebussyPreludeBook1IVLesSonsEtLesParfumsTournentDansLairDuSoirFromTheUsualSuspects", title: "전주곡 1권 IV '소리와 향기'", creator: "Debussy", year: "", downloadsFormatted: "5.7만회", tag: "피아노", thumbnailUrl: img("ClaudeDebussyPreludeBook1IVLesSonsEtLesParfumsTournentDansLairDuSoirFromTheUsualSuspects") },
+
+    // 헨델 (4)
+    { group: "헨델", identifier: "Handel_Messiah_Gardiner_100511", title: "메시아 전곡 (35트랙)", creator: "존 엘리엇 가디너 지휘", year: "", downloadsFormatted: "2.4만회", tag: "거장", thumbnailUrl: img("Handel_Messiah_Gardiner_100511") },
+    { group: "헨델", identifier: "HandelWaterMusic", title: "수상음악 모음곡", creator: "Handel", year: "", downloadsFormatted: "2.8만회", tag: "바로크", thumbnailUrl: img("HandelWaterMusic") },
+    { group: "헨델", identifier: "GeorgeFridericHandelWaterMusicSuiteNo.2No.1InDMajorI.AllegroFromDeadPoetsSociety", title: "수상음악 2번 알레그로", creator: "Handel", year: "", downloadsFormatted: "4.9만회", tag: "명곡", thumbnailUrl: img("GeorgeFridericHandelWaterMusicSuiteNo.2No.1InDMajorI.AllegroFromDeadPoetsSociety") },
+    { group: "헨델", identifier: "GeorgeFridericHandelMessiahXLII.HallelujahFromDumbAndDumber", title: "메시아 '할렐루야' 합창", creator: "Handel", year: "", downloadsFormatted: "2.8만회", tag: "인기", thumbnailUrl: img("GeorgeFridericHandelMessiahXLII.HallelujahFromDumbAndDumber") },
+
+    // 라벨 (1)
+    { group: "라벨", identifier: "MauriceRavelPianoConcertoInGMajorI.AdagioAssai", title: "피아노 협주곡 G장조 아다지오", creator: "Ravel", year: "", downloadsFormatted: "24.8만회", tag: "명곡", thumbnailUrl: img("MauriceRavelPianoConcertoInGMajorI.AdagioAssai") },
+
+    // 명곡 모음 (3)
+    { group: "명곡 모음", identifier: "100ClassicalMusicMasterpieces", title: "클래식 명곡 100선 (전곡)", creator: "Various Artists", year: "", downloadsFormatted: "49.2만회", tag: "100곡", thumbnailUrl: img("100ClassicalMusicMasterpieces") },
+    { group: "명곡 모음", identifier: "MusopenCollectionAsFlac", title: "Musopen 클래식 명곡 145선", creator: "Musopen Public Domain", year: "", downloadsFormatted: "24.3만회", tag: "145곡", thumbnailUrl: img("MusopenCollectionAsFlac") },
+    { group: "명곡 모음", identifier: "ArcangeloCorelliConcertoGrossoOp.6No.8ChristmasConcertoInGMinorFromMasterAndCommander", title: "코렐리 크리스마스 협주곡", creator: "Corelli", year: "", downloadsFormatted: "8.8만회", tag: "바로크", thumbnailUrl: img("ArcangeloCorelliConcertoGrossoOp.6No.8ChristmasConcertoInGMinorFromMasterAndCommander") }
 ];
