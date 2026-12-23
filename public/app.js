@@ -1996,7 +1996,7 @@ function renderArchiveProgramNote(track) {
 }
 
 // === 재생 곡 한국어 위키백과 해설 카드 ===
-const WIKI_CACHE_PREFIX = "clair_wiki_cache_v3:";
+const WIKI_CACHE_PREFIX = "clair_wiki_cache_v4:";
 const WIKI_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 let wikiRequestSeq = 0;
 let lastRadioWikiKey = "";
