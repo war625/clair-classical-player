@@ -18,6 +18,23 @@ const CLASSICAL_KO_EN = [
   ["서울시향", "Seoul Philharmonic"],
   ["거슈윈", "Gershwin"],
   ["거쉬인", "Gershwin"],
+  ["거쉬윈", "Gershwin"],
+  ["핸델", "Handel"],
+  ["헨댈", "Handel"],
+  ["모짜르트", "Mozart"],
+  ["모찰트", "Mozart"],
+  ["차이코프스키", "Tchaikovsky"],
+  ["차이코브스키", "Tchaikovsky"],
+  ["라흐마니노브", "Rachmaninoff"],
+  ["드보르작", "Dvorak"],
+  ["피아쫄라", "Piazzolla"],
+  ["베토밴", "Beethoven"],
+  ["베도벤", "Beethoven"],
+  ["쇼팬", "Chopin"],
+  ["드뷰시", "Debussy"],
+  ["드뷔쉬", "Debussy"],
+  ["카랴얀", "Karajan"],
+  ["칼라얀", "Karajan"],
   ["아르헤리치", "Argerich"],
   ["지메르만", "Zimerman"],
   ["호로비츠", "Horowitz"],
@@ -154,6 +171,118 @@ const CLASSICAL_KO_EN = [
   ["듣기", ""]
 ].sort((a, b) => b[0].length - a[0].length);
 
+const JUNGSEONG_SIMILAR = new Map([
+  ["ㅐ", "ㅔ"], ["ㅔ", "ㅐ"], ["ㅒ", "ㅖ"], ["ㅖ", "ㅒ"],
+  ["ㅗ", "ㅜ"], ["ㅓ", "ㅏ"], ["ㅟ", "ㅜ"], ["ㅚ", "ㅙ"], ["ㅙ", "ㅞ"]
+]);
+
+// 한글 음절을 자모 단위로 분해 (오타 유사도 비교의 핵심!)
+function decomposeHangul(str) {
+  const CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+  const JUNG = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ";
+  const JONG = ["", "ㄱ", "ㄲ", "ㄳ", "ㄴ", "ㄵ", "ㄶ", "ㄷ", "ㄹ", "ㄺ", "ㄻ", "ㄼ", "ㄽ", "ㄾ", "ㄿ", "ㅀ", "ㅁ", "ㅂ", "ㅄ", "ㅅ", "ㅆ", "ㅇ", "ㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ"];
+  let out = "";
+  for (const ch of String(str || "")) {
+    const code = ch.charCodeAt(0);
+    if (code >= 0xac00 && code <= 0xd7a3) {
+      const idx = code - 0xac00;
+      out += CHO[Math.floor(idx / 588)];
+      out += JUNG[Math.floor((idx % 588) / 28)];
+      out += JONG[idx % 28];
+    } else if (!/\s/.test(ch)) {
+      out += ch.toLowerCase();
+    }
+  }
+  return out;
+}
+
+function levenshtein(a, b) {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  let prev = Array.from({ length: n + 1 }, (_, i) => i);
+  for (let i = 1; i <= m; i++) {
+    const curr = [i];
+    for (let j = 1; j <= n; j++) {
+      let cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      // ㅐ↔ㅔ 같은 흔한 모음 혼동은 가중치 0.4로 더 관대하게 매칭
+      if (cost === 1 && JUNGSEONG_SIMILAR.get(a[i - 1]) === b[j - 1]) {
+        cost = 0.4;
+      }
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+    }
+    prev = curr;
+  }
+  return prev[n];
+}
+
+// 사전 내 한글 키워드(자모 미리 계산) 및 영문 키워드 인덱스
+const KO_FUZZY_INDEX = CLASSICAL_KO_EN
+  .filter(([ko, en]) => ko.length >= 2 && en && HAS_KOREAN.test(ko))
+  .map(([ko, en]) => ({ ko, en, jamo: decomposeHangul(ko) }));
+
+const EN_COMMON_TERMS = [
+  "Beethoven", "Mozart", "Bach", "Chopin", "Tchaikovsky", "Rachmaninoff", "Mahler",
+  "Brahms", "Debussy", "Vivaldi", "Dvorak", "Schubert", "Ravel", "Sibelius",
+  "Liszt", "Mendelssohn", "Gershwin", "Piazzolla", "Handel", "Haydn", "Schumann",
+  "Verdi", "Puccini", "Wagner", "Bruckner", "Elgar", "Shostakovich", "Prokofiev",
+  "Stravinsky", "Paganini", "Karajan", "Bernstein", "Kleiber", "Abbado", "Rattle",
+  "Dudamel", "Thielemann", "Muti", "Nelsons", "Petrenko", "Boulez", "Furtwangler",
+  "Toscanini", "Solti", "Bohm", "Horowitz", "Rubinstein", "Richter", "Gould",
+  "Argerich", "Zimerman", "Heifetz", "Oistrakh", "Casals", "Rostropovich",
+  "Symphony", "Concerto", "Sonata", "Nocturne", "Ballade", "Variations", "Suite",
+  "Overture", "Requiem", "Opera", "Prelude", "Etude", "Waltz", "Quartet", "Piano",
+  "Violin", "Cello", "Philharmonic", "Orchestra", "Moonlight", "Pathetique",
+  "Libertango", "Rhapsody", "Messiah", "Goldberg", "Bolero", "Seasons"
+];
+
+function fuzzyMatchKoreanToken(token) {
+  if (!token || token.length < 2) return null;
+  const targetJamo = decomposeHangul(token);
+  if (targetJamo.length < 4) return null;
+
+  let best = null;
+  let bestDist = Infinity;
+  for (const entry of KO_FUZZY_INDEX) {
+    const lenDiff = Math.abs(entry.jamo.length - targetJamo.length);
+    if (lenDiff > 2) continue;
+    const dist = levenshtein(targetJamo, entry.jamo);
+    // 허용 오차: 짧은 단어(4~5자모)는 1.2 이하, 긴 단어는 길이의 28% 이내
+    const maxDist = Math.max(1.2, Math.floor(entry.jamo.length * 0.28 * 10) / 10);
+    if (dist <= maxDist && dist < bestDist) {
+      bestDist = dist;
+      best = entry.en;
+    }
+  }
+  return best;
+}
+
+function fuzzyMatchEnglishToken(token) {
+  if (!token || token.length < 4) return token;
+  const lower = token.toLowerCase();
+  if (EN_COMMON_TERMS.some((t) => t.toLowerCase() === lower)) return token;
+  if (/^\d+$/.test(token)) return token;
+
+  // 흔한 표기 변형 (tschaikowsky -> tchaikovsky, rachmaninov -> rachmaninoff)
+  if (lower.startsWith("tschaik")) return "Tchaikovsky";
+  if (lower === "rachmaninov") return "Rachmaninoff";
+
+  let best = token;
+  let bestDist = Infinity;
+  for (const term of EN_COMMON_TERMS) {
+    const tl = term.toLowerCase();
+    if (Math.abs(tl.length - lower.length) > 2) continue;
+    const dist = levenshtein(lower, tl);
+    const maxDist = tl.length >= 8 ? 2 : 1;
+    if (dist <= maxDist && dist < bestDist) {
+      bestDist = dist;
+      best = term;
+    }
+  }
+  return best;
+}
+
 function sanitizeSearchTerm(str) {
   return String(str || "")
     .replace(/[^\p{L}\p{N}\s.'-]/gu, " ")
@@ -183,8 +312,21 @@ async function translateKoToEnFallback(text) {
 
 async function translateIfKorean(rawInput) {
   const original = String(rawInput || "").trim();
-  if (!original || !HAS_KOREAN.test(original)) {
-    return { original, english: sanitizeSearchTerm(original), translated: false };
+  if (!original) {
+    return { original, english: "", translated: false };
+  }
+
+  // 영문 전용 입력도 오타 자동 보정! (예: bethoven sympony 5 -> Beethoven Symphony 5)
+  if (!HAS_KOREAN.test(original)) {
+    const corrected = sanitizeSearchTerm(original)
+      .split(/\s+/)
+      .map((tok) => fuzzyMatchEnglishToken(tok))
+      .join(" ");
+    return {
+      original,
+      english: corrected,
+      translated: corrected.toLowerCase() !== original.toLowerCase()
+    };
   }
 
   let work = original;
@@ -203,18 +345,29 @@ async function translateIfKorean(rawInput) {
     }
   }
 
-  // 남은 영문/숫자 토큰 추출
+  // 남은 토큰들을 한글 자모 유사도 + 영문 유사도로 오타 보정!
   const remainder = work.trim();
-  const residualKorean = remainder.match(/[가-힣]+/g)?.join(" ") || "";
   const residualAscii = remainder.replace(/[가-힣ㄱ-ㅎㅏ-ㅣ]+/g, " ").replace(/\s+/g, " ").trim();
-
   if (residualAscii) {
-    lowerTokens.push(residualAscii);
+    for (const tok of residualAscii.split(/\s+/)) {
+      lowerTokens.push(fuzzyMatchEnglishToken(tok));
+    }
   }
 
-  // 사전에 없는 한글이 남아 있으면 무료 번역 API 폴백
-  if (residualKorean) {
-    const apiTrans = await translateKoToEnFallback(residualKorean);
+  const koreanTokens = remainder.match(/[가-힣]+/g) || [];
+  const unresolvedKorean = [];
+  for (const koTok of koreanTokens) {
+    const fuzzy = fuzzyMatchKoreanToken(koTok);
+    if (fuzzy) {
+      lowerTokens.push(fuzzy);
+    } else {
+      unresolvedKorean.push(koTok);
+    }
+  }
+
+  // 끝까지 사전에 안 걸린 한글만 무료 번역 API 폴백
+  if (unresolvedKorean.length > 0) {
+    const apiTrans = await translateKoToEnFallback(unresolvedKorean.join(" "));
     if (apiTrans && !HAS_KOREAN.test(apiTrans)) {
       lowerTokens.push(apiTrans);
     }
