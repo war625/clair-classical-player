@@ -194,6 +194,7 @@ const els = {
     dailyBannerText: document.getElementById("dailyBannerText"),
     dailyBannerSource: document.getElementById("dailyBannerSource"),
     dailyBannerCta: document.getElementById("dailyBannerCta"),
+    dailyBannerClose: document.getElementById("dailyBannerClose"),
     timeRecBar: document.getElementById("timeRecBar"),
     sleepTimerBtn: document.getElementById("sleepTimerBtn"),
     sleepTimerModal: document.getElementById("sleepTimerModal"),
@@ -969,8 +970,9 @@ function updateMobileFilterSummary() {
     els.mobileFilterSummary.textContent = `⚙ 검색 옵션 · ${mode} · ${pro} · ${ord}${dur}`;
 }
 
-// === 오늘의 클래식 배너 (탄생일 / 한국어 위키백과 1일 1선) ===
+// === 오늘의 클래식 배너 (탄생일 / 한국어 위키백과 1일 1선, 닫기 + KST 자정 초기화) ===
 const DAILY_WIKI_CACHE_PREFIX = "clair_daily_wiki_v1:";
+const DAILY_DISMISSED_DATE_KEY = "clair_daily_dismissed_date_v1";
 
 function getKstDateKey() {
     const kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
@@ -991,8 +993,17 @@ function bindDailyBannerTarget(targetGroup) {
             goArchive();
         };
     }
+    if (els.dailyBannerClose) {
+        els.dailyBannerClose.onclick = (e) => {
+            e.stopPropagation();
+            try {
+                localStorage.setItem(DAILY_DISMISSED_DATE_KEY, getKstDateKey());
+            } catch { /* ignore storage errors */ }
+            els.dailyBanner.hidden = true;
+        };
+    }
     els.dailyBanner.onclick = (e) => {
-        if (e.target.closest("a")) return;
+        if (e.target.closest("a, button")) return;
         goArchive();
     };
 }
@@ -1015,6 +1026,13 @@ function applyDailyWikiData(data) {
 
 async function renderDailyBanner() {
     const dateKey = getKstDateKey();
+    try {
+        if (localStorage.getItem(DAILY_DISMISSED_DATE_KEY) === dateKey) {
+            els.dailyBanner.hidden = true;
+            return;
+        }
+    } catch { /* ignore storage errors */ }
+
     const mmdd = dateKey.slice(5);
     const bday = COMPOSER_BIRTHDAYS.find((b) => b.mmdd === mmdd);
 
