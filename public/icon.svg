@@ -1,12 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#e6c580"/>
-      <stop offset="100%" stop-color="#b88940"/>
+    <linearGradient id="burgundy" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#87283a"/>
+      <stop offset="100%" stop-color="#5a1724"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="#110f0d"/>
-  <circle cx="256" cy="256" r="176" fill="none" stroke="url(#gold)" stroke-width="10" opacity="0.35"/>
-  <circle cx="256" cy="256" r="132" fill="url(#gold)"/>
-  <text x="256" y="308" font-family="Georgia, serif" font-size="168" font-weight="700" text-anchor="middle" fill="#110f0d">♪</text>
+  <!-- Full-bleed square so iOS/Android apply native squircle masking cleanly -->
+  <rect width="512" height="512" fill="url(#burgundy)"/>
+  <circle cx="256" cy="256" r="174" fill="none" stroke="#f6f2eb" stroke-width="10" opacity="0.28"/>
+  <circle cx="256" cy="256" r="136" fill="#f6f2eb"/>
+  <text x="256" y="316" font-family="Georgia, 'Times New Roman', serif" font-size="188" font-weight="700" text-anchor="middle" fill="#6e1f2e">♪</text>
 </svg>
