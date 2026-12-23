@@ -791,6 +791,27 @@ body[data-tab="favorites"] .artist-sub {
     .daily-banner {
         width: calc(100% - 24px) !important;
         margin-top: 6px !important;
+        padding: 9px 12px !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        row-gap: 5px !important;
+    }
+
+    .daily-text {
+        order: 3 !important;
+        flex: 1 0 100% !important;
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: unset !important;
+        font-size: 12px !important;
+        line-height: 1.42 !important;
+    }
+
+    .daily-cta {
+        display: inline-flex !important;
+        order: 2 !important;
+        font-size: 11px !important;
     }
 
     .source-btn {
