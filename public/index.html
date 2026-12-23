@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/styles.css?v=20">
-    <link rel="stylesheet" href="/theme-redesign.css?v=34">
+    <link rel="stylesheet" href="/theme-redesign.css?v=35">
 </head>
 <body data-mobile-view="browse" data-source="youtube">
 <div class="ambient-glow"></div>
@@ -173,6 +173,10 @@
                 <input id="archiveSearchInput" type="search" placeholder="한글·영문 검색 (예: 베토벤 교향곡 9번, 카라얀, chopin)" aria-label="명반 검색">
                 <button type="submit" class="btn-primary">검색</button>
             </form>
+            <div id="archiveModeBar" class="archive-mode-bar" role="tablist" aria-label="명반 목록 기준">
+                <button type="button" id="archiveModeFeatured" class="archive-mode-btn active" role="tab" aria-selected="true">★ 엄선 명반 (55)</button>
+                <button type="button" id="archiveModePopular" class="archive-mode-btn" role="tab" aria-selected="false">🔥 Archive 인기순</button>
+            </div>
             <div id="archivePresetRow" class="latest-channel-chips archive-presets"></div>
             <p id="archiveTransNotice" class="archive-trans-notice" hidden></p>
             <div id="archiveLoading" class="loading-list" hidden>
@@ -425,6 +429,6 @@
 
 <audio id="directAudio" preload="none"></audio>
 <script src="https://www.youtube.com/iframe_api"></script>
-<script type="module" src="/app.js?v=32"></script>
+<script type="module" src="/app.js?v=33"></script>
 </body>
 </html>

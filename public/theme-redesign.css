@@ -796,6 +796,43 @@ body {
     margin-top: 2px !important;
 }
 
+/* === Archive Level-1 Mode Switcher (엄선 vs 인기순) === */
+.archive-mode-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    padding: 4px;
+    margin: 10px 0 8px;
+    border-radius: 12px;
+    background: #e5ddd0;
+    box-shadow: inset 0 1px 2px rgba(20, 17, 14, 0.08);
+}
+
+.archive-mode-btn {
+    border: 0;
+    border-radius: 9px;
+    padding: 9px 10px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.archive-mode-btn:hover:not(.active) {
+    background: rgba(30, 62, 102, 0.08);
+    color: #18365b;
+}
+
+.archive-mode-btn.active {
+    background: #1e3e66;
+    color: #ffffff;
+    font-weight: 800;
+    box-shadow: 0 2px 8px rgba(20, 17, 14, 0.18);
+}
+
 .archive-grid .artist-sub,
 body[data-tab="favorites"] .artist-sub {
     display: block !important;

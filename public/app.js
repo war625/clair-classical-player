@@ -152,6 +152,8 @@ const els = {
     archiveSection: document.getElementById("archiveSection"),
     archiveSearchForm: document.getElementById("archiveSearchForm"),
     archiveSearchInput: document.getElementById("archiveSearchInput"),
+    archiveModeFeatured: document.getElementById("archiveModeFeatured"),
+    archiveModePopular: document.getElementById("archiveModePopular"),
     archivePresetRow: document.getElementById("archivePresetRow"),
     archiveTransNotice: document.getElementById("archiveTransNotice"),
     archiveLoading: document.getElementById("archiveLoading"),
@@ -2215,43 +2217,54 @@ function renderRadioGrid() {
     });
 }
 
-// === Archive.org 명반 아카이브 (작곡가별 55선 + 실시간 인기순 + 검색) ===
-function renderArchivePresets() {
-    els.archivePresetRow.innerHTML = "";
-
-    const popularChip = document.createElement("button");
-    popularChip.type = "button";
-    popularChip.className = `latest-chip${state.archiveIsPopular ? " active" : ""}`;
-    const popLabel = (!state.archiveIsSearchResult && !state.archiveIsPopular && state.archiveGroup && state.archiveGroup !== "ALL" && state.archiveGroup !== "명곡 모음")
-        ? `🔥 ${state.archiveGroup} 인기순`
-        : "🔥 인기순 자동";
-    popularChip.textContent = popLabel;
-    popularChip.title = "하드코딩 없이 Archive.org 다운로드 상위 음반을 실시간으로 불러옵니다";
-    popularChip.addEventListener("click", () => {
+// === Archive.org 명반 아카이브 (상위: 엄선 / 실시간 인기순, 하위: 작곡가 필터) ===
+function updateArchiveModeBar() {
+    if (!els.archiveModeFeatured || !els.archiveModePopular) return;
+    const isFeatured = !state.archiveIsSearchResult && !state.archiveIsPopular;
+    const isPopular = !state.archiveIsSearchResult && state.archiveIsPopular;
+    els.archiveModeFeatured.classList.toggle("active", isFeatured);
+    els.archiveModeFeatured.setAttribute("aria-selected", String(isFeatured));
+    els.archiveModePopular.classList.toggle("active", isPopular);
+    els.archiveModePopular.setAttribute("aria-selected", String(isPopular));
+    els.archiveModeFeatured.textContent = `★ 엄선 명반 (${FEATURED_ARCHIVE_ALBUMS.length})`;
+    els.archiveModeFeatured.onclick = () => {
         els.archiveSearchInput.value = "";
-        const targetGroup = (!state.archiveIsSearchResult && !state.archiveIsPopular && state.archiveGroup) ? state.archiveGroup : "ALL";
+        showFeaturedArchiveAlbums(state.archiveGroup || "ALL");
+    };
+    els.archiveModePopular.onclick = () => {
+        els.archiveSearchInput.value = "";
+        const targetGroup = (!state.archiveGroup || state.archiveGroup === "명곡 모음") ? "ALL" : state.archiveGroup;
         fetchPopularArchiveAlbums(targetGroup);
-    });
-    els.archivePresetRow.appendChild(popularChip);
+    };
+}
+
+function renderArchivePresets() {
+    updateArchiveModeBar();
+    els.archivePresetRow.innerHTML = "";
 
     const allChip = document.createElement("button");
     allChip.type = "button";
-    allChip.className = `latest-chip${!state.archiveIsSearchResult && !state.archiveIsPopular && state.archiveGroup === "ALL" ? " active" : ""}`;
-    allChip.textContent = `★ 엄선 (${FEATURED_ARCHIVE_ALBUMS.length})`;
+    allChip.className = `latest-chip${!state.archiveIsSearchResult && state.archiveGroup === "ALL" ? " active" : ""}`;
+    allChip.textContent = state.archiveIsPopular ? "전체 인기" : `전체 (${FEATURED_ARCHIVE_ALBUMS.length})`;
     allChip.addEventListener("click", () => {
         els.archiveSearchInput.value = "";
-        showFeaturedArchiveAlbums("ALL");
+        if (state.archiveIsPopular) {
+            fetchPopularArchiveAlbums("ALL");
+        } else {
+            showFeaturedArchiveAlbums("ALL");
+        }
     });
     els.archivePresetRow.appendChild(allChip);
 
     ARCHIVE_COMPOSER_GROUPS.forEach((group) => {
+        if (state.archiveIsPopular && group === "명곡 모음") return;
         const count = FEATURED_ARCHIVE_ALBUMS.filter((a) => a.group === group).length;
         if (count === 0) return;
         const btn = document.createElement("button");
         btn.type = "button";
         const isSelected = !state.archiveIsSearchResult && state.archiveGroup === group;
         btn.className = `latest-chip${isSelected ? " active" : ""}`;
-        btn.textContent = `${group} (${count})`;
+        btn.textContent = state.archiveIsPopular ? group : `${group} (${count})`;
         btn.addEventListener("click", () => {
             els.archiveSearchInput.value = "";
             if (state.archiveIsPopular) {
