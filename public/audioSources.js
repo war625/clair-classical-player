@@ -99,13 +99,17 @@ export const AUDIO_PRESET_QUERIES = [
     { label: "라흐마니노프", q: "라흐마니노프 협주곡" }
 ];
 
-// Archive.org에서 실제 MP3 재생이 검증된 작곡가별 추천 역사적 명반 55선 (0ms 즉시 노출)
+// Archive.org에서 실제 MP3 재생이 검증된 작곡가별 추천 역사적 명반 91선 (0ms 즉시 노출)
 const img = (id) => `https://archive.org/services/img/${id}`;
 
 export const ARCHIVE_COMPOSER_GROUPS = [
     "베토벤", "모차르트", "바흐", "쇼팽", "브람스", "차이콥스키",
     "슈베르트", "드보르자크", "라흐마니노프", "말러", "비발디", "드뷔시",
-    "헨델", "라벨", "명곡 모음"
+    "헨델", "라벨", "생상스", "리스트", "멘델스존", "시벨리우스",
+    "하이든", "슈만", "바그너", "파가니니", "베르디", "푸치니",
+    "쇼스타코비치", "그리그", "스메타나", "포레", "오펜바흐", "사티",
+    "도니체티", "벨리니", "쇤베르크", "들리브", "거슈윈", "피아졸라",
+    "명곡 모음"
 ];
 
 export const FEATURED_ARCHIVE_ALBUMS = [
@@ -188,6 +192,86 @@ export const FEATURED_ARCHIVE_ALBUMS = [
 
     // 라벨 (1)
     { group: "라벨", identifier: "MauriceRavelPianoConcertoInGMajorI.AdagioAssai", title: "피아노 협주곡 G장조 아다지오", creator: "Ravel", year: "", downloadsFormatted: "24.8만회", tag: "명곡", thumbnailUrl: img("MauriceRavelPianoConcertoInGMajorI.AdagioAssai") },
+
+    // 생상스 (2)
+    { group: "생상스", identifier: "lp_cello-concerto-cello-encores-bach-sa_sir-edward-elgar-jacqueline-du-pre-sir", title: "첼로 명반 (엘가·생상스·바흐)", creator: "재클린 뒤 프레", year: "", downloadsFormatted: "5,577회", tag: "전설 LP", thumbnailUrl: img("lp_cello-concerto-cello-encores-bach-sa_sir-edward-elgar-jacqueline-du-pre-sir") },
+    { group: "생상스", identifier: "geniesduclassique_vol3no16", title: "생상스 대표 명곡선 (17트랙)", creator: "Saint-Saëns", year: "", downloadsFormatted: "5,464회", tag: "전곡", thumbnailUrl: img("geniesduclassique_vol3no16") },
+
+    // 리스트 (2)
+    { group: "리스트", identifier: "AOC24R", title: "순례의 해 - 이탈리아 (14트랙)", creator: "Franz Liszt", year: "", downloadsFormatted: "6,674회", tag: "전곡", thumbnailUrl: img("AOC24R") },
+    { group: "리스트", identifier: "LisztConcertoForPianoNo.1InEFlatMajor", title: "피아노 협주곡 1번 E♭장조", creator: "Franz Liszt", year: "", downloadsFormatted: "4,519회", tag: "전곡", thumbnailUrl: img("LisztConcertoForPianoNo.1InEFlatMajor") },
+
+    // 멘델스존 (1)
+    { group: "멘델스존", identifier: "MendelssohnViolinConcertoInEMinormenuhin", title: "바이올린 협주곡 Op.64", creator: "예후디 메뉴인", year: "", downloadsFormatted: "9,837회", tag: "거장", thumbnailUrl: img("MendelssohnViolinConcertoInEMinormenuhin") },
+
+    // 시벨리우스 (2)
+    { group: "시벨리우스", identifier: "sibelius-symphonies-1-7", title: "교향곡 1~7번 전곡 (22트랙)", creator: "Jean Sibelius", year: "", downloadsFormatted: "4,034회", tag: "전집", thumbnailUrl: img("sibelius-symphonies-1-7") },
+    { group: "시벨리우스", identifier: "finlandia-the_music_of_sibelius_and_grieg-vinyl-1977", title: "핀란디아 · 시벨리우스 & 그리그 LP", creator: "Sibelius / Grieg", year: "1977", downloadsFormatted: "4,632회", tag: "LP", thumbnailUrl: img("finlandia-the_music_of_sibelius_and_grieg-vinyl-1977") },
+
+    // 하이든 (2)
+    { group: "하이든", identifier: "HaydnSymphonyNo.100military", title: "교향곡 100번 '군대'", creator: "Joseph Haydn", year: "", downloadsFormatted: "8,014회", tag: "전곡", thumbnailUrl: img("HaydnSymphonyNo.100military") },
+    { group: "하이든", identifier: "franz-joseph-haydn-collection", title: "하이든 교향곡 대모음", creator: "Joseph Haydn", year: "", downloadsFormatted: "1.0만회", tag: "대집", thumbnailUrl: img("franz-joseph-haydn-collection") },
+
+    // 슈만 (2)
+    { group: "슈만", identifier: "geniesduclassique_vol2no15", title: "슈만 대표 명곡선 (35트랙)", creator: "Robert Schumann", year: "", downloadsFormatted: "3,845회", tag: "전곡", thumbnailUrl: img("geniesduclassique_vol2no15") },
+    { group: "슈만", identifier: "lp_columbia-records-presents-vladimir-horowit_vladimir-horowitz-frdric-chopin-robert-sch_0", title: "쇼팽 · 슈만 피아노 명반", creator: "블라디미르 호로비츠", year: "", downloadsFormatted: "3,035회", tag: "거장 LP", thumbnailUrl: img("lp_columbia-records-presents-vladimir-horowit_vladimir-horowitz-frdric-chopin-robert-sch_0") },
+
+    // 바그너 (2)
+    { group: "바그너", identifier: "arturo-toscanini-nbc-the-last-concert-4-april-1954", title: "바그너 관현악 (최후의 콘서트)", creator: "토스카니니 · NBC", year: "1954", downloadsFormatted: "7,079회", tag: "역사적", thumbnailUrl: img("arturo-toscanini-nbc-the-last-concert-4-april-1954") },
+    { group: "바그너", identifier: "lp_vagner-die-valkure-complete-opera_vilhelm-furtvngler", title: "오페라 '발퀴레' 전곡", creator: "빌헬름 푸르트벵글러", year: "", downloadsFormatted: "6,407회", tag: "거장 LP", thumbnailUrl: img("lp_vagner-die-valkure-complete-opera_vilhelm-furtvngler") },
+
+    // 파가니니 (1)
+    { group: "파가니니", identifier: "RuggieroRicci-PaganiniCaprices", title: "24개의 카프리스 전곡", creator: "루제로 리치", year: "", downloadsFormatted: "1.8만회", tag: "전곡", thumbnailUrl: img("RuggieroRicci-PaganiniCaprices") },
+
+    // 베르디 (2)
+    { group: "베르디", identifier: "giuseppe-verdi-the-best-of-verdi", title: "베르디 베스트 명곡 (16트랙)", creator: "Giuseppe Verdi", year: "", downloadsFormatted: "2,800회", tag: "명곡", thumbnailUrl: img("giuseppe-verdi-the-best-of-verdi") },
+    { group: "베르디", identifier: "06AidaAct3.OnTheBanksOfThe", title: "오페라 '아이다' 명연", creator: "테발디 · 델 모나코", year: "", downloadsFormatted: "2,593회", tag: "오페라", thumbnailUrl: img("06AidaAct3.OnTheBanksOfThe") },
+
+    // 푸치니 (1)
+    { group: "푸치니", identifier: "parterreboxTurandotPucciniAct2", title: "오페라 '투란도트' 2막", creator: "Giacomo Puccini", year: "", downloadsFormatted: "7,376회", tag: "오페라", thumbnailUrl: img("parterreboxTurandotPucciniAct2") },
+
+    // 쇼스타코비치 (2)
+    { group: "쇼스타코비치", identifier: "dso20060204old", title: "교향곡 5번 d단조 Op.47", creator: "Shostakovich", year: "", downloadsFormatted: "1.4만회", tag: "전곡", thumbnailUrl: img("dso20060204old") },
+    { group: "쇼스타코비치", identifier: "uso20110129", title: "후기 영화음악 명곡선 (21트랙)", creator: "Shostakovich", year: "", downloadsFormatted: "1.0만회", tag: "모음", thumbnailUrl: img("uso20110129") },
+
+    // 그리그 (2)
+    { group: "그리그", identifier: "109-allegro-molto-moderato", title: "그리그 대표 명곡선 (38트랙)", creator: "Edvard Grieg", year: "", downloadsFormatted: "11.1만회", tag: "최다", thumbnailUrl: img("109-allegro-molto-moderato") },
+    { group: "그리그", identifier: "GRIEGPeerGyntcomplete", title: "페르 귄트 전곡 (32트랙)", creator: "Edvard Grieg", year: "", downloadsFormatted: "1.0만회", tag: "전곡", thumbnailUrl: img("GRIEGPeerGyntcomplete") },
+
+    // 스메타나 (1)
+    { group: "스메타나", identifier: "SMETANATheMoldau-NEWTRANSFER", title: "교향시 '몰다우'", creator: "Bedřich Smetana", year: "", downloadsFormatted: "2,318회", tag: "명곡", thumbnailUrl: img("SMETANATheMoldau-NEWTRANSFER") },
+
+    // 포레 (2)
+    { group: "포레", identifier: "ApresUnReve-GabrielFaure", title: "꿈결 후에 (Après un rêve)", creator: "Gabriel Fauré", year: "", downloadsFormatted: "1,964회", tag: "가곡", thumbnailUrl: img("ApresUnReve-GabrielFaure") },
+    { group: "포레", identifier: "geniesduclassique_vol4no17", title: "포레 · 쇼송 명곡선", creator: "Gabriel Fauré", year: "", downloadsFormatted: "1,662회", tag: "모음", thumbnailUrl: img("geniesduclassique_vol4no17") },
+
+    // 오펜바흐 (2)
+    { group: "오펜바흐", identifier: "OFFENBACHLaVieParisienne", title: "파리의 생활 전곡 (50트랙)", creator: "Jacques Offenbach", year: "", downloadsFormatted: "5,199회", tag: "전곡", thumbnailUrl: img("OFFENBACHLaVieParisienne") },
+    { group: "오펜바흐", identifier: "geniesduclassique_vol3no01", title: "오펜바흐 대표 명곡선", creator: "Jacques Offenbach", year: "", downloadsFormatted: "2,530회", tag: "모음", thumbnailUrl: img("geniesduclassique_vol3no01") },
+
+    // 사티 (2)
+    { group: "사티", identifier: "top.18", title: "에릭 사티 피아노 명곡집", creator: "Erik Satie", year: "", downloadsFormatted: "5,719회", tag: "피아노", thumbnailUrl: img("top.18") },
+    { group: "사티", identifier: "Tribute_to_Satie", title: "에릭 사티 헌정 모음 (10트랙)", creator: "Erik Satie", year: "", downloadsFormatted: "4,208회", tag: "모음", thumbnailUrl: img("Tribute_to_Satie") },
+
+    // 도니체티 (1)
+    { group: "도니체티", identifier: "DonizettiG.LuciaDiLammermoor", title: "오페라 '람메르무어의 루치아'", creator: "Gaetano Donizetti", year: "", downloadsFormatted: "2,380회", tag: "오페라", thumbnailUrl: img("DonizettiG.LuciaDiLammermoor") },
+
+    // 벨리니 (1)
+    { group: "벨리니", identifier: "lp_bellini-la-sonnambula_maria-callas-nicola-monti-nicola-zaccaria", title: "오페라 '몽유병 여인'", creator: "마리아 칼라스", year: "", downloadsFormatted: "2,711회", tag: "전설 LP", thumbnailUrl: img("lp_bellini-la-sonnambula_maria-callas-nicola-monti-nicola-zaccaria") },
+
+    // 쇤베르크 (2)
+    { group: "쇤베르크", identifier: "lp_schoenberg-transfigured-night-verklarte-na_arnold-schoenberg-charles-martin-loeffler", title: "정화된 밤 Op.4", creator: "Arnold Schoenberg", year: "", downloadsFormatted: "2,222회", tag: "LP", thumbnailUrl: img("lp_schoenberg-transfigured-night-verklarte-na_arnold-schoenberg-charles-martin-loeffler") },
+    { group: "쇤베르크", identifier: "lp_the-music-of-arnold-schoenberg-volume-iii_arnold-schoenberg-robert-craft-the-clevela", title: "쇤베르크 음악집 Vol.III", creator: "클리블랜드 오케스트라", year: "", downloadsFormatted: "1,404회", tag: "LP", thumbnailUrl: img("lp_the-music-of-arnold-schoenberg-volume-iii_arnold-schoenberg-robert-craft-the-clevela") },
+
+    // 들리브 (2)
+    { group: "들리브", identifier: "geniesduclassique_vol4no13", title: "들리브 대표 명곡선 (16트랙)", creator: "Léo Delibes", year: "", downloadsFormatted: "2,201회", tag: "모음", thumbnailUrl: img("geniesduclassique_vol4no13") },
+    { group: "들리브", identifier: "germaine-feraldy-delibes-lakme-air-des-clochettes", title: "라크메 '종의 노래'", creator: "Léo Delibes", year: "", downloadsFormatted: "1,920회", tag: "오페라", thumbnailUrl: img("germaine-feraldy-delibes-lakme-air-des-clochettes") },
+
+    // 거슈윈 (1)
+    { group: "거슈윈", identifier: "GERSHWINPorgyAndBess-OriginalCast", title: "포기와 베스 (오리지널 캐스트)", creator: "George Gershwin", year: "", downloadsFormatted: "4,518회", tag: "명반", thumbnailUrl: img("GERSHWINPorgyAndBess-OriginalCast") },
+
+    // 피아졸라 (1)
+    { group: "피아졸라", identifier: "kronos-quartet-piazzolla-five-tango-sensations", title: "5개의 탱고 센세이션", creator: "크로노스 콰르텟", year: "", downloadsFormatted: "452회", tag: "탱고", thumbnailUrl: img("kronos-quartet-piazzolla-five-tango-sensations") },
 
     // 명곡 모음 (3)
     { group: "명곡 모음", identifier: "100ClassicalMusicMasterpieces", title: "클래식 명곡 100선 (전곡)", creator: "Various Artists", year: "", downloadsFormatted: "49.2만회", tag: "100곡", thumbnailUrl: img("100ClassicalMusicMasterpieces") },
