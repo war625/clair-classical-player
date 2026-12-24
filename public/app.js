@@ -298,6 +298,12 @@ async function init() {
     state.autoSearch = readStorageJson(AUTO_SEARCH_KEY, false) === true;
     renderPresets();
     renderDailyBanner();
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+            const today = getKstDateKey();
+            if (today !== lastDailyCheckedDate) renderDailyBanner();
+        }
+    });
     renderTimeRecommendation();
     renderLatestChannelChips();
     renderRadioGrid();
@@ -992,8 +998,9 @@ function updateMobileFilterSummary() {
 }
 
 // === 오늘의 클래식 배너 (탄생일 / 한국어 위키백과 1일 1선, 닫기 + KST 자정 초기화) ===
-const DAILY_WIKI_CACHE_PREFIX = "clair_daily_wiki_v1:";
+const DAILY_WIKI_CACHE_PREFIX = "clair_daily_wiki_v2:";
 const DAILY_DISMISSED_DATE_KEY = "clair_daily_dismissed_date_v1";
+let lastDailyCheckedDate = "";
 
 function getKstDateKey() {
     const kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
@@ -1047,6 +1054,7 @@ function applyDailyWikiData(data) {
 
 async function renderDailyBanner() {
     const dateKey = getKstDateKey();
+    lastDailyCheckedDate = dateKey;
     try {
         if (localStorage.getItem(DAILY_DISMISSED_DATE_KEY) === dateKey) {
             els.dailyBanner.hidden = true;
@@ -1076,7 +1084,7 @@ async function renderDailyBanner() {
     } catch { /* ignore storage errors */ }
 
     try {
-        const res = await fetch("/api/daily");
+        const res = await fetch(`/api/daily?date=${encodeURIComponent(dateKey)}`);
         if (!res.ok) return;
         const data = await res.json();
         if (applyDailyWikiData(data)) {
