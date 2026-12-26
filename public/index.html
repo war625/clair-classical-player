@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/styles.css?v=20">
-    <link rel="stylesheet" href="/theme-redesign.css?v=39">
+    <link rel="stylesheet" href="/theme-redesign.css?v=40">
 </head>
 <body data-mobile-view="browse" data-source="youtube">
 <div class="ambient-glow"></div>
@@ -84,11 +84,11 @@
 </section>
 
 <section class="filter-bar" aria-label="선택된 조건">
-    <div class="chips-row">
-        <button type="button" id="applyComboBtn" class="btn-apply-combo" hidden>이 조합으로 검색</button>
-        <button type="button" id="clearAllBtn" class="btn-clear-all" title="선택된 조건 모두 해제" hidden>× 모두 해제</button>
-        <div class="selected-chips" id="selectedChips">
-            <span class="empty-chip-hint">아래에서 작곡가, 독주자, 오케스트라, 지휘자를 자유롭게 선택해 보세요</span>
+    <div class="combo-builder">
+        <div class="selected-chips combo-slots" id="selectedChips"></div>
+        <div class="combo-actions">
+            <button type="button" id="applyComboBtn" class="btn-apply-combo" hidden>🔍 이 조합으로 검색</button>
+            <button type="button" id="clearAllBtn" class="btn-clear-all" title="선택된 조건 모두 해제" hidden>× 초기화</button>
         </div>
     </div>
     <div class="filter-toggle-row">
@@ -428,8 +428,20 @@
     </div>
 </div>
 
+<!-- 모바일 하단 고정 조합 검색 플로팅 바 -->
+<div id="floatingComboBar" class="floating-combo-bar" hidden>
+    <div class="floating-combo-text">
+        <small>선택한 조합</small>
+        <strong id="floatingComboSummary"></strong>
+    </div>
+    <div class="floating-combo-btns">
+        <button type="button" id="floatingComboClearBtn" class="floating-combo-clear" aria-label="조합 초기화">×</button>
+        <button type="button" id="floatingComboSearchBtn" class="floating-combo-search">🔍 검색하기</button>
+    </div>
+</div>
+
 <audio id="directAudio" preload="none"></audio>
 <script src="https://www.youtube.com/iframe_api"></script>
-<script type="module" src="/app.js?v=40"></script>
+<script type="module" src="/app.js?v=41"></script>
 </body>
 </html>

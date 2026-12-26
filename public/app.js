@@ -116,6 +116,10 @@ const els = {
     presetList: document.getElementById("presetList"),
     selectedChips: document.getElementById("selectedChips"),
     applyComboBtn: document.getElementById("applyComboBtn"),
+    floatingComboBar: document.getElementById("floatingComboBar"),
+    floatingComboSummary: document.getElementById("floatingComboSummary"),
+    floatingComboSearchBtn: document.getElementById("floatingComboSearchBtn"),
+    floatingComboClearBtn: document.getElementById("floatingComboClearBtn"),
     autoSearchToggle: document.getElementById("autoSearchToggle"),
     mobileFilterToggle: document.getElementById("mobileFilterToggle"),
     mobileFilterSummary: document.getElementById("mobileFilterSummary"),
@@ -533,6 +537,18 @@ function bindEvents() {
         if (isMobileViewport()) setMobileView("tracks");
     });
 
+    if (els.floatingComboSearchBtn) {
+        els.floatingComboSearchBtn.addEventListener("click", () => {
+            fetchTracks(false);
+            if (isMobileViewport()) setMobileView("tracks");
+        });
+    }
+    if (els.floatingComboClearBtn) {
+        els.floatingComboClearBtn.addEventListener("click", () => {
+            els.clearAllBtn.click();
+        });
+    }
+
     els.autoSearchToggle.addEventListener("click", () => {
         state.autoSearch = !state.autoSearch;
         writeStorageJson(AUTO_SEARCH_KEY, state.autoSearch);
@@ -595,6 +611,7 @@ function bindEvents() {
 function setSource(source) {
     state.activeSource = source;
     document.body.dataset.source = source;
+    updateApplyComboButton();
     document.querySelectorAll("[data-source-btn]").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.sourceBtn === source);
     });
@@ -1504,15 +1521,44 @@ function updateAutoSearchButton() {
     els.autoSearchToggle.classList.toggle("on", state.autoSearch);
 }
 
+function getComboSummaryText() {
+    const names = [
+        state.selected.composer?.nameKo,
+        state.selected.soloist?.nameKo,
+        state.selected.orchestra?.nameKo,
+        state.selected.conductor?.nameKo,
+        state.keyword ? `"${state.keyword}"` : ""
+    ].filter(Boolean);
+    return names.join(" × ");
+}
+
 function updateApplyComboButton() {
-    const hasAny = Boolean(
-        state.selected.composer ||
-        state.selected.soloist ||
-        state.selected.orchestra ||
-        state.selected.conductor ||
+    const summary = getComboSummaryText();
+    const hasAny = Boolean(summary);
+    const count = [
+        state.selected.composer,
+        state.selected.soloist,
+        state.selected.orchestra,
+        state.selected.conductor,
         state.keyword
-    );
-    els.applyComboBtn.hidden = !(state.pendingSearch && hasAny);
+    ].filter(Boolean).length;
+
+    els.applyComboBtn.hidden = !hasAny;
+    if (hasAny) {
+        els.applyComboBtn.textContent = state.pendingSearch
+            ? `🔍 이 조합 검색 (${count})`
+            : `🔍 다시 검색 (${count})`;
+        els.applyComboBtn.classList.toggle("is-pending", state.pendingSearch);
+    }
+
+    if (els.floatingComboBar) {
+        const showFloating = Boolean(state.pendingSearch && hasAny && state.activeSource === "youtube");
+        els.floatingComboBar.hidden = !showFloating;
+        document.body.classList.toggle("has-floating-combo", showFloating);
+        if (showFloating && els.floatingComboSummary) {
+            els.floatingComboSummary.textContent = summary;
+        }
+    }
 }
 
 function buildCurrentSearchParams(refresh) {
@@ -1564,9 +1610,10 @@ function requestTracksOrPrompt(refresh, isInitial) {
 
     state.pendingSearch = true;
     updateApplyComboButton();
-    if (isInitial) {
-        els.resultsTitle.textContent = "조합 준비 완료 (할당량 절약 모드)";
-        els.resultsQuery.textContent = "상단 '이 조합으로 검색' 버튼을 누르면 1회만 호출됩니다. ✨ 최신 명연주 탭은 할당량 걱정 없이 바로 볼 수 있습니다.";
+    const summary = getComboSummaryText();
+    if (summary) {
+        els.resultsTitle.textContent = `선택한 조합: ${summary}`;
+        els.resultsQuery.textContent = "🔍 검색하기 버튼을 누르면 인기 명연주를 불러옵니다. (할당량 절약 모드)";
     }
 }
 
@@ -1582,39 +1629,50 @@ function toggleSelection(key, item) {
 }
 
 function renderSelectedChips() {
-    const entries = [
-        ["composer", "작곡가", state.selected.composer],
-        ["soloist", "독주자", state.selected.soloist],
-        ["orchestra", "오케스트라", state.selected.orchestra],
-        ["conductor", "지휘자", state.selected.conductor]
-    ].filter(([, , item]) => item !== null);
-
+    const slotDefs = [
+        ["composer", "COMPOSER", "작곡가"],
+        ["soloist", "SOLOIST", "독주자"],
+        ["orchestra", "ORCHESTRA", "오케스트라"],
+        ["conductor", "CONDUCTOR", "지휘자"]
+    ];
+    const hasAnySelected = slotDefs.some(([k]) => Boolean(state.selected[k]));
     const hasKeyword = Boolean(state.keyword);
-    els.clearAllBtn.hidden = entries.length === 0 && !hasKeyword;
-
-    if (entries.length === 0 && !hasKeyword) {
-        els.selectedChips.innerHTML = `<span class="empty-chip-hint">아래에서 작곡가, 독주자, 오케스트라, 지휘자를 자유롭게 선택해 보세요</span>`;
-        return;
-    }
+    els.clearAllBtn.hidden = !hasAnySelected && !hasKeyword;
 
     els.selectedChips.innerHTML = "";
-    entries.forEach(([key, label, item]) => {
-        const chip = document.createElement("span");
-        chip.className = "chip";
-        chip.innerHTML = `<span class="chip-cat">${label}</span> ${escapeHtml(item.nameKo)} <button type="button" aria-label="${label} 해제">×</button>`;
-        chip.querySelector("button").addEventListener("click", () => {
-            state.selected[key] = null;
-            renderSelectedChips();
-            renderCatalog();
-            requestTracksOrPrompt(false, false);
-        });
-        els.selectedChips.appendChild(chip);
+    slotDefs.forEach(([key, tabName, label]) => {
+        const item = state.selected[key];
+        if (item) {
+            const chip = document.createElement("span");
+            chip.className = "combo-slot filled";
+            chip.innerHTML = `<span class="slot-cat">${label}</span><strong>${escapeHtml(item.nameKo)}</strong><button type="button" aria-label="${label} 해제">×</button>`;
+            chip.querySelector("button").addEventListener("click", (e) => {
+                e.stopPropagation();
+                state.selected[key] = null;
+                renderSelectedChips();
+                renderCatalog();
+                requestTracksOrPrompt(false, false);
+            });
+            chip.addEventListener("click", () => {
+                document.querySelector(`.tab-btn[data-tab="${tabName}"]`)?.click();
+            });
+            els.selectedChips.appendChild(chip);
+        } else {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "combo-slot empty";
+            btn.innerHTML = `<span>+ ${label}</span>`;
+            btn.addEventListener("click", () => {
+                document.querySelector(`.tab-btn[data-tab="${tabName}"]`)?.click();
+            });
+            els.selectedChips.appendChild(btn);
+        }
     });
 
     if (hasKeyword) {
         const chip = document.createElement("span");
-        chip.className = "chip";
-        chip.innerHTML = `<span class="chip-cat">키워드</span> ${escapeHtml(state.keyword)} <button type="button" aria-label="키워드 해제">×</button>`;
+        chip.className = "combo-slot filled keyword";
+        chip.innerHTML = `<span class="slot-cat">곡명</span><strong>${escapeHtml(state.keyword)}</strong><button type="button" aria-label="키워드 해제">×</button>`;
         chip.querySelector("button").addEventListener("click", () => {
             state.keyword = "";
             els.keywordInput.value = "";
@@ -1623,6 +1681,7 @@ function renderSelectedChips() {
         });
         els.selectedChips.appendChild(chip);
     }
+    updateApplyComboButton();
 }
 
 async function fetchTracks(refresh) {
