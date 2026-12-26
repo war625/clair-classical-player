@@ -191,6 +191,7 @@ const els = {
     wikiCard: document.getElementById("wikiCard"),
     wikiCardBadge: document.getElementById("wikiCardBadge"),
     wikiCardLink: document.getElementById("wikiCardLink"),
+    wikiCardTabs: document.getElementById("wikiCardTabs"),
     wikiCardThumb: document.getElementById("wikiCardThumb"),
     wikiCardTitle: document.getElementById("wikiCardTitle"),
     wikiCardSummary: document.getElementById("wikiCardSummary"),
@@ -1781,7 +1782,7 @@ function playTrack(track, index) {
     updatePlayPauseButtons();
     updateNowPlayingSourcePill("youtube");
     updateMediaSession(track.title, track.channelTitle, track.thumbnailUrl);
-    loadPlayingWikiInfo({ q: track.title });
+    loadPlayingWikiInfo({ q: track.title, channel: track.channelTitle || "" });
 
     if (state.ytReady && state.ytPlayer) {
         state.ytPlayer.loadVideoById(track.videoId);
@@ -1987,6 +1988,7 @@ async function fetchRadioNowPlaying(stationId) {
                 loadPlayingWikiInfo({
                     composer: data.composer || "",
                     work: data.work || "",
+                    performer: data.performer || "",
                     q: data.raw || ""
                 });
             }
@@ -2032,72 +2034,145 @@ function renderArchiveProgramNote(track) {
     loadPlayingWikiInfo({
         composer: composerHint,
         work: workHint,
+        performer: featured?.creator || meta?.creator || "",
+        channel: track.channelTitle || "",
         q: `${featured?.title || ""} ${meta?.title || ""} ${track.title || ""}`.trim()
     });
 }
 
-// === 재생 곡 한국어 위키백과 해설 카드 ===
-const WIKI_CACHE_PREFIX = "clair_wiki_cache_v4:";
+// === 재생 곡 한국어 위키백과 해설 카드 (작품 · 연주자 · 오케스트라 탭) ===
+const WIKI_CACHE_PREFIX = "clair_wiki_cache_v5:";
 const WIKI_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 let wikiRequestSeq = 0;
 let lastRadioWikiKey = "";
 let wikiExpanded = false;
+let currentWikiSections = [];
 
 function resetWikiCard() {
     wikiRequestSeq++;
     wikiExpanded = false;
+    currentWikiSections = [];
     if (els.wikiCard) els.wikiCard.hidden = true;
+    if (els.wikiCardTabs) {
+        els.wikiCardTabs.hidden = true;
+        els.wikiCardTabs.innerHTML = "";
+    }
 }
 
-function renderWikiCardData(data) {
-    if (!els.wikiCard || !data || !data.found || !data.summary) {
-        if (els.wikiCard) els.wikiCard.hidden = true;
-        return;
+function getWikiBadgeMeta(section) {
+    if (section.kind === "performer") {
+        const role = section.role || "연주자";
+        return { badge: `🎻 ${role} 정보`, tab: `👤 ${role}`, kindAttr: "performer" };
     }
-    const isComposer = data.kind === "composer";
+    if (section.kind === "orchestra") {
+        return { badge: "🎼 오케스트라", tab: "🎼 오케스트라", kindAttr: "orchestra" };
+    }
+    if (section.kind === "composer") {
+        return { badge: "👤 작곡가 소개", tab: "👤 작곡가", kindAttr: "composer" };
+    }
+    return { badge: "📖 작품 해설", tab: "📖 작품", kindAttr: "work" };
+}
+
+function showWikiSection(section) {
+    if (!section || !els.wikiCard) return;
     wikiExpanded = false;
-    els.wikiCardBadge.textContent = isComposer ? "👤 작곡가 소개" : "📖 작품 해설";
-    els.wikiCardBadge.dataset.kind = isComposer ? "composer" : "work";
-    els.wikiCardTitle.textContent = data.title || "";
-    els.wikiCardSummary.textContent = data.summary || "";
+    const meta = getWikiBadgeMeta(section);
+    els.wikiCardBadge.textContent = meta.badge;
+    els.wikiCardBadge.dataset.kind = meta.kindAttr;
+    els.wikiCardTitle.textContent = section.title || "";
+    els.wikiCardSummary.textContent = section.summary || "";
     if (els.wikiCardToggle) {
-        if (data.fullText && data.fullText.length > (data.summary || "").length + 25) {
+        if (section.fullText && section.fullText.length > (section.summary || "").length + 25) {
             els.wikiCardToggle.hidden = false;
             els.wikiCardToggle.textContent = "설명 더 보기 ▾";
             els.wikiCardToggle.onclick = () => {
                 wikiExpanded = !wikiExpanded;
-                els.wikiCardSummary.textContent = wikiExpanded ? data.fullText : data.summary;
+                els.wikiCardSummary.textContent = wikiExpanded ? section.fullText : section.summary;
                 els.wikiCardToggle.textContent = wikiExpanded ? "간략히 접기 ▴" : "설명 더 보기 ▾";
             };
         } else {
             els.wikiCardToggle.hidden = true;
         }
     }
-    if (data.sourceUrl) {
-        els.wikiCardLink.href = data.sourceUrl;
+    if (section.sourceUrl) {
+        els.wikiCardLink.href = section.sourceUrl;
         els.wikiCardLink.hidden = false;
     } else {
         els.wikiCardLink.hidden = true;
     }
-    if (data.thumbnailUrl) {
-        els.wikiCardThumb.src = data.thumbnailUrl;
+    if (section.thumbnailUrl) {
+        els.wikiCardThumb.src = section.thumbnailUrl;
         els.wikiCardThumb.hidden = false;
     } else {
         els.wikiCardThumb.hidden = true;
         els.wikiCardThumb.removeAttribute("src");
     }
+}
+
+function renderWikiCardData(data) {
+    if (!els.wikiCard || !data || !data.found) {
+        if (els.wikiCard) els.wikiCard.hidden = true;
+        return;
+    }
+    const sections = [];
+    if (data.primary && data.primary.summary) {
+        sections.push(data.primary);
+    } else if (data.summary) {
+        sections.push({
+            kind: data.kind || "work",
+            title: data.title,
+            summary: data.summary,
+            fullText: data.fullText || "",
+            thumbnailUrl: data.thumbnailUrl || "",
+            sourceUrl: data.sourceUrl || ""
+        });
+    }
+    if (data.performer && data.performer.summary) sections.push(data.performer);
+    if (data.orchestra && data.orchestra.summary) sections.push(data.orchestra);
+
+    if (sections.length === 0) {
+        els.wikiCard.hidden = true;
+        return;
+    }
+
+    currentWikiSections = sections;
+    if (els.wikiCardTabs) {
+        if (sections.length >= 2) {
+            els.wikiCardTabs.hidden = false;
+            els.wikiCardTabs.innerHTML = "";
+            sections.forEach((sec, idx) => {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.role = "tab";
+                btn.className = `wiki-tab${idx === 0 ? " active" : ""}`;
+                btn.dataset.kind = sec.kind;
+                btn.textContent = getWikiBadgeMeta(sec).tab;
+                btn.addEventListener("click", () => {
+                    els.wikiCardTabs.querySelectorAll(".wiki-tab").forEach((b) => b.classList.remove("active"));
+                    btn.classList.add("active");
+                    showWikiSection(sec);
+                });
+                els.wikiCardTabs.appendChild(btn);
+            });
+        } else {
+            els.wikiCardTabs.hidden = true;
+            els.wikiCardTabs.innerHTML = "";
+        }
+    }
+
+    showWikiSection(sections[0]);
     els.wikiCard.hidden = false;
 }
 
-async function loadPlayingWikiInfo({ q = "", composer = "", work = "" } = {}) {
+async function loadPlayingWikiInfo({ q = "", composer = "", work = "", performer = "", channel = "" } = {}) {
     if (!els.wikiCard) return;
-    const rawKey = `${composer}|${work}|${q}`.trim().toLowerCase();
-    if (!rawKey || rawKey === "||") {
+    const rawKey = `${composer}|${work}|${performer}|${channel}|${q}`.trim().toLowerCase();
+    if (!rawKey || rawKey === "||||") {
         resetWikiCard();
         return;
     }
     const seq = ++wikiRequestSeq;
-    const cacheKey = `${WIKI_CACHE_PREFIX}${rawKey.slice(0, 140)}`;
+    const cacheKey = `${WIKI_CACHE_PREFIX}${rawKey.slice(0, 160)}`;
     try {
         const cached = localStorage.getItem(cacheKey);
         if (cached) {
@@ -2113,6 +2188,8 @@ async function loadPlayingWikiInfo({ q = "", composer = "", work = "" } = {}) {
     if (q) params.set("q", q.slice(0, 140));
     if (composer) params.set("composer", composer.slice(0, 80));
     if (work) params.set("work", work.slice(0, 100));
+    if (performer) params.set("performer", performer.slice(0, 80));
+    if (channel) params.set("channel", channel.slice(0, 80));
 
     try {
         const res = await fetch(`/api/wiki?${params.toString()}`);

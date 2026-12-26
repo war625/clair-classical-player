@@ -330,6 +330,61 @@ body {
     color: var(--accent);
 }
 
+.wiki-card-badge[data-kind="performer"] {
+    background: rgba(27, 94, 75, 0.12);
+    color: #1b5e4b;
+}
+
+.wiki-card-badge[data-kind="orchestra"] {
+    background: rgba(155, 28, 44, 0.11);
+    color: #8a1e2c;
+}
+
+.wiki-card-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-bottom: 2px;
+}
+
+.wiki-tab {
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    color: var(--text-muted);
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.wiki-tab:hover:not(.active) {
+    background: var(--surface-soft);
+    color: var(--text);
+}
+
+.wiki-tab.active {
+    background: #1e3e66;
+    border-color: #1e3e66;
+    color: #ffffff;
+}
+
+.wiki-tab.active[data-kind="performer"] {
+    background: #1b5e4b;
+    border-color: #1b5e4b;
+}
+
+.wiki-tab.active[data-kind="orchestra"] {
+    background: #8a1e2c;
+    border-color: #8a1e2c;
+}
+
+.wiki-tab.active[data-kind="composer"] {
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
 .wiki-card-link {
     font-size: 12px;
     font-weight: 700;

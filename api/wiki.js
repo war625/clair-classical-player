@@ -1,5 +1,6 @@
-// Vercel Serverless Function: GET /api/wiki?q=<title>&composer=<optional>&work=<optional>
-// Work-first Korean Wikipedia lookup (v36: 3x+ expanded coverage: 95+ composers, 240+ canonical works, 45+ work forms).
+// Vercel Serverless Function: GET /api/wiki?q=<title>&composer=<optional>&work=<optional>&performer=<optional>&channel=<optional>
+// Work-first Korean Wikipedia lookup + parallel Performer (soloist/conductor) & Orchestra lookup.
+import { soloists, orchestras, conductors } from "./_catalogData.js";
 
 const COMPOSER_KO_MAP = [
     ["beethoven", "베토벤", "루트비히 판 베토벤"],
@@ -754,6 +755,149 @@ async function wikiFullIntro(title) {
     };
 }
 
+const EXTRA_PERFORMERS = [
+    { re: /furtw[aä]ngler|푸르트벵글러/i, wiki: "빌헬름 푸르트벵글러", role: "지휘자" },
+    { re: /toscanini|토스카니니/i, wiki: "아르투로 토스카니니", role: "지휘자" },
+    { re: /bruno walter|브루노 발터/i, wiki: "브루노 발터", role: "지휘자" },
+    { re: /karl b[oö]hm|칼 뵘/i, wiki: "칼 뵘", role: "지휘자" },
+    { re: /georg solti|\bsolti\b|솔티/i, wiki: "게오르그 솔티", role: "지휘자" },
+    { re: /gardiner|가디너/i, wiki: "존 엘리엇 가디너", role: "지휘자" },
+    { re: /maria callas|마리아 칼라스/i, wiki: "마리아 칼라스", role: "소프라노" },
+    { re: /menuhin|메뉴인/i, wiki: "예후디 메뉴인", role: "바이올린" },
+    { re: /ruggiero ricci|루제로 리치/i, wiki: "루제로 리치", role: "바이올린" },
+    { re: /kronos quartet|크로노스 콰르텟/i, wiki: "크로노스 콰르텟", role: "앙상블" },
+    { re: /jordi savall|조르디 사발/i, wiki: "조르디 사발", role: "지휘자·연주자" },
+    { re: /klemperer|클렘페러/i, wiki: "오토 클렘페러", role: "지휘자" },
+    { re: /ormandy|오르만디/i, wiki: "유진 오르만디", role: "지휘자" },
+    { re: /zubin mehta|주빈 메타/i, wiki: "주빈 메타", role: "지휘자" },
+    { re: /reiner|라이너/i, wiki: "프리츠 라이너", role: "지휘자" },
+    { re: /szell|셀\b/i, wiki: "조지 셀", role: "지휘자" },
+    { re: /kempff|켐프/i, wiki: "빌헬름 켐프", role: "피아노" },
+    { re: /brendel|브렌델/i, wiki: "알프레트 브렌델", role: "피아노" },
+    { re: /ashkenazy|아슈케나지/i, wiki: "블라디미르 아슈케나지", role: "피아노·지휘" },
+    { re: /kissin|키신/i, wiki: "예브게니 키신", role: "피아노" },
+    { re: /kremer|크레머/i, wiki: "기돈 크레머", role: "바이올린" },
+    { re: /tebaldi|테발디/i, wiki: "레나타 테발디", role: "소프라노" }
+];
+
+const EXTRA_ORCHESTRAS = [
+    { re: /berliner philharmoniker|berlin philharmonic|베를린 필|\bBPO\b/i, wiki: "베를린 필하모니 관현악단" },
+    { re: /wiener philharmoniker|vienna philharmonic|빈 필|\bVPO\b/i, wiki: "빈 필하모니 관현악단" },
+    { re: /concertgebouw|콘세르트허바우|\bRCO\b/i, wiki: "로열 콘세르트허바우 관현악단" },
+    { re: /london symphony|\bLSO\b|런던 심포니/i, wiki: "런던 교향악단" },
+    { re: /chicago symphony|\bCSO\b|시카고 심포니/i, wiki: "시카고 교향악단" },
+    { re: /new york philharmonic|뉴욕 필/i, wiki: "뉴욕 필하모닉" },
+    { re: /staatskapelle dresden|드레스덴 슈타츠카펠레/i, wiki: "드레스덴 슈타츠카펠레" },
+    { re: /bavarian radio|\bBRSO\b|바이에른 방송/i, wiki: "바이에른 방송 교향악단" },
+    { re: /hr-sinfonieorchester|frankfurt radio|프랑크푸르트 방송/i, wiki: "프랑크푸르트 방송 교향악단" },
+    { re: /boston symphony|보스턴 심포니/i, wiki: "보스턴 교향악단" },
+    { re: /philadelphia orchestra|필라델피아 오케스트라/i, wiki: "필라델피아 관현악단" },
+    { re: /cleveland orchestra|클리블랜드 오케스트라/i, wiki: "클리블랜드 관현악단" },
+    { re: /los angeles philharmonic|la phil|la 필/i, wiki: "로스앤젤레스 필하모닉" },
+    { re: /san francisco symphony|샌프란시스코 심포니/i, wiki: "샌프란시스코 교향악단" },
+    { re: /gewandhaus|게반트하우스/i, wiki: "라이프치히 게반트하우스 관현악단" },
+    { re: /orchestre de paris|파리 오케스트라/i, wiki: "파리 관현악단" },
+    { re: /santa cecilia|산타 체칠리아/i, wiki: "산타 체칠리아 국립 아카데미 관현악단" },
+    { re: /czech philharmonic|체코 필/i, wiki: "체코 필하모닉 관현악단" },
+    { re: /czech national symphony/i, wiki: "체코 국립 교향악단" },
+    { re: /philharmonia orchestra|필하모니아 오케스트라/i, wiki: "필하모니아 관현악단" },
+    { re: /bbc symphony|bbc 심포니/i, wiki: "BBC 교향악단" },
+    { re: /israel philharmonic|이스라엘 필/i, wiki: "이스라엘 필하모닉 관현악단" },
+    { re: /seoul philharmonic|서울시향|서울시립교향악단/i, wiki: "서울시립교향악단" },
+    { re: /kbs symphony|kbs 교향악단/i, wiki: "KBS 교향악단" },
+    { re: /nhk symphony|nhk 심포니/i, wiki: "NHK 교향악단" },
+    { re: /nbc symphony|nbc 교향악단/i, wiki: "NBC 교향악단" }
+];
+
+function detectPerformer(text) {
+    const raw = String(text || "");
+    if (!raw) return null;
+    const lower = raw.toLowerCase();
+    // 1) Check catalog soloists & conductors first
+    for (const p of [...soloists, ...conductors]) {
+        const ko = p.nameKo;
+        const en = p.nameEn.toLowerCase();
+        const qt = p.queryTerm.toLowerCase();
+        const lastEn = qt.split(/\s+/).slice(-1)[0];
+        const hitKo = ko && raw.includes(ko);
+        const hitFull = en && lower.includes(en);
+        const hitQt = qt && lower.includes(qt);
+        // Only match bare last name if >= 5 chars to avoid false hits like "lim"/"cho"/"ma"
+        const hitLast = lastEn && lastEn.length >= 5 && new RegExp(`\\b${lastEn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(raw);
+        if (hitKo || hitFull || hitQt || hitLast) {
+            return {
+                wiki: ko,
+                label: ko,
+                role: p.category === "CONDUCTOR" ? "지휘자" : "독주자"
+            };
+        }
+    }
+    // 2) Check extra legends
+    for (const p of EXTRA_PERFORMERS) {
+        if (p.re.test(raw)) {
+            return { wiki: p.wiki, label: p.wiki, role: p.role };
+        }
+    }
+    return null;
+}
+
+function detectOrchestra(text) {
+    const raw = String(text || "");
+    if (!raw) return null;
+    for (const o of EXTRA_ORCHESTRAS) {
+        if (o.re.test(raw)) {
+            return { wiki: o.wiki, label: o.wiki };
+        }
+    }
+    const lower = raw.toLowerCase();
+    for (const o of orchestras) {
+        if ((o.nameKo && raw.includes(o.nameKo)) || (o.queryTerm && lower.includes(o.queryTerm.toLowerCase()))) {
+            return { wiki: o.nameKo, label: o.nameKo };
+        }
+    }
+    return null;
+}
+
+function formatWikiSection(raw, kind, roleLabel = "") {
+    if (!raw || !raw.extract) return null;
+    const { summary, fullText } = splitSummaryAndFull(raw.extract, 185, 720);
+    if (!summary) return null;
+    return {
+        kind,
+        role: roleLabel || undefined,
+        title: raw.title,
+        summary,
+        fullText: fullText.length > summary.length + 20 ? fullText : "",
+        thumbnailUrl: raw.thumbnailUrl || "",
+        sourceName: "한국어 위키백과",
+        sourceUrl: raw.sourceUrl || ""
+    };
+}
+
+async function fetchPerformerWiki(detected) {
+    if (!detected) return null;
+    let res = await wikiFullIntro(detected.wiki);
+    if (!res) {
+        const hits = await wikiSearch(`${detected.wiki} ${detected.role || "음악가"}`);
+        if (hits.length > 0 && hits[0].title.includes(detected.wiki.split(" ").slice(-1)[0])) {
+            res = await wikiFullIntro(hits[0].title);
+        }
+    }
+    return formatWikiSection(res, "performer", detected.role);
+}
+
+async function fetchOrchestraWiki(detected) {
+    if (!detected) return null;
+    let res = await wikiFullIntro(detected.wiki);
+    if (!res) {
+        const hits = await wikiSearch(detected.wiki);
+        if (hits.length > 0 && /(교향악단|관현악단|필하모닉|필하모니|슈타츠카펠레)/.test(hits[0].title)) {
+            res = await wikiFullIntro(hits[0].title);
+        }
+    }
+    return formatWikiSection(res, "orchestra", "오케스트라");
+}
+
 export default async function handler(req, res) {
     res.setHeader("Access-Control-Allow-Origin", "*");
     if (req.method === "OPTIONS") return res.status(204).end();
@@ -761,9 +905,12 @@ export default async function handler(req, res) {
     const rawQ = String(req.query?.q || "").trim();
     const rawComposer = String(req.query?.composer || "").trim();
     const rawWork = String(req.query?.work || "").trim();
+    const rawPerformer = String(req.query?.performer || "").trim();
+    const rawChannel = String(req.query?.channel || "").trim();
     const combinedRaw = [rawComposer, rawWork, rawQ].filter(Boolean).join(" ").trim();
+    const entityText = [rawPerformer, rawChannel, rawComposer, rawWork, rawQ].filter(Boolean).join(" ").trim();
 
-    if (!combinedRaw) {
+    if (!combinedRaw && !entityText) {
         return res.status(400).json({ found: false, error: "Missing query" });
     }
 
@@ -773,81 +920,92 @@ export default async function handler(req, res) {
     const work = detectWork(`${rawWork} ${cleaned}`);
     const num = detectNumber(`${rawWork} ${cleaned}`);
     const catalogue = detectCatalogue(`${rawWork} ${cleaned}`);
+    const performerHit = detectPerformer(entityText);
+    const orchestraHit = detectOrchestra(entityText);
 
     try {
-        let best = null;
-        let kind = "work";
+        const fetchPrimary = async () => {
+            let best = null;
+            let kind = "work";
 
-        // 1) Direct canonical work title (240+ famous works, nicknames, catalogue codes)
-        if (canonicalTitle) {
-            best = await wikiFullIntro(canonicalTitle);
-            if (best) kind = "work";
-        }
-
-        // 2) Direct work + number + composer (e.g., 교향곡 5번 (베토벤))
-        if (!best && work && composer) {
-            if (num) {
-                best = await wikiFullIntro(`${work} ${num}번 (${composer.ko})`);
-                if (best) kind = "work";
-            } else {
-                best = await wikiFullIntro(`${work} (${composer.ko})`);
+            if (canonicalTitle) {
+                best = await wikiFullIntro(canonicalTitle);
                 if (best) kind = "work";
             }
-        }
 
-        // 3) Smart Korean Wikipedia work search (canonical title hint, catalogue number, then work+composer)
-        if (!best) {
-            const workQueries = [];
-            if (canonicalTitle && composer) workQueries.push(`${canonicalTitle.replace(/\([^)]*\)/g, "").trim()} ${composer.ko}`);
-            if (catalogue && composer) workQueries.push(`${composer.ko} ${catalogue}`);
-            if (work && composer) workQueries.push(`${composer.ko} ${work}${num ? ` ${num}번` : ""}`);
-            if (!work && !catalogue && composer && cleaned.length >= 3) {
-                workQueries.push(`${composer.ko} ${cleaned.slice(0, 45)}`);
-            }
-            if (!composer && work && !GENERIC_WORK_TYPES.has(work)) {
-                workQueries.push(`${work}${num ? ` ${num}번` : ""}`);
+            if (!best && work && composer) {
+                best = num
+                    ? await wikiFullIntro(`${work} ${num}번 (${composer.ko})`)
+                    : await wikiFullIntro(`${work} (${composer.ko})`);
+                if (best) kind = "work";
             }
 
-            for (const q of workQueries.slice(0, 3)) {
-                const hits = await wikiSearch(q);
-                if (!hits.length) continue;
-                const ranked = hits
-                    .map((h) => ({ h, s: scoreWorkResult(h, { composer, work, num, catalogue }) }))
-                    .sort((a, b) => b.s - a.s);
-                if (ranked[0].s >= 14) {
-                    const candidate = await wikiFullIntro(ranked[0].h.title);
-                    if (candidate && !isComposerBioTitle(candidate.title, composer)) {
-                        best = candidate;
-                        kind = "work";
-                        break;
+            if (!best) {
+                const workQueries = [];
+                if (canonicalTitle && composer) workQueries.push(`${canonicalTitle.replace(/\([^)]*\)/g, "").trim()} ${composer.ko}`);
+                if (catalogue && composer) workQueries.push(`${composer.ko} ${catalogue}`);
+                if (work && composer) workQueries.push(`${composer.ko} ${work}${num ? ` ${num}번` : ""}`);
+                if (!work && !catalogue && composer && cleaned.length >= 3) {
+                    workQueries.push(`${composer.ko} ${cleaned.slice(0, 45)}`);
+                }
+                if (!composer && work && !GENERIC_WORK_TYPES.has(work)) {
+                    workQueries.push(`${work}${num ? ` ${num}번` : ""}`);
+                }
+
+                for (const q of workQueries.slice(0, 3)) {
+                    const hits = await wikiSearch(q);
+                    if (!hits.length) continue;
+                    const ranked = hits
+                        .map((h) => ({ h, s: scoreWorkResult(h, { composer, work, num, catalogue }) }))
+                        .sort((a, b) => b.s - a.s);
+                    if (ranked[0].s >= 14) {
+                        const candidate = await wikiFullIntro(ranked[0].h.title);
+                        if (candidate && !isComposerBioTitle(candidate.title, composer)) {
+                            best = candidate;
+                            kind = "work";
+                            break;
+                        }
                     }
                 }
             }
-        }
 
-        // 4) Last resort only: composer biography
-        if (!best && composer) {
-            best = await wikiFullIntro(composer.fullKo) || await wikiFullIntro(composer.ko);
-            if (best) kind = "composer";
-        }
+            if (!best && composer) {
+                best = await wikiFullIntro(composer.fullKo) || await wikiFullIntro(composer.ko);
+                if (best) kind = "composer";
+            }
 
-        if (!best) {
+            return formatWikiSection(best, kind);
+        };
+
+        const [primary, performer, orchestra] = await Promise.all([
+            fetchPrimary(),
+            fetchPerformerWiki(performerHit),
+            fetchOrchestraWiki(orchestraHit)
+        ]);
+
+        // Avoid showing duplicate biography if primary already fell back to the exact same page
+        const dedupedPerformer = (performer && primary && performer.title === primary.title) ? null : performer;
+        const dedupedOrchestra = (orchestra && primary && orchestra.title === primary.title) ? null : orchestra;
+
+        if (!primary && !dedupedPerformer && !dedupedOrchestra) {
             res.setHeader("Cache-Control", "public, s-maxage=86400");
             return res.status(200).json({ found: false });
         }
 
-        const { summary, fullText } = splitSummaryAndFull(best.extract, 185, 720);
-
+        const lead = primary || dedupedPerformer || dedupedOrchestra;
         res.setHeader("Cache-Control", "public, s-maxage=604800, stale-while-revalidate=2592000");
         return res.status(200).json({
             found: true,
-            kind,
-            title: best.title,
-            summary,
-            fullText: fullText.length > summary.length + 20 ? fullText : "",
-            thumbnailUrl: best.thumbnailUrl,
+            kind: lead.kind,
+            title: lead.title,
+            summary: lead.summary,
+            fullText: lead.fullText,
+            thumbnailUrl: lead.thumbnailUrl,
             sourceName: "한국어 위키백과",
-            sourceUrl: best.sourceUrl
+            sourceUrl: lead.sourceUrl,
+            primary: primary || null,
+            performer: dedupedPerformer || null,
+            orchestra: dedupedOrchestra || null
         });
     } catch (err) {
         res.setHeader("Cache-Control", "no-store");

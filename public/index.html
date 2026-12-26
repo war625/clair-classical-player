@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/styles.css?v=20">
-    <link rel="stylesheet" href="/theme-redesign.css?v=38">
+    <link rel="stylesheet" href="/theme-redesign.css?v=39">
 </head>
 <body data-mobile-view="browse" data-source="youtube">
 <div class="ambient-glow"></div>
@@ -276,12 +276,13 @@
                     </div>
                 </div>
 
-                <!-- 재생 곡 한국어 위키백과 작품·작곡가 해설 카드 -->
+                <!-- 재생 곡 한국어 위키백과 작품·연주자·오케스트라 해설 카드 -->
                 <div id="wikiCard" class="wiki-card" hidden>
                     <div class="wiki-card-head">
                         <span id="wikiCardBadge" class="wiki-card-badge">📖 작품 해설</span>
                         <a id="wikiCardLink" class="wiki-card-link" target="_blank" rel="noopener noreferrer">위키백과 전체 보기 ↗</a>
                     </div>
+                    <div id="wikiCardTabs" class="wiki-card-tabs" role="tablist" aria-label="해설 대상 선택" hidden></div>
                     <div class="wiki-card-body">
                         <img id="wikiCardThumb" class="wiki-card-thumb" alt="" hidden>
                         <div class="wiki-card-text">
@@ -429,6 +430,6 @@
 
 <audio id="directAudio" preload="none"></audio>
 <script src="https://www.youtube.com/iframe_api"></script>
-<script type="module" src="/app.js?v=39"></script>
+<script type="module" src="/app.js?v=40"></script>
 </body>
 </html>
