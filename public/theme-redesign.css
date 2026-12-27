@@ -234,9 +234,14 @@ body {
 
 .daily-text {
     color: var(--text) !important;
-    font-size: 12.5px !important;
+    font-size: 13px !important;
     flex: 1 1 auto !important;
     min-width: 0 !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: unset !important;
+    line-height: 1.48 !important;
+    word-break: keep-all !important;
 }
 
 .daily-actions {
