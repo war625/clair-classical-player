@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/styles.css?v=20">
-    <link rel="stylesheet" href="/theme-redesign.css?v=44">
+    <link rel="stylesheet" href="/theme-redesign.css?v=45">
 </head>
 <body data-mobile-view="browse" data-source="youtube">
 <div class="ambient-glow"></div>
@@ -37,6 +37,7 @@
     </form>
 
     <div class="status-pills">
+        <button type="button" id="topbarFavBtn" class="btn-topbar-fav" title="보관함 열기 (즐겨찾기·최근·숨긴 영상)">♥ 보관함 <span id="topbarFavCount">0</span></button>
         <button type="button" id="topbarProfileBtn" class="btn-profile" title="별명 계정 설정·전환">👤 별명 설정</button>
         <button type="button" id="randomPickBtn" class="btn-random" title="검증된 명반·라디오 중 랜덤 1곡 즉시 재생">🎲 랜덤</button>
         <span id="quotaBadge" class="status-pill" title="YouTube search.list 일일 무료 할당량 (캐시 히트 시 차감되지 않습니다)">
@@ -503,6 +504,6 @@
 
 <audio id="directAudio" preload="none"></audio>
 <script src="https://www.youtube.com/iframe_api"></script>
-<script type="module" src="/app.js?v=48"></script>
+<script type="module" src="/app.js?v=49"></script>
 </body>
 </html>

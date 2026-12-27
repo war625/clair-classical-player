@@ -2258,3 +2258,56 @@ body[data-audio-mode="archive"] .audio-mode-badge {
 .btn-danger-ghost:hover {
     background: rgba(155, 28, 44, 0.08);
 }
+
+/* === 상단 보관함 바로가기 버튼 (YouTube · 라디오 · 명반 공통 노출) === */
+.btn-topbar-fav {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--accent);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 12.5px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.btn-topbar-fav:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+}
+
+.btn-topbar-fav.active {
+    background: var(--accent);
+    color: var(--accent-contrast);
+    border-color: var(--accent);
+}
+
+.btn-topbar-fav span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.btn-topbar-fav.active span {
+    background: rgba(255, 255, 255, 0.25);
+    color: #fff;
+}
+
+@media (max-width: 768px) {
+    .btn-topbar-fav {
+        display: none;
+    }
+}

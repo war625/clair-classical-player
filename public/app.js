@@ -157,6 +157,8 @@ const els = {
     subCountHidden: document.getElementById("subCountHidden"),
     clearHistoryBtn: document.getElementById("clearHistoryBtn"),
     clearHiddenBtn: document.getElementById("clearHiddenBtn"),
+    topbarFavBtn: document.getElementById("topbarFavBtn"),
+    topbarFavCount: document.getElementById("topbarFavCount"),
     topbarProfileBtn: document.getElementById("topbarProfileBtn"),
     syncStatusBtn: document.getElementById("syncStatusBtn"),
     syncModal: document.getElementById("syncModal"),
@@ -430,6 +432,7 @@ function bindEvents() {
                 fetchLatestFeed(false);
             }
             renderCatalog();
+            updateTopbarFavActive();
         });
     });
 
@@ -469,6 +472,9 @@ function bindEvents() {
         });
     });
 
+    if (els.topbarFavBtn) {
+        els.topbarFavBtn.addEventListener("click", openLibraryFromTopbar);
+    }
     if (els.topbarProfileBtn) {
         els.topbarProfileBtn.addEventListener("click", () => openSyncModal(""));
     }
@@ -833,6 +839,7 @@ function setSource(source) {
     if (isMobileViewport() && state.mobileView !== "browse") {
         setMobileView("browse");
     }
+    updateTopbarFavActive();
 }
 
 function updateNowPlayingSourcePill(source) {
@@ -951,12 +958,51 @@ function updateMobileBadges() {
     els.mobileFavBadge.hidden = state.favorites.length === 0;
 }
 
+function openLibraryFromTopbar() {
+    if (isMobileViewport()) {
+        setMobileView("favorites");
+        updateTopbarFavActive();
+        return;
+    }
+    if (state.activeTab === "FAVORITES") {
+        // 다시 누르면 직전 탐색 탭으로 복귀
+        if (state.activeSource === "radio") {
+            state.activeTab = "RADIO";
+        } else if (state.activeSource === "archive") {
+            state.activeTab = "ARCHIVE";
+        } else {
+            state.activeTab = state.lastBrowseTab || "COMPOSER";
+        }
+        document.querySelectorAll(".tab-btn").forEach((b) => {
+            b.classList.toggle("active", b.dataset.tab === state.activeTab);
+        });
+        renderCatalog();
+        updateTopbarFavActive();
+        return;
+    }
+    document.querySelectorAll(".tab-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === "FAVORITES");
+    });
+    state.activeTab = "FAVORITES";
+    renderCatalog();
+    updateTopbarFavActive();
+    els.librarySubTabs?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function updateTopbarFavActive() {
+    if (!els.topbarFavBtn) return;
+    const isFavOpen = state.activeTab === "FAVORITES" || (isMobileViewport() && state.mobileView === "favorites");
+    els.topbarFavBtn.classList.toggle("active", isFavOpen);
+}
+
 function updateLibraryCounts() {
     els.countFavorites.textContent = state.favorites.length;
     els.subCountFav.textContent = state.favorites.length;
     els.subCountHistory.textContent = state.history.length;
     if (els.subCountHidden) els.subCountHidden.textContent = state.hiddenVideos.length;
+    if (els.topbarFavCount) els.topbarFavCount.textContent = state.favorites.length;
     updateMobileBadges();
+    updateTopbarFavActive();
 }
 
 function updateCategoryCounts() {
