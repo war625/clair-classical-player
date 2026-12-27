@@ -1,4 +1,5 @@
 import { findById } from "./_catalogData.js";
+import { extractYouTubeCredits } from "./_credits.js";
 
 const YOUTUBE_BASE = "https://www.googleapis.com/youtube/v3";
 const VALID_ORDERS = new Set(["viewCount", "relevance", "date", "rating"]);
@@ -348,6 +349,7 @@ export default async function handler(req, res) {
         const likeCount = Number(stats.likeCount || 0);
         const pro = classifyChannel(channelTitle, title);
         const excluded = isAmateurOrNoise(title, durationSeconds, duration, pro.isVerifiedPro);
+        const credits = extractYouTubeCredits(title, channelTitle, snippet.description || "");
 
         return {
           videoId: item.id,
@@ -363,6 +365,9 @@ export default async function handler(req, res) {
           likeCount,
           isVerifiedPro: pro.isVerifiedPro,
           proBadge: pro.proBadge,
+          orchestra: credits.orchestra,
+          conductor: credits.conductor,
+          soloist: credits.soloist,
           _proScore: pro.proScore,
           _excluded: excluded
         };

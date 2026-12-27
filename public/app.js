@@ -1841,7 +1841,34 @@ function playTrack(track, index) {
     updatePlayPauseButtons();
     updateNowPlayingSourcePill("youtube");
     updateMediaSession(track.title, track.channelTitle, track.thumbnailUrl);
-    loadPlayingWikiInfo({ q: track.title, channel: track.channelTitle || "" });
+
+    // YouTube 연주자 / 오케스트라 / 지휘자 정보 카드 표시 (API 추가 호출 0회!)
+    const ytOrch = track.orchestra || "";
+    const ytCond = track.conductor || "";
+    const ytSolo = track.soloist || "";
+    const infoLines = [];
+    if (ytSolo) infoLines.push(`<div class="info-row-sub">연주자: ${escapeHtml(ytSolo)}</div>`);
+    if (ytOrch) infoLines.push(`<div class="info-row-sub">오케스트라: ${escapeHtml(ytOrch)}</div>`);
+    if (ytCond) infoLines.push(`<div class="info-row-sub">지휘: ${escapeHtml(ytCond)}</div>`);
+    if (infoLines.length > 0) {
+        if (track.channelTitle) {
+            const chLabel = track.proBadge ? `${track.channelTitle} · ${track.proBadge}` : track.channelTitle;
+            infoLines.push(`<div class="info-row-sub">채널: ${escapeHtml(chLabel)}</div>`);
+        }
+        els.infoCard.hidden = false;
+        els.infoCardLabel.textContent = "연주 정보 · YouTube";
+        els.refreshInfoBtn.hidden = true;
+        els.infoCardActions.hidden = true;
+        els.infoCardBody.innerHTML = infoLines.join("");
+    } else {
+        els.infoCard.hidden = true;
+    }
+
+    loadPlayingWikiInfo({
+        q: track.title,
+        performer: [ytSolo, ytCond].filter(Boolean).join(" "),
+        channel: [ytOrch, track.channelTitle].filter(Boolean).join(" ")
+    });
 
     if (state.ytReady && state.ytPlayer) {
         state.ytPlayer.loadVideoById(track.videoId);

@@ -1,3 +1,5 @@
+import { extractYouTubeCredits } from "./_credits.js";
+
 const YOUTUBE_BASE = "https://www.googleapis.com/youtube/v3";
 
 // 검증된 공식 클래식 채널의 업로드 재생목록(UU...) — search.list(100 units) 없이 1 unit/채널로 조회!
@@ -159,10 +161,13 @@ export default async function handler(req, res) {
         const viewCount = Number(stats.viewCount || 0);
         const likeCount = Number(stats.likeCount || 0);
         const meta = idToMeta.get(item.id);
+        const ytTitle = decodeHtml(snippet.title || "");
+        const ytChannel = decodeHtml(snippet.channelTitle || "");
+        const credits = extractYouTubeCredits(ytTitle, ytChannel, snippet.description || "");
         return {
           videoId: item.id,
-          title: decodeHtml(snippet.title || ""),
-          channelTitle: decodeHtml(snippet.channelTitle || ""),
+          title: ytTitle,
+          channelTitle: ytChannel,
           thumbnailUrl: pickThumbnail(snippet.thumbnails),
           publishedAt: snippet.publishedAt || "",
           durationIso,
@@ -173,6 +178,9 @@ export default async function handler(req, res) {
           likeCount,
           isVerifiedPro: true,
           proBadge: meta?.badge || "공식 채널",
+          orchestra: credits.orchestra,
+          conductor: credits.conductor,
+          soloist: credits.soloist,
           sourceId: meta?.sourceId || "",
           embeddable: status.embeddable !== false
         };
