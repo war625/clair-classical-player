@@ -185,8 +185,18 @@ export default async function handler(req, res) {
           embeddable: status.embeddable !== false
         };
       })
-      // 60초 미만 Shorts 및 임베드 불가 제외
-      .filter((t) => t.videoId && t.embeddable && (t.durationSeconds === 0 || t.durationSeconds >= 60))
+      // 2분(120초) 미만 Shorts·맛보기, 예고편/티저/미리듣기 및 임베드 불가 제외
+      .filter((t) => {
+        if (!t.videoId || !t.embeddable) return false;
+        if (t.durationSeconds > 0 && t.durationSeconds < 120) return false;
+        if (/\b(trailer|teaser|preview|excerpt|snippet|promo|sneak\s*peek|coming\s+soon|out\s+now|pre[\s-]?order|shorts)\b|예고편?|티저|미리\s*듣기|맛보기/i.test(t.title)) {
+          return false;
+        }
+        if (t.durationSeconds > 0 && t.durationSeconds < 180 && /\b(clip|highlight|sample)\b|하이라이트|발췌|클립/i.test(t.title)) {
+          return false;
+        }
+        return true;
+      })
       // 최신 업로드순 정렬 (최대 50곡)
       .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime())
       .slice(0, 50);

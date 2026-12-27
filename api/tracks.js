@@ -157,10 +157,22 @@ function classifyChannel(channelTitle, title, contextText = "") {
   return { isVerifiedPro: false, isTrustedClassicalChannel: false, proBadge: "", proScore: 0 };
 }
 
+// 예고편·티저·미리듣기·짧은 홍보 클립 제외 패턴 (공식 음반사 포함)
+const PREVIEW_TEASER_REGEX =
+  /\b(trailer|teaser|preview|excerpt|snippet|promo|promotional|sneak\s*peek|coming\s+soon|out\s+now|pre[\s-]?order|album\s+trailer|concert\s+trailer|short\s+version|shorts)\b|예고편?|티저|미리\s*듣기|맛보기|발매\s*예고/i;
+const SHORT_CLIP_REGEX =
+  /\b(clip|highlight|sample|teaser|trailer|excerpt|preview)\b|하이라이트|맛보기|발췌|클립/i;
+
 function isAmateurOrNoise(title, durationSeconds, durationFilter, pro, contextText = "") {
-  if (durationFilter === "any" && durationSeconds > 0 && durationSeconds < 60) {
-    return true; // Shorts 등 초단편 제외
+  // 짧은 맛보기/Shorts 기본 제외: "4분 이하"를 직접 고른 경우만 60초~4분 허용, 그 외에는 2분(120초) 미만 제외
+  if (durationSeconds > 0) {
+    if (durationFilter === "short" && durationSeconds < 60) return true;
+    if (durationFilter !== "short" && durationSeconds < 120) return true;
   }
+  // 공식 채널·일반 채널 모두 티저/예고편/맛보기 클립 제외
+  if (PREVIEW_TEASER_REGEX.test(title)) return true;
+  if (durationSeconds > 0 && durationSeconds < 180 && SHORT_CLIP_REGEX.test(title)) return true;
+
   const combined = `${title} ${contextText}`;
   if (pro?.isTrustedClassicalChannel) {
     // 검증된 클래식 공식 채널이라도 튜토리얼·리액션·숏츠는 제외
