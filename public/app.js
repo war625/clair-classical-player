@@ -30,6 +30,7 @@ const OFFICIAL_CHANNELS = [
 
 const FAVORITES_KEY = "clair_favorites_v1";
 const HIDDEN_VIDEOS_KEY = "clair_hidden_videos_v1";
+const SYNC_KEY_STORAGE = "clair_sync_key_v1";
 const THEME_KEY = "clair_theme_v1";
 const THEMES = [
     { id: "ivory", label: "아이보리", metaColor: "#f6f2eb" },
@@ -93,6 +94,13 @@ const state = {
     favorites: [],
     history: [],
     hiddenVideos: [],
+    syncConfigured: false,
+    syncAuthRequired: false,
+    syncStatus: "checking", // "checking" | "unconfigured" | "auth-needed" | "synced" | "error"
+    syncLastUpdatedAt: null,
+    syncLastPullAt: 0,
+    syncKey: "",
+    syncInFlight: false,
     lastSearchMeta: null,
     currentIndex: -1,
     currentTrack: null,
@@ -151,6 +159,15 @@ const els = {
     subCountHidden: document.getElementById("subCountHidden"),
     clearHistoryBtn: document.getElementById("clearHistoryBtn"),
     clearHiddenBtn: document.getElementById("clearHiddenBtn"),
+    syncStatusBtn: document.getElementById("syncStatusBtn"),
+    syncModal: document.getElementById("syncModal"),
+    syncModalStatus: document.getElementById("syncModalStatus"),
+    syncSetupGuide: document.getElementById("syncSetupGuide"),
+    syncAuthForm: document.getElementById("syncAuthForm"),
+    syncKeyField: document.getElementById("syncKeyField"),
+    syncKeyInput: document.getElementById("syncKeyInput"),
+    syncClearKeyBtn: document.getElementById("syncClearKeyBtn"),
+    syncNowBtn: document.getElementById("syncNowBtn"),
     catalogGrid: document.getElementById("catalogGrid"),
     suggestedWorksBar: document.getElementById("suggestedWorksBar"),
     favoritesEmpty: document.getElementById("favoritesEmpty"),
@@ -316,6 +333,9 @@ async function init() {
         if (document.visibilityState === "visible") {
             const today = getKstDateKey();
             if (today !== lastDailyCheckedDate) renderDailyBanner();
+            if (Date.now() - state.syncLastPullAt > 30000) {
+                pullServerSync({ mergeLocalIfNeeded: false, silent: true });
+            }
         }
     });
     renderTimeRecommendation();
@@ -327,6 +347,7 @@ async function init() {
     loadFavorites();
     loadHistory();
     loadHiddenVideos();
+    loadSyncKey();
     bindEvents();
     updateAutoSearchButton();
     updateMobileFilterSummary();
@@ -351,6 +372,9 @@ async function init() {
     updateApplyComboButton();
     els.resultsTitle.textContent = "원하는 조합이나 곡명을 선택해 검색하세요";
     els.resultsQuery.textContent = "작곡가·연주자·오케스트라·지휘자를 선택하거나 검색창에 곡명을 입력하세요. ✨ 최신 명연주 탭은 할당량 걱정 없이 바로 볼 수 있습니다.";
+
+    // 서버 동기화 상태 확인 (비동기·초기 화면 차단 없음)
+    pullServerSync({ mergeLocalIfNeeded: true, silent: true });
 }
 
 function renderPresets() {
@@ -429,13 +453,49 @@ function bindEvents() {
         writeStorageJson(HIDDEN_VIDEOS_KEY, []);
         updateLibraryCounts();
         renderCatalog();
+        pushSyncPatch({ clearHidden: true, hiddenVideos: [] });
         showUndoToast(`숨긴 영상 ${backup.length}개를 모두 복원했습니다.`, () => {
             state.hiddenVideos = backup;
             writeStorageJson(HIDDEN_VIDEOS_KEY, state.hiddenVideos);
             updateLibraryCounts();
             renderCatalog();
+            pushSyncPatch({ hiddenVideos: backup });
         });
     });
+
+    if (els.syncStatusBtn) {
+        els.syncStatusBtn.addEventListener("click", openSyncModal);
+    }
+    if (els.syncAuthForm) {
+        els.syncAuthForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            if (state.syncAuthRequired && els.syncKeyInput) {
+                const entered = els.syncKeyInput.value.trim();
+                saveSyncKey(entered);
+            }
+            if (els.syncNowBtn) {
+                els.syncNowBtn.disabled = true;
+                els.syncNowBtn.textContent = "동기화 중…";
+            }
+            try {
+                await pullServerSync({ mergeLocalIfNeeded: true, silent: false });
+            } finally {
+                if (els.syncNowBtn) {
+                    els.syncNowBtn.disabled = false;
+                    els.syncNowBtn.textContent = "지금 동기화";
+                }
+            }
+        });
+    }
+    if (els.syncClearKeyBtn) {
+        els.syncClearKeyBtn.addEventListener("click", () => {
+            saveSyncKey("");
+            if (els.syncKeyInput) els.syncKeyInput.value = "";
+            state.syncStatus = state.syncAuthRequired ? "auth-needed" : "checking";
+            updateSyncStatusUI();
+            renderSyncModalUI();
+        });
+    }
 
     els.undoToastBtn.addEventListener("click", () => {
         if (typeof undoToastAction === "function") {
@@ -953,6 +1013,7 @@ function hideYouTubeVideo(track) {
 
     state.hiddenVideos = [entry, ...state.hiddenVideos.filter((h) => h.videoId !== vid)];
     writeStorageJson(HIDDEN_VIDEOS_KEY, state.hiddenVideos);
+    pushSyncPatch({ hiddenVideos: [entry] });
 
     state.tracks = state.tracks.filter((t) => t.videoId !== vid);
     state.latestTracks = state.latestTracks.filter((t) => t.videoId !== vid);
@@ -978,6 +1039,7 @@ function hideYouTubeVideo(track) {
     showUndoToast("이 영상을 숨겼습니다. 다음부터 나오지 않습니다.", () => {
         state.hiddenVideos = state.hiddenVideos.filter((h) => h.videoId !== vid);
         writeStorageJson(HIDDEN_VIDEOS_KEY, state.hiddenVideos);
+        pushSyncPatch({ removedHiddenIds: [vid] });
         if (prevTracksIndex >= 0 && !state.tracks.some((t) => t.videoId === vid)) {
             const insertAt = Math.min(prevTracksIndex, state.tracks.length);
             state.tracks.splice(insertAt, 0, prevTrack);
@@ -1003,16 +1065,263 @@ function unhideYouTubeVideo(videoId) {
     if (!target) return;
     state.hiddenVideos = state.hiddenVideos.filter((h) => h.videoId !== videoId);
     writeStorageJson(HIDDEN_VIDEOS_KEY, state.hiddenVideos);
+    pushSyncPatch({ removedHiddenIds: [videoId] });
     updateLibraryCounts();
     if (state.activeTab === "FAVORITES") renderCatalog();
     showUndoToast("영상을 복원했습니다. 다음 검색부터 다시 표시됩니다.", () => {
         if (!getHiddenVideoIdSet().has(videoId)) {
             state.hiddenVideos = [target, ...state.hiddenVideos];
             writeStorageJson(HIDDEN_VIDEOS_KEY, state.hiddenVideos);
+            pushSyncPatch({ hiddenVideos: [target] });
             updateLibraryCounts();
             if (state.activeTab === "FAVORITES") renderCatalog();
         }
     });
+}
+
+// === 서버 동기화 (Upstash Redis · /api/sync) ===
+function loadSyncKey() {
+    try {
+        state.syncKey = localStorage.getItem(SYNC_KEY_STORAGE) || "";
+    } catch {
+        state.syncKey = "";
+    }
+}
+
+function saveSyncKey(val) {
+    state.syncKey = String(val || "").trim();
+    try {
+        if (state.syncKey) {
+            localStorage.setItem(SYNC_KEY_STORAGE, state.syncKey);
+        } else {
+            localStorage.removeItem(SYNC_KEY_STORAGE);
+        }
+    } catch {}
+}
+
+function buildSyncHeaders(withJson = false) {
+    const headers = {};
+    if (withJson) headers["Content-Type"] = "application/json";
+    if (state.syncKey) headers["x-sync-key"] = state.syncKey;
+    return headers;
+}
+
+function updateSyncStatusUI() {
+    if (!els.syncStatusBtn) return;
+    els.syncStatusBtn.classList.remove("is-synced", "is-auth-needed", "is-pending");
+    if (state.syncStatus === "synced") {
+        const rel = state.syncLastUpdatedAt ? ` · ${formatRelativeTime(state.syncLastUpdatedAt)}` : "";
+        els.syncStatusBtn.textContent = `☁️ 동기화됨${rel}`;
+        els.syncStatusBtn.classList.add("is-synced");
+    } else if (state.syncStatus === "auth-needed") {
+        els.syncStatusBtn.textContent = "🔒 암호 필요";
+        els.syncStatusBtn.classList.add("is-auth-needed");
+    } else if (state.syncStatus === "unconfigured") {
+        els.syncStatusBtn.textContent = "☁️ 기기 저장";
+        els.syncStatusBtn.classList.add("is-pending");
+    } else if (state.syncStatus === "error") {
+        els.syncStatusBtn.textContent = "☁️ 재시도";
+        els.syncStatusBtn.classList.add("is-auth-needed");
+    } else {
+        els.syncStatusBtn.textContent = "☁️ 동기화 확인…";
+    }
+}
+
+function renderSyncModalUI(extraError = "") {
+    if (!els.syncModalStatus) return;
+    els.syncModalStatus.classList.remove("ok", "warn");
+    if (extraError) {
+        els.syncModalStatus.textContent = extraError;
+        els.syncModalStatus.classList.add("warn");
+    } else if (state.syncStatus === "synced") {
+        const rel = state.syncLastUpdatedAt ? ` (최근: ${formatRelativeTime(state.syncLastUpdatedAt)})` : "";
+        els.syncModalStatus.textContent = `✅ 서버 연결 완료 · 자동 동기화 중${rel}`;
+        els.syncModalStatus.classList.add("ok");
+    } else if (state.syncStatus === "auth-needed") {
+        els.syncModalStatus.textContent = "🔒 Vercel에 설정한 동기화 암호(SYNC_PASS)를 입력해 주세요.";
+        els.syncModalStatus.classList.add("warn");
+    } else if (state.syncStatus === "unconfigured") {
+        els.syncModalStatus.textContent = "ℹ️ 아직 서버 저장소(Upstash Redis)가 연결되지 않았습니다. 현재는 이 기기에만 저장됩니다.";
+    } else if (state.syncStatus === "error") {
+        els.syncModalStatus.textContent = "⚠️ 서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+        els.syncModalStatus.classList.add("warn");
+    } else {
+        els.syncModalStatus.textContent = "서버 동기화 상태를 확인하는 중…";
+    }
+
+    if (els.syncSetupGuide) {
+        els.syncSetupGuide.hidden = state.syncConfigured;
+    }
+    if (els.syncKeyField) {
+        els.syncKeyField.hidden = !state.syncAuthRequired;
+    }
+    if (els.syncKeyInput && state.syncKey) {
+        els.syncKeyInput.value = state.syncKey;
+    }
+    if (els.syncClearKeyBtn) {
+        els.syncClearKeyBtn.hidden = !state.syncAuthRequired || !state.syncKey;
+    }
+    if (els.syncNowBtn) {
+        els.syncNowBtn.hidden = !state.syncConfigured;
+    }
+}
+
+function openSyncModal() {
+    if (!els.syncModal) return;
+    renderSyncModalUI();
+    els.syncModal.hidden = false;
+    if (state.syncStatus === "checking" || state.syncStatus === "unconfigured") {
+        pullServerSync({ mergeLocalIfNeeded: false, silent: true }).then(() => {
+            renderSyncModalUI();
+        });
+    }
+}
+
+function applyServerSyncDoc(doc) {
+    if (!doc || typeof doc !== "object") return;
+    const nextHidden = Array.isArray(doc.hiddenVideos) ? doc.hiddenVideos : [];
+    const nextFavs = Array.isArray(doc.favorites) ? doc.favorites : [];
+    const nextCustom = Array.isArray(doc.customArtists) ? doc.customArtists : [];
+
+    state.hiddenVideos = nextHidden;
+    state.favorites = nextFavs;
+    state.customArtists = nextCustom;
+    state.syncLastUpdatedAt = doc.updatedAt || new Date().toISOString();
+
+    writeStorageJson(HIDDEN_VIDEOS_KEY, state.hiddenVideos);
+    writeStorageJson(FAVORITES_KEY, state.favorites);
+    writeStorageJson(CUSTOM_ARTISTS_KEY, state.customArtists);
+
+    const hiddenSet = getHiddenVideoIdSet();
+    if (state.tracks.length > 0 && hiddenSet.size > 0) {
+        const filtered = state.tracks.filter((t) => !hiddenSet.has(t.videoId));
+        if (filtered.length !== state.tracks.length) {
+            state.tracks = filtered;
+            if (state.currentTrack) {
+                state.currentIndex = state.tracks.findIndex((t) => t.videoId === state.currentTrack.videoId);
+            }
+            refreshSearchResultsHeader();
+            renderTrackList();
+        }
+    }
+
+    updateLibraryCounts();
+    updateCategoryCounts();
+    updateNowPlayingFavButton();
+    updateTransportButtons();
+    if (state.activeTab === "LATEST") renderLatestTrackList();
+    if (state.activeTab === "FAVORITES" || ["COMPOSER", "SOLOIST", "ORCHESTRA", "CONDUCTOR"].includes(state.activeTab)) {
+        renderCatalog();
+    }
+}
+
+function hasLocalUnsyncedItems(serverDoc) {
+    const srvHidden = new Set((serverDoc?.hiddenVideos || []).map((x) => x.videoId));
+    const srvFavs = new Set((serverDoc?.favorites || []).map((x) => x.videoId));
+    const srvCustom = new Set((serverDoc?.customArtists || []).map((x) => x.id));
+    return (
+        state.hiddenVideos.some((x) => !srvHidden.has(x.videoId)) ||
+        state.favorites.some((x) => !srvFavs.has(x.videoId)) ||
+        state.customArtists.some((x) => !srvCustom.has(x.id))
+    );
+}
+
+async function pullServerSync({ mergeLocalIfNeeded = false, silent = true } = {}) {
+    if (state.syncInFlight) return;
+    state.syncInFlight = true;
+    state.syncLastPullAt = Date.now();
+    try {
+        const res = await fetch("/api/sync", {
+            method: "GET",
+            headers: buildSyncHeaders(false),
+            cache: "no-store"
+        });
+        const payload = await res.json().catch(() => ({}));
+        state.syncConfigured = Boolean(payload.configured);
+        state.syncAuthRequired = Boolean(payload.authRequired);
+
+        if (!state.syncConfigured) {
+            state.syncStatus = "unconfigured";
+            updateSyncStatusUI();
+            if (!silent) renderSyncModalUI();
+            return;
+        }
+
+        if (res.status === 401) {
+            state.syncStatus = "auth-needed";
+            updateSyncStatusUI();
+            if (!silent) renderSyncModalUI(payload.error || "동기화 암호가 일치하지 않습니다.");
+            return;
+        }
+
+        if (!res.ok) {
+            state.syncStatus = "error";
+            updateSyncStatusUI();
+            if (!silent) renderSyncModalUI(payload.error || "서버 동기화에 실패했습니다.");
+            return;
+        }
+
+        const serverDoc = payload.data || { hiddenVideos: [], favorites: [], customArtists: [] };
+        if (mergeLocalIfNeeded && hasLocalUnsyncedItems(serverDoc)) {
+            const mergeRes = await fetch("/api/sync", {
+                method: "POST",
+                headers: buildSyncHeaders(true),
+                body: JSON.stringify({
+                    hiddenVideos: state.hiddenVideos,
+                    favorites: state.favorites,
+                    customArtists: state.customArtists
+                })
+            });
+            const mergePayload = await mergeRes.json().catch(() => ({}));
+            if (mergeRes.ok && mergePayload.data) {
+                applyServerSyncDoc(mergePayload.data);
+            } else {
+                applyServerSyncDoc(serverDoc);
+            }
+        } else {
+            applyServerSyncDoc(serverDoc);
+        }
+
+        state.syncStatus = "synced";
+        updateSyncStatusUI();
+        if (!silent) {
+            renderSyncModalUI();
+            showUndoToast("서버와 동기화되었습니다.", null);
+        }
+    } catch {
+        state.syncStatus = "error";
+        updateSyncStatusUI();
+        if (!silent) renderSyncModalUI("네트워크 오류로 동기화하지 못했습니다.");
+    } finally {
+        state.syncInFlight = false;
+    }
+}
+
+async function pushSyncPatch(patch) {
+    if (!state.syncConfigured || state.syncStatus === "auth-needed" || state.syncStatus === "unconfigured") {
+        return;
+    }
+    try {
+        const res = await fetch("/api/sync", {
+            method: "POST",
+            headers: buildSyncHeaders(true),
+            body: JSON.stringify(patch)
+        });
+        if (res.status === 401) {
+            state.syncAuthRequired = true;
+            state.syncStatus = "auth-needed";
+            updateSyncStatusUI();
+            return;
+        }
+        const payload = await res.json().catch(() => ({}));
+        if (res.ok && payload.data) {
+            state.syncLastUpdatedAt = payload.data.updatedAt || new Date().toISOString();
+            state.syncStatus = "synced";
+            updateSyncStatusUI();
+        }
+    } catch {
+        // Keep local change intact even if offline
+    }
 }
 
 function recordHistory(track) {
@@ -1167,6 +1476,7 @@ function handleAddCustomArtist(e) {
 
     state.customArtists.unshift(item);
     writeStorageJson(CUSTOM_ARTISTS_KEY, state.customArtists);
+    pushSyncPatch({ customArtists: [item] });
     updateCategoryCounts();
     closeModal("addArtistModal");
 
@@ -1189,6 +1499,7 @@ function handleAddCustomArtist(e) {
 function deleteCustomArtist(id) {
     state.customArtists = state.customArtists.filter((a) => a.id !== id);
     writeStorageJson(CUSTOM_ARTISTS_KEY, state.customArtists);
+    pushSyncPatch({ removedCustomIds: [id] });
     for (const key of ["composer", "soloist", "orchestra", "conductor"]) {
         if (state.selected[key] && state.selected[key].id === id) {
             state.selected[key] = null;
@@ -2982,8 +3293,9 @@ function toggleFavorite(track) {
     const exists = state.favorites.some((f) => f.videoId === track.videoId);
     if (exists) {
         state.favorites = state.favorites.filter((f) => f.videoId !== track.videoId);
+        pushSyncPatch({ removedFavoriteIds: [track.videoId] });
     } else {
-        state.favorites.unshift({
+        const entry = {
             videoId: track.videoId,
             source: track.source || "youtube",
             streamUrl: track.streamUrl || "",
@@ -2997,7 +3309,9 @@ function toggleFavorite(track) {
             viewCount: track.viewCount || 0,
             viewCountFormatted: track.viewCountFormatted || "",
             savedAt: new Date().toISOString()
-        });
+        };
+        state.favorites.unshift(entry);
+        pushSyncPatch({ favorites: [entry] });
     }
     writeStorageJson(FAVORITES_KEY, state.favorites);
     updateLibraryCounts();

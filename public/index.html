@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/styles.css?v=20">
-    <link rel="stylesheet" href="/theme-redesign.css?v=42">
+    <link rel="stylesheet" href="/theme-redesign.css?v=43">
 </head>
 <body data-mobile-view="browse" data-source="youtube">
 <div class="ambient-glow"></div>
@@ -155,6 +155,7 @@
             </div>
             <button type="button" id="clearHistoryBtn" class="btn-ghost btn-xs" hidden>기록 비우기</button>
             <button type="button" id="clearHiddenBtn" class="btn-ghost btn-xs" hidden>전체 복원</button>
+            <button type="button" id="syncStatusBtn" class="sync-status-btn" title="숨김·즐겨찾기·나만의 음악가 서버 동기화">☁️ 서버 동기화</button>
         </div>
 
         <div id="suggestedWorksBar" class="suggested-works" hidden></div>
@@ -443,6 +444,39 @@
     </div>
 </div>
 
+<!-- 바텀시트 모달: 서버 동기화 설정 (Upstash Redis) -->
+<div id="syncModal" class="sheet-backdrop" hidden>
+    <div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+            <h3 id="syncModalTitle">☁️ 서버 동기화</h3>
+            <button type="button" class="sheet-close" data-close-modal="syncModal" aria-label="닫기">×</button>
+        </div>
+        <div class="sheet-body">
+            <p id="syncModalStatus" class="sync-modal-status">상태를 확인하는 중…</p>
+            <p class="field-hint" style="font-size:12.5px;">숨긴 영상, 즐겨찾기, 나만의 음악가를 서버에 저장해 PC·아이폰·안드로이드 APK에서 함께 사용합니다.</p>
+            <div id="syncSetupGuide" class="sync-setup-guide" hidden>
+                <strong>연결 방법 (무료 · 1회만 설정)</strong>
+                <ol>
+                    <li>Vercel 대시보드 → 프로젝트 → <strong>Storage</strong> → <strong>Upstash Redis</strong> 무료 생성 후 연결</li>
+                    <li>선택 사항: Settings → Environment Variables에 <strong>SYNC_PASS</strong> (개인 암호) 추가</li>
+                    <li><strong>Redeploy</strong> 하면 자동 활성화됩니다.</li>
+                </ol>
+            </div>
+            <form id="syncAuthForm" autocomplete="off">
+                <div id="syncKeyField" class="field-group" hidden>
+                    <label class="field-label" for="syncKeyInput">동기화 암호 (SYNC_PASS)</label>
+                    <input id="syncKeyInput" type="password" placeholder="Vercel에 설정한 암호 입력" autocomplete="current-password">
+                </div>
+                <div class="sheet-actions sync-sheet-actions">
+                    <button type="button" id="syncClearKeyBtn" class="btn-ghost sheet-btn" hidden>암호 지우기</button>
+                    <button type="submit" id="syncNowBtn" class="btn-primary sheet-btn">지금 동기화</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <!-- 영상 숨기기 실행 취소 토스트 -->
 <div id="undoToast" class="undo-toast" role="status" aria-live="polite" hidden>
     <span id="undoToastText"></span>
@@ -451,6 +485,6 @@
 
 <audio id="directAudio" preload="none"></audio>
 <script src="https://www.youtube.com/iframe_api"></script>
-<script type="module" src="/app.js?v=44"></script>
+<script type="module" src="/app.js?v=45"></script>
 </body>
 </html>
