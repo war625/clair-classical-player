@@ -167,6 +167,7 @@ const els = {
     syncKeyField: document.getElementById("syncKeyField"),
     syncKeyInput: document.getElementById("syncKeyInput"),
     syncClearKeyBtn: document.getElementById("syncClearKeyBtn"),
+    syncLocalOnlyBtn: document.getElementById("syncLocalOnlyBtn"),
     syncNowBtn: document.getElementById("syncNowBtn"),
     catalogGrid: document.getElementById("catalogGrid"),
     suggestedWorksBar: document.getElementById("suggestedWorksBar"),
@@ -448,23 +449,25 @@ function bindEvents() {
 
     els.clearHiddenBtn.addEventListener("click", () => {
         if (state.hiddenVideos.length === 0) return;
-        const backup = [...state.hiddenVideos];
-        state.hiddenVideos = [];
-        writeStorageJson(HIDDEN_VIDEOS_KEY, []);
-        updateLibraryCounts();
-        renderCatalog();
-        pushSyncPatch({ clearHidden: true, hiddenVideos: [] });
-        showUndoToast(`숨긴 영상 ${backup.length}개를 모두 복원했습니다.`, () => {
-            state.hiddenVideos = backup;
-            writeStorageJson(HIDDEN_VIDEOS_KEY, state.hiddenVideos);
+        ensureSyncAuthOrPrompt("숨긴 영상 전체 복원", () => {
+            const backup = [...state.hiddenVideos];
+            state.hiddenVideos = [];
+            writeStorageJson(HIDDEN_VIDEOS_KEY, []);
             updateLibraryCounts();
             renderCatalog();
-            pushSyncPatch({ hiddenVideos: backup });
+            pushSyncPatch({ clearHidden: true, hiddenVideos: [] });
+            showUndoToast(`숨긴 영상 ${backup.length}개를 모두 복원했습니다.`, () => {
+                state.hiddenVideos = backup;
+                writeStorageJson(HIDDEN_VIDEOS_KEY, state.hiddenVideos);
+                updateLibraryCounts();
+                renderCatalog();
+                pushSyncPatch({ hiddenVideos: backup });
+            });
         });
     });
 
     if (els.syncStatusBtn) {
-        els.syncStatusBtn.addEventListener("click", openSyncModal);
+        els.syncStatusBtn.addEventListener("click", () => openSyncModal(""));
     }
     if (els.syncAuthForm) {
         els.syncAuthForm.addEventListener("submit", async (e) => {
@@ -475,16 +478,31 @@ function bindEvents() {
             }
             if (els.syncNowBtn) {
                 els.syncNowBtn.disabled = true;
-                els.syncNowBtn.textContent = "동기화 중…";
+                els.syncNowBtn.textContent = "확인 중…";
             }
             try {
                 await pullServerSync({ mergeLocalIfNeeded: true, silent: false });
+                if (state.syncStatus === "synced" && pendingSyncAction) {
+                    const pending = pendingSyncAction;
+                    pendingSyncAction = null;
+                    closeModal("syncModal");
+                    pending.run();
+                }
             } finally {
                 if (els.syncNowBtn) {
                     els.syncNowBtn.disabled = false;
-                    els.syncNowBtn.textContent = "지금 동기화";
+                    els.syncNowBtn.textContent = pendingSyncAction ? "확인 후 저장·동기화" : "지금 동기화";
                 }
             }
+        });
+    }
+    if (els.syncLocalOnlyBtn) {
+        els.syncLocalOnlyBtn.addEventListener("click", () => {
+            if (!pendingSyncAction) return;
+            const pending = pendingSyncAction;
+            pendingSyncAction = null;
+            closeModal("syncModal");
+            pending.run();
         });
     }
     if (els.syncClearKeyBtn) {
@@ -609,11 +627,17 @@ function bindEvents() {
 
     // 모달 닫기 (버튼 & 배경 클릭)
     document.querySelectorAll("[data-close-modal]").forEach((btn) => {
-        btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
+        btn.addEventListener("click", () => {
+            if (btn.dataset.closeModal === "syncModal") pendingSyncAction = null;
+            closeModal(btn.dataset.closeModal);
+        });
     });
     document.querySelectorAll(".sheet-backdrop").forEach((backdrop) => {
         backdrop.addEventListener("click", (e) => {
-            if (e.target === backdrop) backdrop.hidden = true;
+            if (e.target === backdrop) {
+                if (backdrop.id === "syncModal") pendingSyncAction = null;
+                backdrop.hidden = true;
+            }
         });
     });
 
@@ -996,6 +1020,14 @@ function hideYouTubeVideo(track) {
     const vid = track.videoId;
     if (getHiddenVideoIdSet().has(vid)) return;
 
+    ensureSyncAuthOrPrompt("영상 숨기기", () => {
+        if (getHiddenVideoIdSet().has(vid)) return;
+        applyHideYouTubeVideo(track);
+    });
+}
+
+function applyHideYouTubeVideo(track) {
+    const vid = track.videoId;
     const entry = {
         videoId: vid,
         title: track.title || "",
@@ -1063,23 +1095,38 @@ function hideYouTubeVideo(track) {
 function unhideYouTubeVideo(videoId) {
     const target = state.hiddenVideos.find((h) => h.videoId === videoId);
     if (!target) return;
-    state.hiddenVideos = state.hiddenVideos.filter((h) => h.videoId !== videoId);
-    writeStorageJson(HIDDEN_VIDEOS_KEY, state.hiddenVideos);
-    pushSyncPatch({ removedHiddenIds: [videoId] });
-    updateLibraryCounts();
-    if (state.activeTab === "FAVORITES") renderCatalog();
-    showUndoToast("영상을 복원했습니다. 다음 검색부터 다시 표시됩니다.", () => {
-        if (!getHiddenVideoIdSet().has(videoId)) {
-            state.hiddenVideos = [target, ...state.hiddenVideos];
-            writeStorageJson(HIDDEN_VIDEOS_KEY, state.hiddenVideos);
-            pushSyncPatch({ hiddenVideos: [target] });
-            updateLibraryCounts();
-            if (state.activeTab === "FAVORITES") renderCatalog();
-        }
+    ensureSyncAuthOrPrompt("영상 복원", () => {
+        const current = state.hiddenVideos.find((h) => h.videoId === videoId);
+        if (!current) return;
+        state.hiddenVideos = state.hiddenVideos.filter((h) => h.videoId !== videoId);
+        writeStorageJson(HIDDEN_VIDEOS_KEY, state.hiddenVideos);
+        pushSyncPatch({ removedHiddenIds: [videoId] });
+        updateLibraryCounts();
+        if (state.activeTab === "FAVORITES") renderCatalog();
+        showUndoToast("영상을 복원했습니다. 다음 검색부터 다시 표시됩니다.", () => {
+            if (!getHiddenVideoIdSet().has(videoId)) {
+                state.hiddenVideos = [current, ...state.hiddenVideos];
+                writeStorageJson(HIDDEN_VIDEOS_KEY, state.hiddenVideos);
+                pushSyncPatch({ hiddenVideos: [current] });
+                updateLibraryCounts();
+                if (state.activeTab === "FAVORITES") renderCatalog();
+            }
+        });
     });
 }
 
 // === 서버 동기화 (Upstash Redis · /api/sync) ===
+let pendingSyncAction = null;
+
+function ensureSyncAuthOrPrompt(actionLabel, runFn) {
+    if (state.syncConfigured && state.syncAuthRequired && state.syncStatus === "auth-needed") {
+        pendingSyncAction = { label: actionLabel, run: runFn };
+        openSyncModal(actionLabel);
+        return false;
+    }
+    runFn();
+    return true;
+}
 function loadSyncKey() {
     try {
         state.syncKey = localStorage.getItem(SYNC_KEY_STORAGE) || "";
@@ -1138,7 +1185,9 @@ function renderSyncModalUI(extraError = "") {
         els.syncModalStatus.textContent = `✅ 서버 연결 완료 · 자동 동기화 중${rel}`;
         els.syncModalStatus.classList.add("ok");
     } else if (state.syncStatus === "auth-needed") {
-        els.syncModalStatus.textContent = "🔒 Vercel에 설정한 동기화 암호(SYNC_PASS)를 입력해 주세요.";
+        els.syncModalStatus.textContent = pendingSyncAction
+            ? `🔒 '${pendingSyncAction.label}'을(를) 서버에 저장하려면 동기화 암호를 입력해 주세요.`
+            : "🔒 Vercel에 설정한 동기화 암호(SYNC_PASS)를 입력해 주세요.";
         els.syncModalStatus.classList.add("warn");
     } else if (state.syncStatus === "unconfigured") {
         els.syncModalStatus.textContent = "ℹ️ 아직 서버 저장소(Upstash Redis)가 연결되지 않았습니다. 현재는 이 기기에만 저장됩니다.";
@@ -1159,17 +1208,25 @@ function renderSyncModalUI(extraError = "") {
         els.syncKeyInput.value = state.syncKey;
     }
     if (els.syncClearKeyBtn) {
-        els.syncClearKeyBtn.hidden = !state.syncAuthRequired || !state.syncKey;
+        els.syncClearKeyBtn.hidden = Boolean(pendingSyncAction) || !state.syncAuthRequired || !state.syncKey;
+    }
+    if (els.syncLocalOnlyBtn) {
+        els.syncLocalOnlyBtn.hidden = !pendingSyncAction;
     }
     if (els.syncNowBtn) {
         els.syncNowBtn.hidden = !state.syncConfigured;
+        els.syncNowBtn.textContent = pendingSyncAction ? "확인 후 저장·동기화" : "지금 동기화";
     }
 }
 
-function openSyncModal() {
+function openSyncModal(actionLabel = "") {
     if (!els.syncModal) return;
+    if (!actionLabel) pendingSyncAction = null;
     renderSyncModalUI();
     els.syncModal.hidden = false;
+    if (state.syncAuthRequired && state.syncStatus === "auth-needed" && els.syncKeyInput) {
+        setTimeout(() => els.syncKeyInput.focus(), 60);
+    }
     if (state.syncStatus === "checking" || state.syncStatus === "unconfigured") {
         pullServerSync({ mergeLocalIfNeeded: false, silent: true }).then(() => {
             renderSyncModalUI();
@@ -1474,40 +1531,45 @@ function handleAddCustomArtist(e) {
         isCustom: true
     };
 
-    state.customArtists.unshift(item);
-    writeStorageJson(CUSTOM_ARTISTS_KEY, state.customArtists);
-    pushSyncPatch({ customArtists: [item] });
-    updateCategoryCounts();
-    closeModal("addArtistModal");
+    const commit = () => {
+        state.customArtists.unshift(item);
+        writeStorageJson(CUSTOM_ARTISTS_KEY, state.customArtists);
+        pushSyncPatch({ customArtists: [item] });
+        updateCategoryCounts();
 
-    // 해당 탭으로 이동해 바로 선택 & 검색!
-    state.activeTab = category;
-    state.lastBrowseTab = category;
-    document.querySelectorAll(".tab-btn").forEach((b) => {
-        b.classList.toggle("active", b.dataset.tab === category);
-    });
-    state.selected[category.toLowerCase()] = item;
-    state.catalogFilter = "";
-    els.catalogFilterInput.value = "";
-    els.catalogFilterClear.hidden = true;
-    renderSelectedChips();
-    renderCatalog();
-    fetchTracks(false);
-    if (isMobileViewport()) setMobileView("tracks");
+        // 해당 탭으로 이동해 바로 선택 & 검색!
+        state.activeTab = category;
+        state.lastBrowseTab = category;
+        document.querySelectorAll(".tab-btn").forEach((b) => {
+            b.classList.toggle("active", b.dataset.tab === category);
+        });
+        state.selected[category.toLowerCase()] = item;
+        state.catalogFilter = "";
+        els.catalogFilterInput.value = "";
+        els.catalogFilterClear.hidden = true;
+        renderSelectedChips();
+        renderCatalog();
+        fetchTracks(false);
+        if (isMobileViewport()) setMobileView("tracks");
+    };
+    closeModal("addArtistModal");
+    ensureSyncAuthOrPrompt("나만의 음악가 추가", commit);
 }
 
 function deleteCustomArtist(id) {
-    state.customArtists = state.customArtists.filter((a) => a.id !== id);
-    writeStorageJson(CUSTOM_ARTISTS_KEY, state.customArtists);
-    pushSyncPatch({ removedCustomIds: [id] });
-    for (const key of ["composer", "soloist", "orchestra", "conductor"]) {
-        if (state.selected[key] && state.selected[key].id === id) {
-            state.selected[key] = null;
+    ensureSyncAuthOrPrompt("나만의 음악가 삭제", () => {
+        state.customArtists = state.customArtists.filter((a) => a.id !== id);
+        writeStorageJson(CUSTOM_ARTISTS_KEY, state.customArtists);
+        pushSyncPatch({ removedCustomIds: [id] });
+        for (const key of ["composer", "soloist", "orchestra", "conductor"]) {
+            if (state.selected[key] && state.selected[key].id === id) {
+                state.selected[key] = null;
+            }
         }
-    }
-    updateCategoryCounts();
-    renderSelectedChips();
-    renderCatalog();
+        updateCategoryCounts();
+        renderSelectedChips();
+        renderCatalog();
+    });
 }
 
 function updateMobileFilterSummary() {
@@ -3290,35 +3352,37 @@ function updateNowPlayingFavButton() {
 }
 
 function toggleFavorite(track) {
-    const exists = state.favorites.some((f) => f.videoId === track.videoId);
-    if (exists) {
-        state.favorites = state.favorites.filter((f) => f.videoId !== track.videoId);
-        pushSyncPatch({ removedFavoriteIds: [track.videoId] });
-    } else {
-        const entry = {
-            videoId: track.videoId,
-            source: track.source || "youtube",
-            streamUrl: track.streamUrl || "",
-            albumId: track.albumId || "",
-            radioId: track.radioId || "",
-            title: track.title,
-            channelTitle: track.channelTitle || "",
-            thumbnailUrl: track.thumbnailUrl || "",
-            durationFormatted: track.durationFormatted || "",
-            durationSeconds: track.durationSeconds || 0,
-            viewCount: track.viewCount || 0,
-            viewCountFormatted: track.viewCountFormatted || "",
-            savedAt: new Date().toISOString()
-        };
-        state.favorites.unshift(entry);
-        pushSyncPatch({ favorites: [entry] });
-    }
-    writeStorageJson(FAVORITES_KEY, state.favorites);
-    updateLibraryCounts();
-    updateNowPlayingFavButton();
-    renderTrackList();
-    if (state.activeTab === "LATEST") renderLatestTrackList();
-    if (state.activeTab === "FAVORITES") renderCatalog();
+    ensureSyncAuthOrPrompt("보관함 저장", () => {
+        const exists = state.favorites.some((f) => f.videoId === track.videoId);
+        if (exists) {
+            state.favorites = state.favorites.filter((f) => f.videoId !== track.videoId);
+            pushSyncPatch({ removedFavoriteIds: [track.videoId] });
+        } else {
+            const entry = {
+                videoId: track.videoId,
+                source: track.source || "youtube",
+                streamUrl: track.streamUrl || "",
+                albumId: track.albumId || "",
+                radioId: track.radioId || "",
+                title: track.title,
+                channelTitle: track.channelTitle || "",
+                thumbnailUrl: track.thumbnailUrl || "",
+                durationFormatted: track.durationFormatted || "",
+                durationSeconds: track.durationSeconds || 0,
+                viewCount: track.viewCount || 0,
+                viewCountFormatted: track.viewCountFormatted || "",
+                savedAt: new Date().toISOString()
+            };
+            state.favorites.unshift(entry);
+            pushSyncPatch({ favorites: [entry] });
+        }
+        writeStorageJson(FAVORITES_KEY, state.favorites);
+        updateLibraryCounts();
+        updateNowPlayingFavButton();
+        renderTrackList();
+        if (state.activeTab === "LATEST") renderLatestTrackList();
+        if (state.activeTab === "FAVORITES") renderCatalog();
+    });
 }
 
 function formatRelativeTime(iso) {

@@ -469,6 +469,7 @@
                     <input id="syncKeyInput" type="password" placeholder="Vercel에 설정한 암호 입력" autocomplete="current-password">
                 </div>
                 <div class="sheet-actions sync-sheet-actions">
+                    <button type="button" id="syncLocalOnlyBtn" class="btn-ghost sheet-btn" hidden>이 기기에만 저장</button>
                     <button type="button" id="syncClearKeyBtn" class="btn-ghost sheet-btn" hidden>암호 지우기</button>
                     <button type="submit" id="syncNowBtn" class="btn-primary sheet-btn">지금 동기화</button>
                 </div>
@@ -485,6 +486,6 @@
 
 <audio id="directAudio" preload="none"></audio>
 <script src="https://www.youtube.com/iframe_api"></script>
-<script type="module" src="/app.js?v=45"></script>
+<script type="module" src="/app.js?v=46"></script>
 </body>
 </html>
