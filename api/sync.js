@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 
-const REDIS_KEY = "clair:user_data:v1";
+const LEGACY_REDIS_KEY = "clair:user_data:v1";
+const PROFILE_KEY_PREFIX = "clair:profile:v1:";
 const MAX_HIDDEN = 500;
 const MAX_FAVORITES = 500;
 const MAX_CUSTOM = 200;
@@ -8,20 +9,27 @@ const MAX_CUSTOM = 200;
 function getRedisConfig() {
     const url = (process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || "").trim().replace(/\/+$/, "");
     const token = (process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || "").trim();
-    const syncPass = (process.env.SYNC_PASS || "").trim();
     return {
         configured: Boolean(url && token),
         url,
-        token,
-        syncPass
+        token
     };
 }
 
-function safeEqual(a, b) {
-    const bufA = Buffer.from(String(a || ""), "utf8");
-    const bufB = Buffer.from(String(b || ""), "utf8");
-    if (bufA.length !== bufB.length) return false;
-    return crypto.timingSafeEqual(bufA, bufB);
+function cleanNickname(raw) {
+    if (typeof raw !== "string") return "";
+    const cleaned = raw.normalize("NFKC").replace(/[\u0000-\u001F\u007F]/g, "").replace(/\s+/g, " ").trim();
+    return cleaned.slice(0, 20);
+}
+
+function makeProfileId(nickname) {
+    const norm = cleanNickname(nickname).toLowerCase();
+    if (!norm) return "";
+    return crypto.createHash("sha256").update(`clair:${norm}`).digest("hex").slice(0, 24);
+}
+
+function profileRedisKey(profileId) {
+    return `${PROFILE_KEY_PREFIX}${profileId}`;
 }
 
 async function redisCommand(cfg, commandArgs) {
@@ -111,12 +119,14 @@ function sanitizeCustomArtist(item) {
     };
 }
 
-function normalizeDoc(raw) {
+function normalizeDoc(raw, fallbackNickname = "") {
     const obj = raw && typeof raw === "object" ? raw : {};
     return {
+        nickname: cleanNickname(obj.nickname) || cleanNickname(fallbackNickname),
         hiddenVideos: Array.isArray(obj.hiddenVideos) ? obj.hiddenVideos.map(sanitizeHidden).filter(Boolean).slice(0, MAX_HIDDEN) : [],
         favorites: Array.isArray(obj.favorites) ? obj.favorites.map(sanitizeFavorite).filter(Boolean).slice(0, MAX_FAVORITES) : [],
         customArtists: Array.isArray(obj.customArtists) ? obj.customArtists.map(sanitizeCustomArtist).filter(Boolean).slice(0, MAX_CUSTOM) : [],
+        createdAt: str(obj.createdAt, 40) || new Date().toISOString(),
         updatedAt: str(obj.updatedAt, 40) || new Date().toISOString()
     };
 }
@@ -151,16 +161,27 @@ function mergeById(existingList, incomingList, removedIds, idField, dateField, l
     return out.slice(0, limit);
 }
 
-async function readDoc(cfg) {
-    const raw = await redisCommand(cfg, ["GET", REDIS_KEY]);
-    if (!raw) {
-        return { hiddenVideos: [], favorites: [], customArtists: [], updatedAt: null };
-    }
+async function readJsonKey(cfg, key) {
+    const raw = await redisCommand(cfg, ["GET", key]);
+    if (!raw) return null;
     try {
-        return normalizeDoc(JSON.parse(raw));
+        return JSON.parse(raw);
     } catch {
-        return { hiddenVideos: [], favorites: [], customArtists: [], updatedAt: null };
+        return null;
     }
+}
+
+async function checkLegacyHasData(cfg) {
+    const legacy = await readJsonKey(cfg, LEGACY_REDIS_KEY);
+    if (!legacy || typeof legacy !== "object") return { hasLegacyData: false, counts: { hidden: 0, favorites: 0, custom: 0 } };
+    const doc = normalizeDoc(legacy, "");
+    const counts = {
+        hidden: doc.hiddenVideos.length,
+        favorites: doc.favorites.length,
+        custom: doc.customArtists.length
+    };
+    const hasLegacyData = counts.hidden + counts.favorites + counts.custom > 0;
+    return { hasLegacyData, counts, doc: hasLegacyData ? doc : null };
 }
 
 export default async function handler(req, res) {
@@ -171,35 +192,50 @@ export default async function handler(req, res) {
         if (req.method === "GET") {
             return res.status(200).json({
                 configured: false,
-                authRequired: Boolean(cfg.syncPass),
+                profile: null,
                 data: null,
                 message: "Upstash Redis가 아직 연결되지 않았습니다."
             });
         }
         return res.status(503).json({
             configured: false,
-            error: "Upstash Redis가 아직 연결되지 않았습니다. Vercel 대시보드 Storage에서 Upstash Redis를 연결한 뒤 재배포해 주세요."
+            error: "Upstash Redis가 아직 연결되지 않았습니다."
         });
-    }
-
-    if (cfg.syncPass) {
-        const provided = req.headers["x-sync-key"] || "";
-        if (!safeEqual(provided, cfg.syncPass)) {
-            return res.status(401).json({
-                configured: true,
-                authRequired: true,
-                error: "동기화 암호가 일치하지 않습니다."
-            });
-        }
     }
 
     try {
         if (req.method === "GET") {
-            const doc = await readDoc(cfg);
+            const rawName = typeof req.query?.profile === "string" ? req.query.profile : "";
+            const nickname = cleanNickname(rawName);
+            if (!nickname) {
+                const legacyInfo = await checkLegacyHasData(cfg);
+                return res.status(200).json({
+                    configured: true,
+                    exists: false,
+                    profile: null,
+                    data: null,
+                    hasLegacyData: legacyInfo.hasLegacyData,
+                    legacyCounts: legacyInfo.counts
+                });
+            }
+
+            const profileId = makeProfileId(nickname);
+            const rawDoc = await readJsonKey(cfg, profileRedisKey(profileId));
+            const exists = Boolean(rawDoc);
+            const doc = exists
+                ? normalizeDoc(rawDoc, nickname)
+                : { nickname, hiddenVideos: [], favorites: [], customArtists: [], createdAt: null, updatedAt: null };
+
+            const isEmpty = doc.hiddenVideos.length + doc.favorites.length + doc.customArtists.length === 0;
+            const legacyInfo = isEmpty ? await checkLegacyHasData(cfg) : { hasLegacyData: false, counts: { hidden: 0, favorites: 0, custom: 0 } };
+
             return res.status(200).json({
                 configured: true,
-                authRequired: Boolean(cfg.syncPass),
-                data: doc
+                exists,
+                profile: { id: profileId, nickname: doc.nickname || nickname },
+                data: doc,
+                hasLegacyData: legacyInfo.hasLegacyData,
+                legacyCounts: legacyInfo.counts
             });
         }
 
@@ -208,7 +244,76 @@ export default async function handler(req, res) {
                 ? JSON.parse(req.body || "{}")
                 : (req.body && typeof req.body === "object" ? req.body : {});
 
-            const existing = await readDoc(cfg);
+            const nickname = cleanNickname(body.nickname);
+            if (!nickname) {
+                return res.status(400).json({
+                    configured: true,
+                    error: "별명을 1~20자로 입력해 주세요."
+                });
+            }
+
+            const profileId = makeProfileId(nickname);
+            const key = profileRedisKey(profileId);
+            const action = typeof body.action === "string" ? body.action : "patch";
+
+            if (action === "deleteProfile") {
+                await redisCommand(cfg, ["DEL", key]);
+                return res.status(200).json({
+                    configured: true,
+                    deleted: true,
+                    profile: { id: profileId, nickname }
+                });
+            }
+
+            const rawExisting = await readJsonKey(cfg, key);
+            const exists = Boolean(rawExisting);
+            const existing = exists
+                ? normalizeDoc(rawExisting, nickname)
+                : { nickname, hiddenVideos: [], favorites: [], customArtists: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+
+            if (action === "createOrLoad") {
+                if (!exists) {
+                    await redisCommand(cfg, ["SET", key, JSON.stringify(existing)]);
+                }
+                const isEmpty = existing.hiddenVideos.length + existing.favorites.length + existing.customArtists.length === 0;
+                const legacyInfo = isEmpty ? await checkLegacyHasData(cfg) : { hasLegacyData: false, counts: { hidden: 0, favorites: 0, custom: 0 } };
+                return res.status(200).json({
+                    configured: true,
+                    created: !exists,
+                    profile: { id: profileId, nickname: existing.nickname || nickname },
+                    data: existing,
+                    hasLegacyData: legacyInfo.hasLegacyData,
+                    legacyCounts: legacyInfo.counts
+                });
+            }
+
+            if (action === "migrateLegacy") {
+                const legacyInfo = await checkLegacyHasData(cfg);
+                if (!legacyInfo.hasLegacyData || !legacyInfo.doc) {
+                    return res.status(200).json({
+                        configured: true,
+                        migrated: false,
+                        profile: { id: profileId, nickname: existing.nickname || nickname },
+                        data: existing
+                    });
+                }
+                const updated = {
+                    nickname: existing.nickname || nickname,
+                    hiddenVideos: mergeById(existing.hiddenVideos, legacyInfo.doc.hiddenVideos, [], "videoId", "hiddenAt", MAX_HIDDEN),
+                    favorites: mergeById(existing.favorites, legacyInfo.doc.favorites, [], "videoId", "savedAt", MAX_FAVORITES),
+                    customArtists: mergeById(existing.customArtists, legacyInfo.doc.customArtists, [], "id", "", MAX_CUSTOM),
+                    createdAt: existing.createdAt,
+                    updatedAt: new Date().toISOString()
+                };
+                await redisCommand(cfg, ["SET", key, JSON.stringify(updated)]);
+                return res.status(200).json({
+                    configured: true,
+                    migrated: true,
+                    profile: { id: profileId, nickname: updated.nickname },
+                    data: updated,
+                    hasLegacyData: false
+                });
+            }
 
             const incomingHidden = Array.isArray(body.hiddenVideos)
                 ? body.hiddenVideos.map(sanitizeHidden).filter(Boolean)
@@ -228,16 +333,18 @@ export default async function handler(req, res) {
             const nextCustom = mergeById(existing.customArtists, incomingCustom, body.removedCustomIds, "id", "", MAX_CUSTOM);
 
             const updated = {
+                nickname: existing.nickname || nickname,
                 hiddenVideos: nextHidden,
                 favorites: nextFavs,
                 customArtists: nextCustom,
+                createdAt: existing.createdAt,
                 updatedAt: new Date().toISOString()
             };
 
-            await redisCommand(cfg, ["SET", REDIS_KEY, JSON.stringify(updated)]);
+            await redisCommand(cfg, ["SET", key, JSON.stringify(updated)]);
             return res.status(200).json({
                 configured: true,
-                authRequired: Boolean(cfg.syncPass),
+                profile: { id: profileId, nickname: updated.nickname },
                 data: updated
             });
         }
@@ -247,7 +354,7 @@ export default async function handler(req, res) {
     } catch (err) {
         return res.status(500).json({
             configured: true,
-            error: err?.message || "서버 동기화 중 오류가 발생했습니다."
+            error: err?.message || "계정 동기화 중 오류가 발생했습니다."
         });
     }
 }

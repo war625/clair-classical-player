@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/styles.css?v=20">
-    <link rel="stylesheet" href="/theme-redesign.css?v=43">
+    <link rel="stylesheet" href="/theme-redesign.css?v=44">
 </head>
 <body data-mobile-view="browse" data-source="youtube">
 <div class="ambient-glow"></div>
@@ -37,6 +37,7 @@
     </form>
 
     <div class="status-pills">
+        <button type="button" id="topbarProfileBtn" class="btn-profile" title="별명 계정 설정·전환">👤 별명 설정</button>
         <button type="button" id="randomPickBtn" class="btn-random" title="검증된 명반·라디오 중 랜덤 1곡 즉시 재생">🎲 랜덤</button>
         <span id="quotaBadge" class="status-pill" title="YouTube search.list 일일 무료 할당량 (캐시 히트 시 차감되지 않습니다)">
             API 연결 확인 중…
@@ -155,7 +156,7 @@
             </div>
             <button type="button" id="clearHistoryBtn" class="btn-ghost btn-xs" hidden>기록 비우기</button>
             <button type="button" id="clearHiddenBtn" class="btn-ghost btn-xs" hidden>전체 복원</button>
-            <button type="button" id="syncStatusBtn" class="sync-status-btn" title="숨김·즐겨찾기·나만의 음악가 서버 동기화">☁️ 서버 동기화</button>
+            <button type="button" id="syncStatusBtn" class="sync-status-btn" title="별명별 보관함 서버 동기화">👤 별명 설정</button>
         </div>
 
         <div id="suggestedWorksBar" class="suggested-works" hidden></div>
@@ -444,35 +445,52 @@
     </div>
 </div>
 
-<!-- 바텀시트 모달: 서버 동기화 설정 (Upstash Redis) -->
+<!-- 바텀시트 모달: 별명 계정 (서버 보관함 동기화) -->
 <div id="syncModal" class="sheet-backdrop" hidden>
     <div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle">
         <div class="sheet-handle"></div>
         <div class="sheet-header">
-            <h3 id="syncModalTitle">☁️ 서버 동기화</h3>
+            <h3 id="syncModalTitle">👤 내 보관함 계정</h3>
             <button type="button" class="sheet-close" data-close-modal="syncModal" aria-label="닫기">×</button>
         </div>
         <div class="sheet-body">
             <p id="syncModalStatus" class="sync-modal-status">상태를 확인하는 중…</p>
-            <p class="field-hint" style="font-size:12.5px;">숨긴 영상, 즐겨찾기, 나만의 음악가를 서버에 저장해 PC·아이폰·안드로이드 APK에서 함께 사용합니다.</p>
+            <p class="field-hint" style="font-size:12.5px;">별명만 입력하면 서버에 내 전용 보관함(즐겨찾기·숨긴 영상·나만의 음악가)이 만들어집니다. 같은 별명을 다른 기기에 입력하면 그대로 이어서 볼 수 있어요.</p>
             <div id="syncSetupGuide" class="sync-setup-guide" hidden>
                 <strong>연결 방법 (무료 · 1회만 설정)</strong>
                 <ol>
                     <li>Vercel 대시보드 → 프로젝트 → <strong>Storage</strong> → <strong>Upstash Redis</strong> 무료 생성 후 연결</li>
-                    <li>선택 사항: Settings → Environment Variables에 <strong>SYNC_PASS</strong> (개인 암호) 추가</li>
                     <li><strong>Redeploy</strong> 하면 자동 활성화됩니다.</li>
                 </ol>
             </div>
+            <div id="profileCurrentCard" class="profile-current-card" hidden>
+                <div>
+                    <small>현재 사용 중인 계정</small>
+                    <strong id="profileCurrentName"></strong>
+                </div>
+                <button type="button" id="profileSyncNowBtn" class="btn-ghost btn-xs">↻ 동기화</button>
+            </div>
+            <div id="legacyImportBox" class="legacy-import-box" hidden>
+                <div>
+                    <strong>기존 보관함 데이터 발견</strong>
+                    <p id="legacyImportText"></p>
+                </div>
+                <button type="button" id="legacyImportBtn" class="btn-primary btn-xs">이 별명으로 가져오기</button>
+            </div>
             <form id="syncAuthForm" autocomplete="off">
-                <div id="syncKeyField" class="field-group" hidden>
-                    <label class="field-label" for="syncKeyInput">동기화 암호 (SYNC_PASS)</label>
-                    <input id="syncKeyInput" type="password" placeholder="Vercel에 설정한 암호 입력" autocomplete="current-password">
+                <div id="syncKeyField" class="field-group">
+                    <label class="field-label" for="syncKeyInput">별명 (1~20자)</label>
+                    <input id="syncKeyInput" type="text" maxlength="20" placeholder="예: 기호, 아빠, Clair" autocomplete="nickname">
                 </div>
                 <div class="sheet-actions sync-sheet-actions">
-                    <button type="button" id="syncClearKeyBtn" class="btn-ghost sheet-btn" hidden>암호 지우기</button>
-                    <button type="submit" id="syncNowBtn" class="btn-primary sheet-btn">지금 동기화</button>
+                    <button type="button" id="syncDismissBtn" class="btn-ghost sheet-btn">나중에</button>
+                    <button type="submit" id="syncNowBtn" class="btn-primary sheet-btn">시작하기</button>
                 </div>
             </form>
+            <div id="profileManageActions" class="profile-manage-actions" hidden>
+                <button type="button" id="syncClearKeyBtn" class="btn-ghost btn-xs">이 기기에서 계정 지우기 (전환)</button>
+                <button type="button" id="profileDeleteBtn" class="btn-danger-ghost btn-xs">서버에서 계정 삭제</button>
+            </div>
         </div>
     </div>
 </div>
@@ -485,6 +503,6 @@
 
 <audio id="directAudio" preload="none"></audio>
 <script src="https://www.youtube.com/iframe_api"></script>
-<script type="module" src="/app.js?v=47"></script>
+<script type="module" src="/app.js?v=48"></script>
 </body>
 </html>

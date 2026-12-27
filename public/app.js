@@ -28,7 +28,7 @@ const OFFICIAL_CHANNELS = [
     { id: "medici", name: "medici.tv" }
 ];
 
-const SYNC_KEY_STORAGE = "clair_sync_key_v1";
+const PROFILE_STORAGE_KEY = "clair_profile_name_v1";
 const THEME_KEY = "clair_theme_v1";
 const THEMES = [
     { id: "ivory", label: "아이보리", metaColor: "#f6f2eb" },
@@ -92,11 +92,12 @@ const state = {
     history: [],
     hiddenVideos: [],
     syncConfigured: false,
-    syncAuthRequired: false,
-    syncStatus: "checking", // "checking" | "unconfigured" | "auth-needed" | "synced" | "error"
+    syncStatus: "checking", // "checking" | "unconfigured" | "profile-needed" | "synced" | "error"
     syncLastUpdatedAt: null,
     syncLastPullAt: 0,
-    syncKey: "",
+    profileName: "",
+    syncHasLegacy: false,
+    syncLegacyCounts: { hidden: 0, favorites: 0, custom: 0 },
     syncInFlight: false,
     lastSearchMeta: null,
     currentIndex: -1,
@@ -156,14 +157,24 @@ const els = {
     subCountHidden: document.getElementById("subCountHidden"),
     clearHistoryBtn: document.getElementById("clearHistoryBtn"),
     clearHiddenBtn: document.getElementById("clearHiddenBtn"),
+    topbarProfileBtn: document.getElementById("topbarProfileBtn"),
     syncStatusBtn: document.getElementById("syncStatusBtn"),
     syncModal: document.getElementById("syncModal"),
     syncModalStatus: document.getElementById("syncModalStatus"),
     syncSetupGuide: document.getElementById("syncSetupGuide"),
+    profileCurrentCard: document.getElementById("profileCurrentCard"),
+    profileCurrentName: document.getElementById("profileCurrentName"),
+    profileSyncNowBtn: document.getElementById("profileSyncNowBtn"),
+    legacyImportBox: document.getElementById("legacyImportBox"),
+    legacyImportText: document.getElementById("legacyImportText"),
+    legacyImportBtn: document.getElementById("legacyImportBtn"),
     syncAuthForm: document.getElementById("syncAuthForm"),
     syncKeyField: document.getElementById("syncKeyField"),
     syncKeyInput: document.getElementById("syncKeyInput"),
+    syncDismissBtn: document.getElementById("syncDismissBtn"),
     syncClearKeyBtn: document.getElementById("syncClearKeyBtn"),
+    profileManageActions: document.getElementById("profileManageActions"),
+    profileDeleteBtn: document.getElementById("profileDeleteBtn"),
     syncNowBtn: document.getElementById("syncNowBtn"),
     catalogGrid: document.getElementById("catalogGrid"),
     suggestedWorksBar: document.getElementById("suggestedWorksBar"),
@@ -342,7 +353,7 @@ async function init() {
     bindAudioEvents();
     cleanupLegacyUserStorage();
     loadHistory();
-    loadSyncKey();
+    loadProfileName();
     bindEvents();
     updateAutoSearchButton();
     updateMobileFilterSummary();
@@ -368,8 +379,8 @@ async function init() {
     els.resultsTitle.textContent = "원하는 조합이나 곡명을 선택해 검색하세요";
     els.resultsQuery.textContent = "작곡가·연주자·오케스트라·지휘자를 선택하거나 검색창에 곡명을 입력하세요. ✨ 최신 명연주 탭은 할당량 걱정 없이 바로 볼 수 있습니다.";
 
-    // 서버 동기화 상태 확인 및 보관함·숨김·나만의 음악가 불러오기 (서버 전용)
-    pullServerSync({ silent: true });
+    // 별명 계정 상태 확인 (첫 방문 시 부드럽게 별명 입력 안내)
+    pullServerSync({ silent: true, promptIfNoProfile: true });
 }
 
 function renderPresets() {
@@ -458,50 +469,118 @@ function bindEvents() {
         });
     });
 
+    if (els.topbarProfileBtn) {
+        els.topbarProfileBtn.addEventListener("click", () => openSyncModal(""));
+    }
     if (els.syncStatusBtn) {
         els.syncStatusBtn.addEventListener("click", () => openSyncModal(""));
+    }
+    if (els.syncDismissBtn) {
+        els.syncDismissBtn.addEventListener("click", () => {
+            pendingSyncAction = null;
+            closeModal("syncModal");
+        });
+    }
+    if (els.profileSyncNowBtn) {
+        els.profileSyncNowBtn.addEventListener("click", async () => {
+            els.profileSyncNowBtn.disabled = true;
+            try {
+                await pullServerSync({ silent: false });
+            } finally {
+                els.profileSyncNowBtn.disabled = false;
+            }
+        });
+    }
+    if (els.legacyImportBtn) {
+        els.legacyImportBtn.addEventListener("click", async () => {
+            if (!state.profileName) return;
+            els.legacyImportBtn.disabled = true;
+            els.legacyImportBtn.textContent = "가져오는 중…";
+            try {
+                const res = await fetch("/api/sync", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "migrateLegacy", nickname: state.profileName })
+                });
+                const payload = await res.json().catch(() => ({}));
+                if (res.ok && payload.data) {
+                    state.syncHasLegacy = false;
+                    applyServerSyncDoc(payload.data);
+                    renderSyncModalUI();
+                    showUndoToast("기존 보관함 데이터를 가져왔습니다.", null);
+                } else {
+                    renderSyncModalUI(payload.error || "가져오기에 실패했습니다.");
+                }
+            } catch {
+                renderSyncModalUI("네트워크 오류로 가져오지 못했습니다.");
+            } finally {
+                els.legacyImportBtn.disabled = false;
+                els.legacyImportBtn.textContent = "이 별명으로 가져오기";
+            }
+        });
     }
     if (els.syncAuthForm) {
         els.syncAuthForm.addEventListener("submit", async (e) => {
             e.preventDefault();
-            if (state.syncAuthRequired && els.syncKeyInput) {
-                const entered = els.syncKeyInput.value.trim();
-                saveSyncKey(entered);
+            const entered = (els.syncKeyInput?.value || "").replace(/\s+/g, " ").trim().slice(0, 20);
+            if (!entered) {
+                renderSyncModalUI("별명을 1~20자로 입력해 주세요.");
+                els.syncKeyInput?.focus();
+                return;
             }
             if (els.syncNowBtn) {
                 els.syncNowBtn.disabled = true;
                 els.syncNowBtn.textContent = "확인 중…";
             }
             try {
-                await pullServerSync({ silent: false });
-                if (state.syncStatus === "synced" && pendingSyncAction) {
-                    const pending = pendingSyncAction;
-                    pendingSyncAction = null;
-                    closeModal("syncModal");
-                    pending.run();
+                const ok = await activateProfile(entered);
+                if (ok) {
+                    if (pendingSyncAction) {
+                        const pending = pendingSyncAction;
+                        pendingSyncAction = null;
+                        closeModal("syncModal");
+                        pending.run();
+                    } else if (!state.syncHasLegacy) {
+                        closeModal("syncModal");
+                    }
                 }
             } finally {
                 if (els.syncNowBtn) {
                     els.syncNowBtn.disabled = false;
-                    els.syncNowBtn.textContent = pendingSyncAction ? "확인 후 저장" : "지금 동기화";
+                    renderSyncModalUI();
                 }
             }
         });
     }
     if (els.syncClearKeyBtn) {
         els.syncClearKeyBtn.addEventListener("click", () => {
-            saveSyncKey("");
-            if (els.syncKeyInput) els.syncKeyInput.value = "";
-            state.hiddenVideos = [];
-            state.favorites = [];
-            state.customArtists = [];
-            state.syncStatus = state.syncAuthRequired ? "auth-needed" : "checking";
-            updateLibraryCounts();
-            updateCategoryCounts();
-            updateNowPlayingFavButton();
-            updateSyncStatusUI();
-            renderSyncModalUI();
-            renderCatalog();
+            clearLocalProfile("이 기기에서 계정을 지웠습니다. 새 별명을 입력하거나 다른 계정으로 전환할 수 있습니다.");
+        });
+    }
+    if (els.profileDeleteBtn) {
+        els.profileDeleteBtn.addEventListener("click", async () => {
+            if (!state.profileName) return;
+            const targetName = state.profileName;
+            const confirmed = window.confirm(`"${targetName}" 계정의 서버 보관함(즐겨찾기·숨긴 영상·나만의 음악가)을 완전히 삭제할까요?\n삭제 후에는 복구할 수 없습니다.`);
+            if (!confirmed) return;
+            els.profileDeleteBtn.disabled = true;
+            try {
+                const res = await fetch("/api/sync", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "deleteProfile", nickname: targetName })
+                });
+                if (!res.ok) {
+                    const p = await res.json().catch(() => ({}));
+                    renderSyncModalUI(p.error || "계정 삭제에 실패했습니다.");
+                    return;
+                }
+                clearLocalProfile(`"${targetName}" 계정을 서버에서 삭제했습니다.`);
+            } catch {
+                renderSyncModalUI("네트워크 오류로 계정을 삭제하지 못했습니다.");
+            } finally {
+                els.profileDeleteBtn.disabled = false;
+            }
         });
     }
 
@@ -917,11 +996,12 @@ function writeStorageJson(key, value) {
 }
 
 function cleanupLegacyUserStorage() {
-    // 즐겨찾기·숨김·나만의 음악가는 이제 서버(Upstash Redis) 전용으로 관리
+    // 즐겨찾기·숨김·나만의 음악가 및 구 암호 키 정리 (별명 기반 서버 전용)
     try {
         localStorage.removeItem("clair_favorites_v1");
         localStorage.removeItem("clair_hidden_videos_v1");
         localStorage.removeItem("clair_custom_artists_v1");
+        localStorage.removeItem("clair_sync_key_v1");
     } catch {}
     updateLibraryCounts();
 }
@@ -1094,7 +1174,7 @@ function unhideYouTubeVideo(videoId) {
     });
 }
 
-// === 서버 동기화 (Upstash Redis · /api/sync, 서버 전용 저장) ===
+// === 별명 기반 계정 동기화 (Upstash Redis · /api/sync, 서버 전용 저장) ===
 let pendingSyncAction = null;
 
 function ensureSyncAuthOrPrompt(actionLabel, runFn) {
@@ -1102,7 +1182,7 @@ function ensureSyncAuthOrPrompt(actionLabel, runFn) {
         showUndoToast("서버 연결 확인 중입니다. 잠시 후 다시 눌러 주세요.", null);
         return false;
     }
-    if (!state.syncConfigured || state.syncStatus === "auth-needed") {
+    if (!state.syncConfigured || !state.profileName || state.syncStatus === "profile-needed") {
         pendingSyncAction = { label: actionLabel, run: runFn };
         openSyncModal(actionLabel);
         return false;
@@ -1110,41 +1190,58 @@ function ensureSyncAuthOrPrompt(actionLabel, runFn) {
     runFn();
     return true;
 }
-function loadSyncKey() {
+
+function loadProfileName() {
     try {
-        state.syncKey = localStorage.getItem(SYNC_KEY_STORAGE) || "";
+        state.profileName = (localStorage.getItem(PROFILE_STORAGE_KEY) || "").trim().slice(0, 20);
     } catch {
-        state.syncKey = "";
+        state.profileName = "";
     }
+    updateSyncStatusUI();
 }
 
-function saveSyncKey(val) {
-    state.syncKey = String(val || "").trim();
+function saveProfileName(val) {
+    state.profileName = String(val || "").replace(/\s+/g, " ").trim().slice(0, 20);
     try {
-        if (state.syncKey) {
-            localStorage.setItem(SYNC_KEY_STORAGE, state.syncKey);
+        if (state.profileName) {
+            localStorage.setItem(PROFILE_STORAGE_KEY, state.profileName);
         } else {
-            localStorage.removeItem(SYNC_KEY_STORAGE);
+            localStorage.removeItem(PROFILE_STORAGE_KEY);
         }
     } catch {}
 }
 
-function buildSyncHeaders(withJson = false) {
-    const headers = {};
-    if (withJson) headers["Content-Type"] = "application/json";
-    if (state.syncKey) headers["x-sync-key"] = state.syncKey;
-    return headers;
+function clearLocalProfile(toastMsg = "") {
+    saveProfileName("");
+    state.hiddenVideos = [];
+    state.favorites = [];
+    state.customArtists = [];
+    state.syncLastUpdatedAt = null;
+    state.syncHasLegacy = false;
+    state.syncStatus = state.syncConfigured ? "profile-needed" : "unconfigured";
+    if (els.syncKeyInput) els.syncKeyInput.value = "";
+    updateLibraryCounts();
+    updateCategoryCounts();
+    updateNowPlayingFavButton();
+    updateSyncStatusUI();
+    renderSyncModalUI();
+    renderCatalog();
+    if (toastMsg) showUndoToast(toastMsg, null);
 }
 
 function updateSyncStatusUI() {
+    const label = state.profileName ? `👤 ${state.profileName}` : "👤 별명 설정";
+    if (els.topbarProfileBtn) {
+        els.topbarProfileBtn.textContent = label;
+        els.topbarProfileBtn.classList.toggle("is-active", Boolean(state.profileName && state.syncStatus === "synced"));
+    }
     if (!els.syncStatusBtn) return;
     els.syncStatusBtn.classList.remove("is-synced", "is-auth-needed", "is-pending");
-    if (state.syncStatus === "synced") {
-        const rel = state.syncLastUpdatedAt ? ` · ${formatRelativeTime(state.syncLastUpdatedAt)}` : "";
-        els.syncStatusBtn.textContent = `☁️ 동기화됨${rel}`;
+    if (state.syncStatus === "synced" && state.profileName) {
+        els.syncStatusBtn.textContent = `👤 ${state.profileName} · 동기화됨`;
         els.syncStatusBtn.classList.add("is-synced");
-    } else if (state.syncStatus === "auth-needed") {
-        els.syncStatusBtn.textContent = "🔒 암호 필요";
+    } else if (state.syncStatus === "profile-needed") {
+        els.syncStatusBtn.textContent = "👤 별명 설정 필요";
         els.syncStatusBtn.classList.add("is-auth-needed");
     } else if (state.syncStatus === "unconfigured") {
         els.syncStatusBtn.textContent = "☁️ 서버 미연결";
@@ -1153,7 +1250,7 @@ function updateSyncStatusUI() {
         els.syncStatusBtn.textContent = "☁️ 재시도";
         els.syncStatusBtn.classList.add("is-auth-needed");
     } else {
-        els.syncStatusBtn.textContent = "☁️ 동기화 확인…";
+        els.syncStatusBtn.textContent = "☁️ 연결 확인…";
     }
 }
 
@@ -1163,14 +1260,14 @@ function renderSyncModalUI(extraError = "") {
     if (extraError) {
         els.syncModalStatus.textContent = extraError;
         els.syncModalStatus.classList.add("warn");
-    } else if (state.syncStatus === "synced") {
-        const rel = state.syncLastUpdatedAt ? ` (최근: ${formatRelativeTime(state.syncLastUpdatedAt)})` : "";
-        els.syncModalStatus.textContent = `✅ 서버 연결 완료 · 자동 동기화 중${rel}`;
+    } else if (state.syncStatus === "synced" && state.profileName) {
+        const rel = state.syncLastUpdatedAt ? ` · 최근 ${formatRelativeTime(state.syncLastUpdatedAt)}` : "";
+        els.syncModalStatus.textContent = `✅ '${state.profileName}' 보관함 연결됨${rel}`;
         els.syncModalStatus.classList.add("ok");
-    } else if (state.syncStatus === "auth-needed") {
+    } else if (state.syncStatus === "profile-needed") {
         els.syncModalStatus.textContent = pendingSyncAction
-            ? `🔒 '${pendingSyncAction.label}'을(를) 서버에 저장하려면 동기화 암호를 입력해 주세요.`
-            : "🔒 Vercel에 설정한 동기화 암호(SYNC_PASS)를 입력해 주세요.";
+            ? `👤 '${pendingSyncAction.label}'을(를) 저장하려면 별명을 입력해 주세요.`
+            : "👋 처음 오셨네요! 사용하실 별명을 입력하면 나만의 보관함이 생성됩니다.";
         els.syncModalStatus.classList.add("warn");
     } else if (state.syncStatus === "unconfigured") {
         els.syncModalStatus.textContent = "⚠️ 아직 서버 저장소(Upstash Redis)가 연결되지 않았습니다.";
@@ -1178,24 +1275,35 @@ function renderSyncModalUI(extraError = "") {
         els.syncModalStatus.textContent = "⚠️ 서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.";
         els.syncModalStatus.classList.add("warn");
     } else {
-        els.syncModalStatus.textContent = "서버 동기화 상태를 확인하는 중…";
+        els.syncModalStatus.textContent = "서버 상태를 확인하는 중…";
     }
 
-    if (els.syncSetupGuide) {
-        els.syncSetupGuide.hidden = state.syncConfigured;
+    const hasProfile = Boolean(state.profileName && state.syncConfigured);
+    if (els.syncSetupGuide) els.syncSetupGuide.hidden = state.syncConfigured;
+    if (els.profileCurrentCard) els.profileCurrentCard.hidden = !hasProfile;
+    if (els.profileCurrentName) els.profileCurrentName.textContent = state.profileName || "";
+    if (els.profileManageActions) els.profileManageActions.hidden = !hasProfile;
+    if (els.syncKeyField) els.syncKeyField.hidden = !state.syncConfigured;
+    if (els.syncKeyInput && document.activeElement !== els.syncKeyInput) {
+        els.syncKeyInput.value = state.profileName || "";
     }
-    if (els.syncKeyField) {
-        els.syncKeyField.hidden = !state.syncAuthRequired;
-    }
-    if (els.syncKeyInput && state.syncKey) {
-        els.syncKeyInput.value = state.syncKey;
-    }
-    if (els.syncClearKeyBtn) {
-        els.syncClearKeyBtn.hidden = Boolean(pendingSyncAction) || !state.syncAuthRequired || !state.syncKey;
+    if (els.legacyImportBox) {
+        const showLegacy = hasProfile && state.syncHasLegacy;
+        els.legacyImportBox.hidden = !showLegacy;
+        if (showLegacy && els.legacyImportText) {
+            const c = state.syncLegacyCounts || { hidden: 0, favorites: 0, custom: 0 };
+            const parts = [];
+            if (c.favorites) parts.push(`즐겨찾기 ${c.favorites}`);
+            if (c.hidden) parts.push(`숨김 ${c.hidden}`);
+            if (c.custom) parts.push(`음악가 ${c.custom}`);
+            els.legacyImportText.textContent = `${parts.join(" · ")} 항목을 이 별명으로 옮길 수 있습니다.`;
+        }
     }
     if (els.syncNowBtn) {
         els.syncNowBtn.hidden = !state.syncConfigured;
-        els.syncNowBtn.textContent = pendingSyncAction ? "확인 후 저장" : "지금 동기화";
+        els.syncNowBtn.textContent = pendingSyncAction
+            ? "시작하고 저장"
+            : (hasProfile ? "다른 별명으로 전환" : "시작하기");
     }
 }
 
@@ -1204,13 +1312,46 @@ function openSyncModal(actionLabel = "") {
     if (!actionLabel) pendingSyncAction = null;
     renderSyncModalUI();
     els.syncModal.hidden = false;
-    if (state.syncAuthRequired && state.syncStatus === "auth-needed" && els.syncKeyInput) {
+    if (state.syncConfigured && !state.profileName && els.syncKeyInput) {
         setTimeout(() => els.syncKeyInput.focus(), 60);
     }
     if (state.syncStatus === "checking" || state.syncStatus === "unconfigured") {
         pullServerSync({ silent: true }).then(() => {
             renderSyncModalUI();
         });
+    }
+}
+
+async function activateProfile(nickname) {
+    try {
+        const res = await fetch("/api/sync", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "createOrLoad", nickname })
+        });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            renderSyncModalUI(payload.error || "계정을 열지 못했습니다.");
+            return false;
+        }
+        state.syncConfigured = Boolean(payload.configured);
+        state.syncHasLegacy = Boolean(payload.hasLegacyData);
+        state.syncLegacyCounts = payload.legacyCounts || { hidden: 0, favorites: 0, custom: 0 };
+        saveProfileName(payload.profile?.nickname || nickname);
+        applyServerSyncDoc(payload.data || {});
+        state.syncStatus = "synced";
+        updateSyncStatusUI();
+        renderSyncModalUI();
+        showUndoToast(
+            payload.created
+                ? `'${state.profileName}' 보관함을 새로 만들었습니다.`
+                : `'${state.profileName}' 보관함을 불러왔습니다.`,
+            null
+        );
+        return true;
+    } catch {
+        renderSyncModalUI("네트워크 오류로 계정을 열지 못했습니다.");
+        return false;
     }
 }
 
@@ -1244,31 +1385,24 @@ function applyServerSyncDoc(doc) {
     }
 }
 
-async function pullServerSync({ silent = true } = {}) {
+async function pullServerSync({ silent = true, promptIfNoProfile = false } = {}) {
     if (state.syncInFlight) return;
     state.syncInFlight = true;
     state.syncLastPullAt = Date.now();
     try {
-        const res = await fetch("/api/sync", {
-            method: "GET",
-            headers: buildSyncHeaders(false),
-            cache: "no-store"
-        });
+        const url = state.profileName
+            ? `/api/sync?profile=${encodeURIComponent(state.profileName)}`
+            : "/api/sync";
+        const res = await fetch(url, { method: "GET", cache: "no-store" });
         const payload = await res.json().catch(() => ({}));
         state.syncConfigured = Boolean(payload.configured);
-        state.syncAuthRequired = Boolean(payload.authRequired);
+        state.syncHasLegacy = Boolean(payload.hasLegacyData);
+        state.syncLegacyCounts = payload.legacyCounts || { hidden: 0, favorites: 0, custom: 0 };
 
         if (!state.syncConfigured) {
             state.syncStatus = "unconfigured";
             updateSyncStatusUI();
             if (!silent) renderSyncModalUI();
-            return;
-        }
-
-        if (res.status === 401) {
-            state.syncStatus = "auth-needed";
-            updateSyncStatusUI();
-            if (!silent) renderSyncModalUI(payload.error || "동기화 암호가 일치하지 않습니다.");
             return;
         }
 
@@ -1279,14 +1413,22 @@ async function pullServerSync({ silent = true } = {}) {
             return;
         }
 
-        const serverDoc = payload.data || { hiddenVideos: [], favorites: [], customArtists: [] };
-        applyServerSyncDoc(serverDoc);
+        if (!state.profileName) {
+            state.syncStatus = "profile-needed";
+            updateSyncStatusUI();
+            if (!silent) renderSyncModalUI();
+            if (promptIfNoProfile && els.syncModal && els.syncModal.hidden) {
+                openSyncModal("");
+            }
+            return;
+        }
 
+        applyServerSyncDoc(payload.data || { hiddenVideos: [], favorites: [], customArtists: [] });
         state.syncStatus = "synced";
         updateSyncStatusUI();
         if (!silent) {
             renderSyncModalUI();
-            showUndoToast("서버와 동기화되었습니다.", null);
+            showUndoToast(`'${state.profileName}' 보관함을 동기화했습니다.`, null);
         }
     } catch {
         state.syncStatus = "error";
@@ -1298,22 +1440,15 @@ async function pullServerSync({ silent = true } = {}) {
 }
 
 async function pushSyncPatch(patch) {
-    if (!state.syncConfigured || state.syncStatus === "auth-needed" || state.syncStatus === "unconfigured") {
+    if (!state.syncConfigured || !state.profileName || state.syncStatus === "profile-needed" || state.syncStatus === "unconfigured") {
         return;
     }
     try {
         const res = await fetch("/api/sync", {
             method: "POST",
-            headers: buildSyncHeaders(true),
-            body: JSON.stringify(patch)
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...patch, nickname: state.profileName })
         });
-        if (res.status === 401) {
-            state.syncAuthRequired = true;
-            state.syncStatus = "auth-needed";
-            updateSyncStatusUI();
-            openSyncModal("변경 사항 저장");
-            return;
-        }
         const payload = await res.json().catch(() => ({}));
         if (res.ok && payload.data) {
             applyServerSyncDoc(payload.data);
