@@ -828,7 +828,7 @@ function detectPerformer(text) {
             return {
                 wiki: ko,
                 label: ko,
-                role: p.category === "CONDUCTOR" ? "지휘자" : "독주자"
+                role: p.category === "CONDUCTOR" ? "지휘자" : "연주자"
             };
         }
     }

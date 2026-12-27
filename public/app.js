@@ -340,7 +340,7 @@ async function init() {
     renderSuggestedWorks();
     updateApplyComboButton();
     els.resultsTitle.textContent = "원하는 조합이나 곡명을 선택해 검색하세요";
-    els.resultsQuery.textContent = "작곡가·독주자·오케스트라·지휘자를 선택하거나 검색창에 곡명을 입력하세요. ✨ 최신 명연주 탭은 할당량 걱정 없이 바로 볼 수 있습니다.";
+    els.resultsQuery.textContent = "작곡가·연주자·오케스트라·지휘자를 선택하거나 검색창에 곡명을 입력하세요. ✨ 최신 명연주 탭은 할당량 걱정 없이 바로 볼 수 있습니다.";
 }
 
 function renderPresets() {
@@ -1591,7 +1591,7 @@ function requestTracksOrPrompt(refresh, isInitial) {
         state.pendingSearch = false;
         updateApplyComboButton();
         els.resultsTitle.textContent = "원하는 조합이나 곡명을 선택해 검색하세요";
-        els.resultsQuery.textContent = "작곡가·독주자·오케스트라·지휘자를 선택하거나 검색창에 곡명을 입력하세요.";
+        els.resultsQuery.textContent = "작곡가·연주자·오케스트라·지휘자를 선택하거나 검색창에 곡명을 입력하세요.";
         return;
     }
     const { cacheKey } = buildCurrentSearchParams(false);
@@ -1631,7 +1631,7 @@ function toggleSelection(key, item) {
 function renderSelectedChips() {
     const slotDefs = [
         ["composer", "COMPOSER", "작곡가"],
-        ["soloist", "SOLOIST", "독주자"],
+        ["soloist", "SOLOIST", "연주자"],
         ["orchestra", "ORCHESTRA", "오케스트라"],
         ["conductor", "CONDUCTOR", "지휘자"]
     ];
@@ -2028,7 +2028,13 @@ async function fetchRadioNowPlaying(stationId) {
             const parts = [];
             if (data.composer) parts.push(`<div class="info-row-composer">${escapeHtml(data.composer)}</div>`);
             if (data.work) parts.push(`<div class="info-row-work">${escapeHtml(data.work)}</div>`);
-            if (data.performer) parts.push(`<div class="info-row-sub">연주: ${escapeHtml(data.performer)}</div>`);
+            if (data.soloists || data.orchestra || data.conductor) {
+                if (data.soloists) parts.push(`<div class="info-row-sub">연주자: ${escapeHtml(data.soloists)}</div>`);
+                if (data.orchestra) parts.push(`<div class="info-row-sub">오케스트라: ${escapeHtml(data.orchestra)}</div>`);
+                if (data.conductor) parts.push(`<div class="info-row-sub">지휘: ${escapeHtml(data.conductor)}</div>`);
+            } else if (data.performer) {
+                parts.push(`<div class="info-row-sub">연주자: ${escapeHtml(data.performer)}</div>`);
+            }
             if (data.showTitle) parts.push(`<div class="info-row-sub">프로그램: ${escapeHtml(data.showTitle)}</div>`);
             els.infoCardBody.innerHTML = parts.join("");
 
@@ -2041,14 +2047,15 @@ async function fetchRadioNowPlaying(stationId) {
                 els.miniChannel.textContent = miniLabel;
                 updateMediaSession(miniLabel, data.stationName || "Clair 라디오", "");
             }
-            const radioWikiKey = `${data.composer || ""}|${data.work || ""}|${data.raw || ""}`;
+            const radioWikiKey = `${data.composer || ""}|${data.work || ""}|${data.performer || ""}|${data.orchestra || ""}|${data.raw || ""}`;
             if (radioWikiKey !== lastRadioWikiKey) {
                 lastRadioWikiKey = radioWikiKey;
                 loadPlayingWikiInfo({
                     composer: data.composer || "",
                     work: data.work || "",
-                    performer: data.performer || "",
-                    q: data.raw || ""
+                    performer: [data.soloists, data.conductor, data.performer].filter(Boolean).join(" "),
+                    channel: data.orchestra || "",
+                    q: [data.raw, data.orchestra, data.performer].filter(Boolean).join(" ")
                 });
             }
         } else {
@@ -2100,7 +2107,7 @@ function renderArchiveProgramNote(track) {
 }
 
 // === 재생 곡 한국어 위키백과 해설 카드 (작품 · 연주자 · 오케스트라 탭) ===
-const WIKI_CACHE_PREFIX = "clair_wiki_cache_v5:";
+const WIKI_CACHE_PREFIX = "clair_wiki_cache_v6:";
 const WIKI_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 let wikiRequestSeq = 0;
 let lastRadioWikiKey = "";

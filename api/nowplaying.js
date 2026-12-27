@@ -72,25 +72,41 @@ function cleanRawTitle(raw) {
 function splitClassicalTitle(raw) {
   const cleaned = cleanRawTitle(raw);
   if (!cleaned || /^yourclassical mpr-?$/i.test(cleaned)) {
-    return { raw: "", composer: "", work: "", performer: "" };
+    return { raw: "", composer: "", work: "", performer: "", soloists: "", orchestra: "", conductor: "" };
   }
 
-  // "Composer - Work - Performer" 또는 "Composer - Work (Performer)" 패턴 파싱
+  // "Composer - Work - Performer / Orchestra" 또는 "Composer - Work" 패턴 파싱
   const parts = cleaned.split(/\s+[-–]\s+/).map((s) => s.trim()).filter(Boolean);
   let composer = "";
   let work = cleaned;
   let performer = "";
+  let orchestra = "";
 
   if (parts.length >= 3) {
     composer = parts[0];
-    performer = parts[parts.length - 1];
-    work = parts.slice(1, -1).join(" - ");
+    performer = parts.slice(2).join(" · ");
+    work = parts[1];
   } else if (parts.length === 2) {
     composer = parts[0];
     work = parts[1];
   }
 
-  return { raw: cleaned, composer, work, performer };
+  // Venice Classic 등 제목 끝 괄호 "(Rudolf Buchbinder, pianoforte)" 형태 연주자 추출
+  if (!performer) {
+    const parenMatch = work.match(/\(([^()]*(?:pianoforte|piano|violino|violin|violoncello|cello|flauto|flute|clarinetto|clarinet|chitarra|guitar|organo|organ|harpsichord|clavicembalo|soprano|tenore|tenor|baritono|baritone|basso|bass|direttore|cond\.?|conducted|orchestra|philharmonic|symphony|quartet|ensemble|choir)[^()]*)\)\s*$/i);
+    if (parenMatch) {
+      performer = parenMatch[1].trim();
+      work = work.slice(0, parenMatch.index).trim();
+    }
+  }
+
+  // 괄호나 슬래시/세미콜론에 포함된 오케스트라/앙상블 키워드 추출
+  const orchMatch = (performer || cleaned).match(/([^,;|()]+(?:Philharmonic|Philharmoniker|Symphony|Orchestra|Orchester|Quartet|Ensemble|Chamber|Consort|Sinfonieorchester|Staatskapelle|Concertgebouw|Choir|Chorus|Academy of St Martin)[^,;|()]*)/i);
+  if (orchMatch) {
+    orchestra = orchMatch[1].trim();
+  }
+
+  return { raw: cleaned, composer, work, performer, soloists: performer, orchestra, conductor: "" };
 }
 
 async function fetchWqxrJson(apiUrl) {
@@ -112,12 +128,13 @@ async function fetchWqxrJson(apiUrl) {
     }
     const composer = entry?.composer?.name || "";
     const work = entry?.title || "";
-    const performers = Array.isArray(entry?.soloists)
-      ? entry.soloists.map((s) => s?.musician?.name || s?.name).filter(Boolean)
+    const soloistList = Array.isArray(entry?.soloists)
+      ? entry.soloists.map((s) => s?.musician?.name || s?.name).map((p) => String(p || "").trim()).filter(Boolean)
       : [];
-    if (entry?.ensemble?.name) performers.push(entry.ensemble.name);
-    if (entry?.conductor?.name) performers.push(entry.conductor.name);
-    const performer = performers.map((p) => String(p).trim()).filter(Boolean).join(", ");
+    const orchestra = String(entry?.ensemble?.name || "").trim();
+    const conductor = String(entry?.conductor?.name || "").trim();
+    const soloists = soloistList.join(", ");
+    const performer = [...soloistList, orchestra, conductor].filter(Boolean).join(", ");
     const raw = [composer, work].filter(Boolean).join(" - ");
     return {
       liveAvailable: Boolean(raw),
@@ -125,6 +142,9 @@ async function fetchWqxrJson(apiUrl) {
       composer,
       work,
       performer,
+      soloists,
+      orchestra,
+      conductor,
       showTitle
     };
   } catch {
