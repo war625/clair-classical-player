@@ -2511,10 +2511,9 @@ function requestTracksOrPrompt(refresh, isInitial) {
 
     state.pendingSearch = true;
     updateApplyComboButton();
-    const summary = getComboSummaryText();
-    if (summary) {
-        els.resultsTitle.textContent = `선택한 조합: ${summary}`;
-        els.resultsQuery.textContent = "🔍 검색하기 버튼을 누르면 인기 명연주를 불러옵니다. (할당량 절약 모드)";
+    if (getComboSummaryText()) {
+        els.resultsTitle.textContent = "검색 대기 중";
+        els.resultsQuery.textContent = "위 '검색' 버튼을 누르면 인기 명연주를 불러옵니다. (할당량 절약 모드)";
     }
 }
 

@@ -764,6 +764,12 @@ body {
     display: none !important;
 }
 
+@media (min-width: 769px) {
+    .floating-combo-bar {
+        display: none !important;
+    }
+}
+
 .floating-combo-bar {
     position: fixed;
     left: 50%;
