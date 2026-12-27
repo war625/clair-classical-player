@@ -803,13 +803,18 @@ function bindEvents() {
     });
 }
 
-function setSource(source) {
-    state.activeSource = source;
-    document.body.dataset.source = source;
+function syncSourceSelection(source) {
+    const target = ["youtube", "radio", "archive"].includes(source) ? source : "youtube";
+    state.activeSource = target;
+    document.body.dataset.source = target;
     updateApplyComboButton();
     document.querySelectorAll("[data-source-btn]").forEach((btn) => {
-        btn.classList.toggle("active", btn.dataset.sourceBtn === source);
+        btn.classList.toggle("active", btn.dataset.sourceBtn === target);
     });
+}
+
+function setSource(source) {
+    syncSourceSelection(source);
 
     if (source === "radio") {
         state.activeTab = "RADIO";
@@ -2161,6 +2166,8 @@ function renderCatalog() {
                 <div class="artist-sig">${[escapeHtml(item.viewCountFormatted || ""), timeLabel ? `최근 재생: ${timeLabel}` : "클릭하여 바로 재생"].filter(Boolean).join(" · ")}</div>
             `;
             card.addEventListener("click", () => {
+                const targetSource = item.source === "radio" || item.source === "archive" ? item.source : "youtube";
+                syncSourceSelection(targetSource);
                 playTrack(item, -1);
             });
             els.catalogGrid.appendChild(card);
