@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/styles.css?v=20">
-    <link rel="stylesheet" href="/theme-redesign.css?v=41">
+    <link rel="stylesheet" href="/theme-redesign.css?v=42">
 </head>
 <body data-mobile-view="browse" data-source="youtube">
 <div class="ambient-glow"></div>
@@ -146,13 +146,15 @@
             <button type="button" id="refreshLatestBtn" class="btn-ghost btn-xs">↻ 최신 갱신</button>
         </div>
 
-        <!-- 보관함 서브 탭: 즐겨찾기 / 최근 들은 곡 -->
+        <!-- 보관함 서브 탭: 즐겨찾기 / 최근 들은 곡 / 숨긴 영상 -->
         <div id="librarySubTabs" class="library-subtabs" hidden>
             <div class="segmented-control">
                 <button type="button" class="seg-btn active" data-library-tab="favorites">♥ 즐겨찾기 <span id="subCountFav">0</span></button>
-                <button type="button" class="seg-btn" data-library-tab="history">◷ 최근 들은 곡 <span id="subCountHistory">0</span></button>
+                <button type="button" class="seg-btn" data-library-tab="history">◷ 최근 <span id="subCountHistory">0</span></button>
+                <button type="button" class="seg-btn" data-library-tab="hidden">🚫 숨김 <span id="subCountHidden">0</span></button>
             </div>
             <button type="button" id="clearHistoryBtn" class="btn-ghost btn-xs" hidden>기록 비우기</button>
+            <button type="button" id="clearHiddenBtn" class="btn-ghost btn-xs" hidden>전체 복원</button>
         </div>
 
         <div id="suggestedWorksBar" class="suggested-works" hidden></div>
@@ -308,6 +310,7 @@
                         </label>
                         <button type="button" id="sleepTimerBtn" class="btn-sleep" title="부드러운 페이드아웃 취침 타이머">🌙 타이머</button>
                         <button type="button" id="npFavBtn" class="btn-ghost" disabled>♡ 보관</button>
+                        <button type="button" id="npHideBtn" class="btn-ghost btn-hide-video" title="이 영상을 숨기고 다음부터 목록에 나오지 않게 합니다" hidden disabled>🚫 숨기기</button>
                         <a id="openYouTubeBtn" class="btn-outline disabled" target="_blank" rel="noopener noreferrer">YouTube에서 열기 ↗</a>
                     </div>
                 </div>
@@ -440,8 +443,14 @@
     </div>
 </div>
 
+<!-- 영상 숨기기 실행 취소 토스트 -->
+<div id="undoToast" class="undo-toast" role="status" aria-live="polite" hidden>
+    <span id="undoToastText"></span>
+    <button type="button" id="undoToastBtn" class="undo-toast-btn">실행 취소</button>
+</div>
+
 <audio id="directAudio" preload="none"></audio>
 <script src="https://www.youtube.com/iframe_api"></script>
-<script type="module" src="/app.js?v=43"></script>
+<script type="module" src="/app.js?v=44"></script>
 </body>
 </html>

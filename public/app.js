@@ -29,6 +29,7 @@ const OFFICIAL_CHANNELS = [
 ];
 
 const FAVORITES_KEY = "clair_favorites_v1";
+const HIDDEN_VIDEOS_KEY = "clair_hidden_videos_v1";
 const THEME_KEY = "clair_theme_v1";
 const THEMES = [
     { id: "ivory", label: "아이보리", metaColor: "#f6f2eb" },
@@ -91,6 +92,8 @@ const state = {
     currentLiveQuery: "",
     favorites: [],
     history: [],
+    hiddenVideos: [],
+    lastSearchMeta: null,
     currentIndex: -1,
     currentTrack: null,
     ytPlayer: null,
@@ -145,7 +148,9 @@ const els = {
     librarySubTabs: document.getElementById("librarySubTabs"),
     subCountFav: document.getElementById("subCountFav"),
     subCountHistory: document.getElementById("subCountHistory"),
+    subCountHidden: document.getElementById("subCountHidden"),
     clearHistoryBtn: document.getElementById("clearHistoryBtn"),
+    clearHiddenBtn: document.getElementById("clearHiddenBtn"),
     catalogGrid: document.getElementById("catalogGrid"),
     suggestedWorksBar: document.getElementById("suggestedWorksBar"),
     favoritesEmpty: document.getElementById("favoritesEmpty"),
@@ -215,6 +220,10 @@ const els = {
     sleepTimerModal: document.getElementById("sleepTimerModal"),
     sleepCancelBtn: document.getElementById("sleepCancelBtn"),
     npFavBtn: document.getElementById("npFavBtn"),
+    npHideBtn: document.getElementById("npHideBtn"),
+    undoToast: document.getElementById("undoToast"),
+    undoToastText: document.getElementById("undoToastText"),
+    undoToastBtn: document.getElementById("undoToastBtn"),
     prevBtn: document.getElementById("prevBtn"),
     rewindBtn: document.getElementById("rewindBtn"),
     playPauseBtn: document.getElementById("playPauseBtn"),
@@ -317,6 +326,7 @@ async function init() {
     loadCustomArtists();
     loadFavorites();
     loadHistory();
+    loadHiddenVideos();
     bindEvents();
     updateAutoSearchButton();
     updateMobileFilterSummary();
@@ -410,6 +420,29 @@ function bindEvents() {
         writeStorageJson(HISTORY_KEY, []);
         updateLibraryCounts();
         renderCatalog();
+    });
+
+    els.clearHiddenBtn.addEventListener("click", () => {
+        if (state.hiddenVideos.length === 0) return;
+        const backup = [...state.hiddenVideos];
+        state.hiddenVideos = [];
+        writeStorageJson(HIDDEN_VIDEOS_KEY, []);
+        updateLibraryCounts();
+        renderCatalog();
+        showUndoToast(`숨긴 영상 ${backup.length}개를 모두 복원했습니다.`, () => {
+            state.hiddenVideos = backup;
+            writeStorageJson(HIDDEN_VIDEOS_KEY, state.hiddenVideos);
+            updateLibraryCounts();
+            renderCatalog();
+        });
+    });
+
+    els.undoToastBtn.addEventListener("click", () => {
+        if (typeof undoToastAction === "function") {
+            const fn = undoToastAction;
+            hideUndoToast();
+            fn();
+        }
     });
 
     els.miniExpandArea.addEventListener("click", () => setMobileView("player"));
@@ -606,6 +639,9 @@ function bindEvents() {
     els.npFavBtn.addEventListener("click", () => {
         if (state.currentTrack) toggleFavorite(state.currentTrack);
     });
+    els.npHideBtn.addEventListener("click", () => {
+        if (state.currentTrack) hideYouTubeVideo(state.currentTrack);
+    });
 }
 
 function setSource(source) {
@@ -766,6 +802,7 @@ function updateLibraryCounts() {
     els.countFavorites.textContent = state.favorites.length;
     els.subCountFav.textContent = state.favorites.length;
     els.subCountHistory.textContent = state.history.length;
+    if (els.subCountHidden) els.subCountHidden.textContent = state.hiddenVideos.length;
     updateMobileBadges();
 }
 
@@ -820,6 +857,162 @@ function loadHistory() {
     const list = readStorageJson(HISTORY_KEY, []);
     state.history = Array.isArray(list) ? list : [];
     updateLibraryCounts();
+}
+
+function loadHiddenVideos() {
+    const list = readStorageJson(HIDDEN_VIDEOS_KEY, []);
+    state.hiddenVideos = Array.isArray(list) ? list : [];
+    updateLibraryCounts();
+}
+
+function isYouTubeTrack(track) {
+    return Boolean(track && !track.streamUrl && track.source !== "radio" && track.source !== "archive" && track.videoId);
+}
+
+function getHiddenVideoIdSet() {
+    return new Set(state.hiddenVideos.map((h) => h.videoId));
+}
+
+let undoToastTimer = null;
+let undoToastAction = null;
+
+function hideUndoToast() {
+    if (undoToastTimer) {
+        clearTimeout(undoToastTimer);
+        undoToastTimer = null;
+    }
+    undoToastAction = null;
+    if (els.undoToast) els.undoToast.hidden = true;
+}
+
+function showUndoToast(message, onUndo) {
+    if (!els.undoToast) return;
+    if (undoToastTimer) clearTimeout(undoToastTimer);
+    undoToastAction = onUndo || null;
+    els.undoToastText.textContent = message;
+    els.undoToastBtn.hidden = !onUndo;
+    els.undoToast.hidden = false;
+    undoToastTimer = setTimeout(() => {
+        hideUndoToast();
+    }, 5500);
+}
+
+function updateNowPlayingHideButton() {
+    if (!els.npHideBtn) return;
+    const isYt = isYouTubeTrack(state.currentTrack);
+    els.npHideBtn.hidden = !isYt;
+    els.npHideBtn.disabled = !isYt;
+}
+
+function stopCurrentYouTubeDisplay() {
+    if (state.ytReady && state.ytPlayer && state.ytPlayer.stopVideo) {
+        try { state.ytPlayer.stopVideo(); } catch {}
+    }
+    state.currentTrack = null;
+    state.currentIndex = -1;
+    state.isPlaying = false;
+    els.playerPlaceholder.classList.remove("hidden");
+    els.embedNotice.hidden = true;
+    els.npTitle.textContent = "선택된 연주가 없습니다";
+    els.npChannel.textContent = "목록에서 연주를 선택해 주세요.";
+    els.npStats.textContent = "";
+    els.openYouTubeBtn.classList.add("disabled");
+    els.npFavBtn.disabled = true;
+    els.npFavBtn.textContent = "♡ 보관";
+    els.npFavBtn.classList.remove("active");
+    els.infoCard.hidden = true;
+    resetWikiCard();
+    els.miniTitle.textContent = "재생 중인 곡 없음";
+    els.miniChannel.textContent = "Clair 클래식 감상실";
+    els.miniThumb.hidden = true;
+    els.miniThumbPlaceholder.hidden = false;
+    updateNowPlayingHideButton();
+    updateTransportButtons();
+    updatePlayPauseButtons();
+}
+
+function hideYouTubeVideo(track) {
+    if (!isYouTubeTrack(track)) return;
+    const vid = track.videoId;
+    if (getHiddenVideoIdSet().has(vid)) return;
+
+    const entry = {
+        videoId: vid,
+        title: track.title || "",
+        channelTitle: track.channelTitle || "",
+        thumbnailUrl: track.thumbnailUrl || "",
+        durationFormatted: track.durationFormatted || "",
+        hiddenAt: new Date().toISOString()
+    };
+
+    const wasCurrent = Boolean(state.currentTrack && state.currentTrack.videoId === vid);
+    const prevIdx = state.currentIndex;
+    const prevTrack = track;
+    const prevTracksIndex = state.tracks.findIndex((t) => t.videoId === vid);
+    const prevLatestIndex = state.latestTracks.findIndex((t) => t.videoId === vid);
+
+    state.hiddenVideos = [entry, ...state.hiddenVideos.filter((h) => h.videoId !== vid)];
+    writeStorageJson(HIDDEN_VIDEOS_KEY, state.hiddenVideos);
+
+    state.tracks = state.tracks.filter((t) => t.videoId !== vid);
+    state.latestTracks = state.latestTracks.filter((t) => t.videoId !== vid);
+
+    if (wasCurrent) {
+        if (state.tracks.length > 0) {
+            const nextIdx = Math.min(Math.max(prevIdx, 0), state.tracks.length - 1);
+            playTrack(state.tracks[nextIdx], nextIdx);
+        } else {
+            stopCurrentYouTubeDisplay();
+        }
+    } else if (state.currentTrack) {
+        state.currentIndex = state.tracks.findIndex((t) => t.videoId === state.currentTrack.videoId);
+    }
+
+    refreshSearchResultsHeader();
+    updateLibraryCounts();
+    updateTransportButtons();
+    renderTrackList();
+    if (state.activeTab === "LATEST") renderLatestTrackList();
+    if (state.activeTab === "FAVORITES") renderCatalog();
+
+    showUndoToast("이 영상을 숨겼습니다. 다음부터 나오지 않습니다.", () => {
+        state.hiddenVideos = state.hiddenVideos.filter((h) => h.videoId !== vid);
+        writeStorageJson(HIDDEN_VIDEOS_KEY, state.hiddenVideos);
+        if (prevTracksIndex >= 0 && !state.tracks.some((t) => t.videoId === vid)) {
+            const insertAt = Math.min(prevTracksIndex, state.tracks.length);
+            state.tracks.splice(insertAt, 0, prevTrack);
+            if (state.currentTrack) {
+                state.currentIndex = state.tracks.findIndex((t) => t.videoId === state.currentTrack.videoId);
+            }
+        }
+        if (prevLatestIndex >= 0 && !state.latestTracks.some((t) => t.videoId === vid)) {
+            const insertAt = Math.min(prevLatestIndex, state.latestTracks.length);
+            state.latestTracks.splice(insertAt, 0, prevTrack);
+        }
+        refreshSearchResultsHeader();
+        updateLibraryCounts();
+        updateTransportButtons();
+        renderTrackList();
+        if (state.activeTab === "LATEST") renderLatestTrackList();
+        if (state.activeTab === "FAVORITES") renderCatalog();
+    });
+}
+
+function unhideYouTubeVideo(videoId) {
+    const target = state.hiddenVideos.find((h) => h.videoId === videoId);
+    if (!target) return;
+    state.hiddenVideos = state.hiddenVideos.filter((h) => h.videoId !== videoId);
+    writeStorageJson(HIDDEN_VIDEOS_KEY, state.hiddenVideos);
+    updateLibraryCounts();
+    if (state.activeTab === "FAVORITES") renderCatalog();
+    showUndoToast("영상을 복원했습니다. 다음 검색부터 다시 표시됩니다.", () => {
+        if (!getHiddenVideoIdSet().has(videoId)) {
+            state.hiddenVideos = [target, ...state.hiddenVideos];
+            writeStorageJson(HIDDEN_VIDEOS_KEY, state.hiddenVideos);
+            updateLibraryCounts();
+            if (state.activeTab === "FAVORITES") renderCatalog();
+        }
+    });
 }
 
 function recordHistory(track) {
@@ -1333,15 +1526,18 @@ async function fetchLatestFeed(refresh) {
 
 function renderLatestTrackList() {
     els.latestTrackList.innerHTML = "";
-    if (state.latestTracks.length === 0) {
-        els.latestTrackList.innerHTML = `<div class="empty-state" style="margin:12px;"><p>표시할 최신 명연주가 없습니다.</p><span>잠시 후 다시 시도하거나 다른 공식 채널을 선택해 보세요.</span></div>`;
+    const hiddenSet = getHiddenVideoIdSet();
+    const visibleTracks = state.latestTracks.filter((t) => !hiddenSet.has(t.videoId));
+    const hiddenCount = state.latestTracks.length - visibleTracks.length;
+    if (visibleTracks.length === 0) {
+        els.latestTrackList.innerHTML = `<div class="empty-state" style="margin:12px;"><p>표시할 최신 명연주가 없습니다.</p><span>${hiddenCount > 0 ? "숨긴 영상은 보관함 → 숨김 탭에서 복원할 수 있습니다." : "잠시 후 다시 시도하거나 다른 공식 채널을 선택해 보세요."}</span></div>`;
         return;
     }
     const favSet = new Set(state.favorites.map((f) => f.videoId));
-    state.latestTracks.forEach((track, idx) => {
+    visibleTracks.forEach((track, idx) => {
         const row = createTrackRow(track, favSet.has(track.videoId), () => {
             // 이전/다음 곡이 최신 피드를 자연스럽게 이어가도록
-            state.tracks = [...state.latestTracks];
+            state.tracks = [...visibleTracks];
             updateMobileBadges();
             playTrack(track, idx);
         });
@@ -1393,8 +1589,47 @@ function renderCatalog() {
     if (isFavorites) {
         els.suggestedWorksBar.hidden = true;
         const isHistory = state.libraryTab === "history";
-        const list = isHistory ? state.history : state.favorites;
+        const isHidden = state.libraryTab === "hidden";
         els.clearHistoryBtn.hidden = !isHistory || state.history.length === 0;
+        els.clearHiddenBtn.hidden = !isHidden || state.hiddenVideos.length === 0;
+
+        if (isHidden) {
+            if (state.hiddenVideos.length === 0) {
+                els.favoritesEmpty.hidden = false;
+                els.favoritesEmptyTitle.textContent = "숨긴 YouTube 영상이 없습니다.";
+                els.favoritesEmptyDesc.textContent = "영상을 보거나 목록에서 '🚫 숨기기' 버튼을 누르면 다음부터 검색·목록에 나오지 않습니다.";
+                return;
+            }
+            els.favoritesEmpty.hidden = true;
+            state.hiddenVideos.forEach((item) => {
+                const card = document.createElement("div");
+                card.className = "artist-card hidden-video-card";
+                const timeLabel = item.hiddenAt ? formatRelativeTime(item.hiddenAt) : "";
+                card.innerHTML = `
+                    <div class="card-head">
+                        <div class="thumb-wrap" style="width:82px;">
+                            <img src="${escapeAttr(item.thumbnailUrl)}" alt="" loading="lazy">
+                            ${item.durationFormatted ? `<span class="duration-pill">${escapeHtml(item.durationFormatted)}</span>` : ""}
+                        </div>
+                        <div style="min-width:0; flex:1;">
+                            <div class="artist-name-ko" style="font-size:13.5px; white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${escapeHtml(item.title)}</div>
+                            <div class="artist-sub" style="margin-top:3px;">${escapeHtml(item.channelTitle || "YouTube")}</div>
+                        </div>
+                    </div>
+                    <div class="hidden-card-foot">
+                        <span class="artist-sig" style="margin:0;">${timeLabel ? `숨긴 시점: ${timeLabel}` : "숨김 처리됨"}</span>
+                        <button type="button" class="btn-restore-hidden">복원</button>
+                    </div>
+                `;
+                card.querySelector(".btn-restore-hidden").addEventListener("click", () => {
+                    unhideYouTubeVideo(item.videoId);
+                });
+                els.catalogGrid.appendChild(card);
+            });
+            return;
+        }
+
+        const list = isHistory ? state.history : state.favorites;
 
         if (list.length === 0) {
             els.favoritesEmpty.hidden = false;
@@ -1720,21 +1955,38 @@ async function fetchTracks(refresh) {
     }
 }
 
-function applyTrackResults(data, fromLocalCache) {
-    state.tracks = data.tracks || [];
-    updateQuotaBadge();
-    updateMobileBadges();
-
+function refreshSearchResultsHeader() {
+    if (!state.lastSearchMeta || state.activeSource !== "youtube") return;
+    const meta = state.lastSearchMeta;
     const orderText = state.order === "viewCount" ? "인기순" : (state.order === "date" ? "최신순" : "관련도순");
     const filterSummary = [];
-    if (typeof data.verifiedCount === "number" && data.verifiedCount > 0) {
-        filterSummary.push(`공식 ${data.verifiedCount}곡`);
+    if (typeof meta.verifiedCount === "number" && meta.verifiedCount > 0) {
+        filterSummary.push(`공식 ${meta.verifiedCount}곡`);
     }
-    if (typeof data.filteredOutCount === "number" && data.filteredOutCount > 0) {
-        filterSummary.push(`비전문·노이즈 ${data.filteredOutCount}개 제외`);
+    if (typeof meta.filteredOutCount === "number" && meta.filteredOutCount > 0) {
+        filterSummary.push(`비전문·노이즈 ${meta.filteredOutCount}개 제외`);
+    }
+    const hiddenCount = Math.max(0, (meta.rawCount || 0) - state.tracks.length);
+    if (hiddenCount > 0) {
+        filterSummary.push(`숨김 ${hiddenCount}개 제외`);
     }
     els.resultsTitle.textContent = `${orderText} 연주 목록 (${state.tracks.length}곡)`;
-    els.resultsQuery.textContent = [`검색어: ${data.query}`, ...filterSummary].join(" · ");
+    els.resultsQuery.textContent = [`검색어: ${meta.query}`, ...filterSummary].join(" · ");
+}
+
+function applyTrackResults(data, fromLocalCache) {
+    const rawTracks = data.tracks || [];
+    const hiddenSet = getHiddenVideoIdSet();
+    state.tracks = rawTracks.filter((t) => !hiddenSet.has(t.videoId));
+    state.lastSearchMeta = {
+        query: data.query,
+        verifiedCount: data.verifiedCount,
+        filteredOutCount: data.filteredOutCount,
+        rawCount: rawTracks.length
+    };
+    updateQuotaBadge();
+    updateMobileBadges();
+    refreshSearchResultsHeader();
     els.cacheBadge.hidden = false;
     els.cacheBadge.className = `cache-badge ${fromLocalCache ? "hit" : "live"}`;
     els.cacheBadge.textContent = fromLocalCache ? "캐시됨 · 할당량 0" : "실시간 조회 (CDN 캐싱)";
@@ -1748,6 +2000,9 @@ function createTrackRow(track, isSaved, onSelect) {
     row.className = `track-row${isPlaying ? " playing" : ""}`;
     const proBadgeHtml = track.isVerifiedPro
         ? `<span class="pro-badge" title="${escapeAttr(track.proBadge || "공식 채널")}">${escapeHtml(track.proBadge || "공식")}</span>`
+        : "";
+    const hideBtnHtml = isYouTubeTrack(track)
+        ? `<button type="button" class="hide-btn" title="이 영상 숨기기 (다음부터 안 나오게)" aria-label="이 영상 숨기기">🚫</button>`
         : "";
 
     row.innerHTML = `
@@ -1765,13 +2020,23 @@ function createTrackRow(track, isSaved, onSelect) {
                 <span class="track-views">${escapeHtml(track.viewCountFormatted)}</span>
             </div>
         </div>
-        <button type="button" class="fav-btn${isSaved ? " saved" : ""}" title="즐겨찾기" aria-label="즐겨찾기">${isSaved ? "♥" : "♡"}</button>
+        <div class="track-row-actions">
+            ${hideBtnHtml}
+            <button type="button" class="fav-btn${isSaved ? " saved" : ""}" title="즐겨찾기" aria-label="즐겨찾기">${isSaved ? "♥" : "♡"}</button>
+        </div>
     `;
 
     row.addEventListener("click", (e) => {
-        if (e.target.closest(".fav-btn")) return;
+        if (e.target.closest(".fav-btn") || e.target.closest(".hide-btn")) return;
         onSelect();
     });
+    const hideBtn = row.querySelector(".hide-btn");
+    if (hideBtn) {
+        hideBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            hideYouTubeVideo(track);
+        });
+    }
     row.querySelector(".fav-btn").addEventListener("click", (e) => {
         e.stopPropagation();
         toggleFavorite(track);
@@ -1837,6 +2102,7 @@ function playTrack(track, index) {
     }
 
     updateNowPlayingFavButton();
+    updateNowPlayingHideButton();
     updateTransportButtons();
     updatePlayPauseButtons();
     updateNowPlayingSourcePill("youtube");
@@ -1965,6 +2231,7 @@ function playDirectAudio(track, index) {
     }
 
     updateNowPlayingFavButton();
+    updateNowPlayingHideButton();
     updateTransportButtons();
     updatePlayPauseButtons();
     updateNowPlayingSourcePill(track.source);
