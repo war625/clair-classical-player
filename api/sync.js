@@ -5,6 +5,7 @@ const PROFILE_KEY_PREFIX = "clair:profile:v1:";
 const MAX_HIDDEN = 500;
 const MAX_FAVORITES = 500;
 const MAX_CUSTOM = 200;
+const MAX_CHECKLIST = 500;
 
 function getRedisConfig() {
     const url = (process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || "").trim().replace(/\/+$/, "");
@@ -119,6 +120,33 @@ function sanitizeCustomArtist(item) {
     };
 }
 
+function sanitizeChecklist(list) {
+    if (!Array.isArray(list)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const raw of list) {
+        const id = str(raw, 64);
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        out.push(id);
+        if (out.length >= MAX_CHECKLIST) break;
+    }
+    return out;
+}
+
+function mergeChecklist(existingList, incomingList, removedIds) {
+    const removedSet = new Set(Array.isArray(removedIds) ? removedIds.map((x) => String(x || "")) : []);
+    const seen = new Set();
+    const out = [];
+    for (const id of [...sanitizeChecklist(existingList), ...sanitizeChecklist(incomingList)]) {
+        if (!id || removedSet.has(id) || seen.has(id)) continue;
+        seen.add(id);
+        out.push(id);
+        if (out.length >= MAX_CHECKLIST) break;
+    }
+    return out;
+}
+
 function normalizeDoc(raw, fallbackNickname = "") {
     const obj = raw && typeof raw === "object" ? raw : {};
     return {
@@ -126,6 +154,7 @@ function normalizeDoc(raw, fallbackNickname = "") {
         hiddenVideos: Array.isArray(obj.hiddenVideos) ? obj.hiddenVideos.map(sanitizeHidden).filter(Boolean).slice(0, MAX_HIDDEN) : [],
         favorites: Array.isArray(obj.favorites) ? obj.favorites.map(sanitizeFavorite).filter(Boolean).slice(0, MAX_FAVORITES) : [],
         customArtists: Array.isArray(obj.customArtists) ? obj.customArtists.map(sanitizeCustomArtist).filter(Boolean).slice(0, MAX_CUSTOM) : [],
+        checklist: sanitizeChecklist(obj.checklist),
         createdAt: str(obj.createdAt, 40) || new Date().toISOString(),
         updatedAt: str(obj.updatedAt, 40) || new Date().toISOString()
     };
@@ -224,7 +253,7 @@ export default async function handler(req, res) {
             const exists = Boolean(rawDoc);
             const doc = exists
                 ? normalizeDoc(rawDoc, nickname)
-                : { nickname, hiddenVideos: [], favorites: [], customArtists: [], createdAt: null, updatedAt: null };
+                : { nickname, hiddenVideos: [], favorites: [], customArtists: [], checklist: [], createdAt: null, updatedAt: null };
 
             const isEmpty = doc.hiddenVideos.length + doc.favorites.length + doc.customArtists.length === 0;
             const legacyInfo = isEmpty ? await checkLegacyHasData(cfg) : { hasLegacyData: false, counts: { hidden: 0, favorites: 0, custom: 0 } };
@@ -269,7 +298,7 @@ export default async function handler(req, res) {
             const exists = Boolean(rawExisting);
             const existing = exists
                 ? normalizeDoc(rawExisting, nickname)
-                : { nickname, hiddenVideos: [], favorites: [], customArtists: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+                : { nickname, hiddenVideos: [], favorites: [], customArtists: [], checklist: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
 
             if (action === "createOrLoad") {
                 if (!exists) {
@@ -331,12 +360,14 @@ export default async function handler(req, res) {
 
             const nextFavs = mergeById(existing.favorites, incomingFavs, body.removedFavoriteIds, "videoId", "savedAt", MAX_FAVORITES);
             const nextCustom = mergeById(existing.customArtists, incomingCustom, body.removedCustomIds, "id", "", MAX_CUSTOM);
+            const nextChecklist = mergeChecklist(existing.checklist, body.checklist, body.removedChecklistIds);
 
             const updated = {
                 nickname: existing.nickname || nickname,
                 hiddenVideos: nextHidden,
                 favorites: nextFavs,
                 customArtists: nextCustom,
+                checklist: nextChecklist,
                 createdAt: existing.createdAt,
                 updatedAt: new Date().toISOString()
             };

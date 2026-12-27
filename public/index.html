@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/styles.css?v=20">
-    <link rel="stylesheet" href="/theme-redesign.css?v=45">
+    <link rel="stylesheet" href="/theme-redesign.css?v=46">
 </head>
 <body data-mobile-view="browse" data-source="youtube">
 <div class="ambient-glow"></div>
@@ -148,15 +148,17 @@
             <button type="button" id="refreshLatestBtn" class="btn-ghost btn-xs">↻ 최신 갱신</button>
         </div>
 
-        <!-- 보관함 서브 탭: 즐겨찾기 / 최근 들은 곡 / 숨긴 영상 -->
+        <!-- 보관함 서브 탭: 즐겨찾기 / 최근 / 숨김 / 정복 체크리스트 -->
         <div id="librarySubTabs" class="library-subtabs" hidden>
             <div class="segmented-control">
                 <button type="button" class="seg-btn active" data-library-tab="favorites">♥ 즐겨찾기 <span id="subCountFav">0</span></button>
                 <button type="button" class="seg-btn" data-library-tab="history">◷ 최근 <span id="subCountHistory">0</span></button>
                 <button type="button" class="seg-btn" data-library-tab="hidden">🚫 숨김 <span id="subCountHidden">0</span></button>
+                <button type="button" class="seg-btn" data-library-tab="checklist">✅ 정복 <span id="subCountChecklist">0</span></button>
             </div>
             <button type="button" id="clearHistoryBtn" class="btn-ghost btn-xs" hidden>기록 비우기</button>
             <button type="button" id="clearHiddenBtn" class="btn-ghost btn-xs" hidden>전체 복원</button>
+            <button type="button" id="openGlossaryFromLibBtn" class="btn-ghost btn-xs" hidden>📚 용어 사전</button>
             <button type="button" id="syncStatusBtn" class="sync-status-btn" title="별명별 보관함 서버 동기화">👤 별명 설정</button>
         </div>
 
@@ -167,6 +169,7 @@
         <!-- 24시간 무료 클래식 라디오 -->
         <div id="radioSection" class="radio-section" hidden>
             <p class="section-note">광고 없는 공영 클래식 방송 · <strong>API 제한 없음 · 화면 꺼짐/백그라운드 재생 지원</strong></p>
+            <div id="radioMoodBar" class="mood-quick-bar" aria-label="상황별 라디오 추천"></div>
             <div id="radioGrid" class="catalog-grid radio-grid"></div>
         </div>
 
@@ -285,7 +288,10 @@
                 <div id="wikiCard" class="wiki-card" hidden>
                     <div class="wiki-card-head">
                         <span id="wikiCardBadge" class="wiki-card-badge">📖 작품 해설</span>
-                        <a id="wikiCardLink" class="wiki-card-link" target="_blank" rel="noopener noreferrer">위키백과 전체 보기 ↗</a>
+                        <div class="wiki-head-actions">
+                            <button type="button" id="glossaryOpenBtn" class="glossary-open-btn" title="클래식 용어 미니 사전 열기">📚 용어 사전</button>
+                            <a id="wikiCardLink" class="wiki-card-link" target="_blank" rel="noopener noreferrer">위키백과 전체 보기 ↗</a>
+                        </div>
                     </div>
                     <div id="wikiCardTabs" class="wiki-card-tabs" role="tablist" aria-label="해설 대상 선택" hidden></div>
                     <div class="wiki-card-body">
@@ -293,6 +299,15 @@
                         <div class="wiki-card-text">
                             <div id="wikiCardTitle" class="wiki-card-title"></div>
                             <p id="wikiCardSummary" class="wiki-card-summary"></p>
+                            <div id="glossaryPopover" class="glossary-popover" role="region" aria-label="클래식 용어 풀이" hidden>
+                                <div class="glossary-popover-head">
+                                    <span id="glossaryPopoverCat" class="glossary-cat-badge"></span>
+                                    <strong id="glossaryPopoverTerm"></strong>
+                                    <button type="button" id="glossaryPopoverClose" class="glossary-popover-close" aria-label="풀이 닫기">×</button>
+                                </div>
+                                <p id="glossaryPopoverDesc" class="glossary-popover-desc"></p>
+                                <button type="button" id="glossaryPopoverAllBtn" class="glossary-popover-all">전체 용어 사전 보기 →</button>
+                            </div>
                             <button type="button" id="wikiCardToggle" class="wiki-card-toggle" hidden>설명 더 보기 ▾</button>
                         </div>
                     </div>
@@ -496,6 +511,22 @@
     </div>
 </div>
 
+<!-- 바텀시트 모달: 클래식 용어 미니 사전 -->
+<div id="glossaryModal" class="sheet-backdrop" hidden>
+    <div class="bottom-sheet glossary-sheet" role="dialog" aria-modal="true" aria-labelledby="glossaryModalTitle">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+            <h3 id="glossaryModalTitle">📚 클래식 용어 미니 사전</h3>
+            <button type="button" class="sheet-close" data-close-modal="glossaryModal" aria-label="닫기">×</button>
+        </div>
+        <div class="sheet-body">
+            <input id="glossarySearchInput" type="search" class="glossary-search-input" placeholder="용어 검색 (예: 소나타, 카덴차, 아다지오)" autocomplete="off">
+            <div id="glossaryCatChips" class="latest-channel-chips glossary-cat-chips"></div>
+            <div id="glossaryList" class="glossary-list"></div>
+        </div>
+    </div>
+</div>
+
 <!-- 영상 숨기기 실행 취소 토스트 -->
 <div id="undoToast" class="undo-toast" role="status" aria-live="polite" hidden>
     <span id="undoToastText"></span>
@@ -504,6 +535,6 @@
 
 <audio id="directAudio" preload="none"></audio>
 <script src="https://www.youtube.com/iframe_api"></script>
-<script type="module" src="/app.js?v=50"></script>
+<script type="module" src="/app.js?v=51"></script>
 </body>
 </html>

@@ -2,9 +2,15 @@ import {
     RADIO_STATIONS,
     ARCHIVE_COMPOSER_GROUPS,
     FEATURED_ARCHIVE_ALBUMS,
-    COMPOSER_BIRTHDAYS,
-    getTimeOfDayRecommendation
+    COMPOSER_BIRTHDAYS
 } from "./audioSources.js?v=4";
+import {
+    MOOD_CURATIONS,
+    getDefaultMoodIdByKstHour,
+    CLASSICAL_GLOSSARY,
+    STUDY_COURSES,
+    TOTAL_CHECKLIST_ITEMS
+} from "./studyData.js?v=1";
 
 const PRESETS = [
     { label: "베토벤 × 카라얀 × 베를린 필", composer: "beethoven", orchestra: "berlin-phil", conductor: "karajan", q: "Symphony 9" },
@@ -91,6 +97,10 @@ const state = {
     favorites: [],
     history: [],
     hiddenVideos: [],
+    checklist: [],
+    activeMoodId: getDefaultMoodIdByKstHour(),
+    openCourseId: STUDY_COURSES[0]?.id || "beethoven-sym",
+    glossaryCategory: "전체",
     syncConfigured: false,
     syncStatus: "checking", // "checking" | "unconfigured" | "profile-needed" | "synced" | "error"
     syncLastUpdatedAt: null,
@@ -155,8 +165,22 @@ const els = {
     subCountFav: document.getElementById("subCountFav"),
     subCountHistory: document.getElementById("subCountHistory"),
     subCountHidden: document.getElementById("subCountHidden"),
+    subCountChecklist: document.getElementById("subCountChecklist"),
     clearHistoryBtn: document.getElementById("clearHistoryBtn"),
     clearHiddenBtn: document.getElementById("clearHiddenBtn"),
+    openGlossaryFromLibBtn: document.getElementById("openGlossaryFromLibBtn"),
+    radioMoodBar: document.getElementById("radioMoodBar"),
+    glossaryOpenBtn: document.getElementById("glossaryOpenBtn"),
+    glossaryPopover: document.getElementById("glossaryPopover"),
+    glossaryPopoverCat: document.getElementById("glossaryPopoverCat"),
+    glossaryPopoverTerm: document.getElementById("glossaryPopoverTerm"),
+    glossaryPopoverClose: document.getElementById("glossaryPopoverClose"),
+    glossaryPopoverDesc: document.getElementById("glossaryPopoverDesc"),
+    glossaryPopoverAllBtn: document.getElementById("glossaryPopoverAllBtn"),
+    glossaryModal: document.getElementById("glossaryModal"),
+    glossarySearchInput: document.getElementById("glossarySearchInput"),
+    glossaryCatChips: document.getElementById("glossaryCatChips"),
+    glossaryList: document.getElementById("glossaryList"),
     topbarFavBtn: document.getElementById("topbarFavBtn"),
     topbarFavCount: document.getElementById("topbarFavCount"),
     topbarProfileBtn: document.getElementById("topbarProfileBtn"),
@@ -349,6 +373,7 @@ async function init() {
         }
     });
     renderTimeRecommendation();
+    renderRadioMoodBar();
     renderLatestChannelChips();
     renderRadioGrid();
     renderArchivePresets();
@@ -471,6 +496,31 @@ function bindEvents() {
             });
         });
     });
+
+    if (els.openGlossaryFromLibBtn) {
+        els.openGlossaryFromLibBtn.addEventListener("click", openGlossaryModal);
+    }
+    if (els.glossaryOpenBtn) {
+        els.glossaryOpenBtn.addEventListener("click", openGlossaryModal);
+    }
+    if (els.glossaryPopoverClose) {
+        els.glossaryPopoverClose.addEventListener("click", () => {
+            if (els.glossaryPopover) els.glossaryPopover.hidden = true;
+        });
+    }
+    if (els.glossaryPopoverAllBtn) {
+        els.glossaryPopoverAllBtn.addEventListener("click", openGlossaryModal);
+    }
+    if (els.glossarySearchInput) {
+        els.glossarySearchInput.addEventListener("input", renderGlossaryModalList);
+    }
+    if (els.wikiCardSummary) {
+        els.wikiCardSummary.addEventListener("click", (e) => {
+            const termBtn = e.target.closest(".glossary-term");
+            if (!termBtn) return;
+            showGlossaryPopover(termBtn.dataset.term || "");
+        });
+    }
 
     if (els.topbarFavBtn) {
         els.topbarFavBtn.addEventListener("click", openLibraryFromTopbar);
@@ -1005,6 +1055,7 @@ function updateLibraryCounts() {
     els.subCountFav.textContent = state.favorites.length;
     els.subCountHistory.textContent = state.history.length;
     if (els.subCountHidden) els.subCountHidden.textContent = state.hiddenVideos.length;
+    if (els.subCountChecklist) els.subCountChecklist.textContent = state.checklist.length;
     if (els.topbarFavCount) els.topbarFavCount.textContent = state.favorites.length;
     updateMobileBadges();
     updateTopbarFavActive();
@@ -1267,6 +1318,7 @@ function clearLocalProfile(toastMsg = "") {
     state.hiddenVideos = [];
     state.favorites = [];
     state.customArtists = [];
+    state.checklist = [];
     state.syncLastUpdatedAt = null;
     state.syncHasLegacy = false;
     state.syncStatus = state.syncConfigured ? "profile-needed" : "unconfigured";
@@ -1411,6 +1463,7 @@ function applyServerSyncDoc(doc) {
     state.hiddenVideos = Array.isArray(doc.hiddenVideos) ? doc.hiddenVideos : [];
     state.favorites = Array.isArray(doc.favorites) ? doc.favorites : [];
     state.customArtists = Array.isArray(doc.customArtists) ? doc.customArtists : [];
+    state.checklist = Array.isArray(doc.checklist) ? doc.checklist : [];
     state.syncLastUpdatedAt = doc.updatedAt || new Date().toISOString();
 
     const hiddenSet = getHiddenVideoIdSet();
@@ -1820,21 +1873,85 @@ async function renderDailyBanner() {
 }
 
 // === 시간대별 자동 추천 명반 ===
+function playRadioById(radioId) {
+    const idx = RADIO_STATIONS.findIndex((r) => r.id === radioId);
+    if (idx < 0) return;
+    const radioTracks = RADIO_STATIONS.map((r) => ({
+        videoId: `radio:${r.id}`,
+        radioId: r.id,
+        source: "radio",
+        title: r.name,
+        channelTitle: r.country,
+        thumbnailUrl: "",
+        durationFormatted: "LIVE",
+        viewCountFormatted: "무료·광고 없음",
+        streamUrl: r.streamUrl
+    }));
+    syncSourceSelection("radio");
+    state.tracks = radioTracks;
+    playTrack(radioTracks[idx], idx);
+}
+
+function renderRadioMoodBar() {
+    if (!els.radioMoodBar) return;
+    els.radioMoodBar.innerHTML = `<span class="mood-quick-label">🎧 상황별 즉시 듣기</span>`;
+    MOOD_CURATIONS.forEach((mood) => {
+        const stId = mood.radioIds[0];
+        const st = RADIO_STATIONS.find((r) => r.id === stId);
+        if (!st) return;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "mood-quick-chip";
+        btn.title = `${st.name} 바로 재생`;
+        btn.textContent = `${mood.icon} ${mood.label}`;
+        btn.addEventListener("click", () => playRadioById(st.id));
+        els.radioMoodBar.appendChild(btn);
+    });
+}
+
 function renderTimeRecommendation() {
-    const rec = getTimeOfDayRecommendation();
-    const albums = rec.albumIds
+    const mood = MOOD_CURATIONS.find((m) => m.id === state.activeMoodId) || MOOD_CURATIONS[0];
+    const albums = mood.albumIds
         .map((id) => FEATURED_ARCHIVE_ALBUMS.find((a) => a.identifier === id))
         .filter(Boolean);
+    const radios = mood.radioIds
+        .map((id) => RADIO_STATIONS.find((r) => r.id === id))
+        .filter(Boolean);
 
-    els.timeRecBar.hidden = albums.length === 0;
+    els.timeRecBar.hidden = false;
     els.timeRecBar.innerHTML = `
+        <div class="mood-tabs-row" role="tablist" aria-label="기분·상황별 큐레이션"></div>
         <div class="time-rec-head">
-            <span class="time-rec-title">${rec.icon} ${escapeHtml(rec.label)}</span>
-            <span class="time-rec-desc">${escapeHtml(rec.desc)}</span>
+            <span class="time-rec-title">${mood.icon} ${escapeHtml(mood.label)} 추천</span>
+            <span class="time-rec-desc">${escapeHtml(mood.desc)} · 할당량 0</span>
         </div>
         <div class="time-rec-chips"></div>
     `;
+
+    const tabRow = els.timeRecBar.querySelector(".mood-tabs-row");
+    MOOD_CURATIONS.forEach((m) => {
+        const t = document.createElement("button");
+        t.type = "button";
+        t.role = "tab";
+        t.className = `mood-tab-btn${m.id === mood.id ? " active" : ""}`;
+        t.setAttribute("aria-selected", String(m.id === mood.id));
+        t.textContent = `${m.icon} ${m.label}`;
+        t.addEventListener("click", () => {
+            state.activeMoodId = m.id;
+            renderTimeRecommendation();
+        });
+        tabRow.appendChild(t);
+    });
+
     const chipRow = els.timeRecBar.querySelector(".time-rec-chips");
+    radios.slice(0, 2).forEach((st) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "time-rec-chip is-radio";
+        chip.textContent = `📻 ${st.name}`;
+        chip.addEventListener("click", () => playRadioById(st.id));
+        chipRow.appendChild(chip);
+    });
     albums.forEach((album) => {
         const chip = document.createElement("button");
         chip.type = "button";
@@ -2089,12 +2206,21 @@ function renderCatalog() {
         return;
     }
 
+    els.catalogGrid.classList.toggle("is-checklist", isFavorites && state.libraryTab === "checklist");
     if (isFavorites) {
         els.suggestedWorksBar.hidden = true;
         const isHistory = state.libraryTab === "history";
         const isHidden = state.libraryTab === "hidden";
+        const isChecklist = state.libraryTab === "checklist";
         els.clearHistoryBtn.hidden = !isHistory || state.history.length === 0;
         els.clearHiddenBtn.hidden = !isHidden || state.hiddenVideos.length === 0;
+        if (els.openGlossaryFromLibBtn) els.openGlossaryFromLibBtn.hidden = !isChecklist;
+
+        if (isChecklist) {
+            els.favoritesEmpty.hidden = true;
+            renderStudyChecklist();
+            return;
+        }
 
         if (isHidden) {
             if (state.hiddenVideos.length === 0) {
@@ -2938,21 +3064,222 @@ function getWikiBadgeMeta(section) {
     return { badge: "📖 작품 해설", tab: "📖 작품", kindAttr: "work" };
 }
 
+// === 8번: 명곡 정복 체크리스트 (별명 계정에 서버 동기화) ===
+function toggleChecklistItem(itemId) {
+    ensureSyncAuthOrPrompt("명곡 정복 체크", () => {
+        const has = state.checklist.includes(itemId);
+        if (has) {
+            state.checklist = state.checklist.filter((id) => id !== itemId);
+            pushSyncPatch({ removedChecklistIds: [itemId] });
+        } else {
+            state.checklist = [...state.checklist, itemId];
+            pushSyncPatch({ checklist: [itemId] });
+        }
+        updateLibraryCounts();
+        if (state.activeTab === "FAVORITES" && state.libraryTab === "checklist") {
+            renderStudyChecklist();
+        }
+    });
+}
+
+function playChecklistItem(item) {
+    if (item.archiveId) {
+        const album = FEATURED_ARCHIVE_ALBUMS.find((a) => a.identifier === item.archiveId);
+        if (album) {
+            setSource("archive");
+            fetchArchiveTracks(album);
+            return;
+        }
+    }
+    setSource("youtube");
+    const composerItem = item.composer ? findCatalogItem("COMPOSER", item.composer) : null;
+    state.selected = {
+        composer: composerItem,
+        soloist: null,
+        orchestra: null,
+        conductor: null
+    };
+    state.keyword = item.q || item.title;
+    els.keywordInput.value = state.keyword;
+    renderSelectedChips();
+    fetchTracks(false);
+    if (isMobileViewport()) setMobileView("tracks");
+}
+
+function renderStudyChecklist() {
+    els.catalogGrid.innerHTML = "";
+    const checkedSet = new Set(state.checklist);
+    const totalDone = STUDY_COURSES.reduce(
+        (sum, c) => sum + c.items.filter((i) => checkedSet.has(i.id)).length,
+        0
+    );
+    const totalPct = TOTAL_CHECKLIST_ITEMS > 0 ? Math.round((totalDone / TOTAL_CHECKLIST_ITEMS) * 100) : 0;
+
+    const summary = document.createElement("div");
+    summary.className = "checklist-summary-card";
+    summary.innerHTML = `
+        <div class="checklist-summary-top">
+            <strong>🏆 클래식 필수 명곡 정복 현황</strong>
+            <span>${totalDone} / ${TOTAL_CHECKLIST_ITEMS}곡 (${totalPct}%)</span>
+        </div>
+        <div class="checklist-progress-track">
+            <div class="checklist-progress-fill" style="width:${totalPct}%"></div>
+        </div>
+    `;
+    els.catalogGrid.appendChild(summary);
+
+    STUDY_COURSES.forEach((course) => {
+        const doneCount = course.items.filter((i) => checkedSet.has(i.id)).length;
+        const pct = Math.round((doneCount / course.items.length) * 100);
+        const isOpen = state.openCourseId === course.id;
+        const card = document.createElement("div");
+        card.className = "course-card";
+        card.innerHTML = `
+            <button type="button" class="course-head" aria-expanded="${String(isOpen)}">
+                <div>
+                    <div class="course-title">${escapeHtml(course.title)}</div>
+                    <div class="course-desc">${escapeHtml(course.desc)}</div>
+                </div>
+                <div class="course-meta">
+                    <span class="course-count">${doneCount}/${course.items.length} · ${pct}% ${isOpen ? "▴" : "▾"}</span>
+                </div>
+            </button>
+            <div class="course-items"${isOpen ? "" : " hidden"}></div>
+        `;
+        card.querySelector(".course-head").addEventListener("click", () => {
+            state.openCourseId = isOpen ? "" : course.id;
+            renderStudyChecklist();
+        });
+
+        const itemsWrap = card.querySelector(".course-items");
+        course.items.forEach((item) => {
+            const done = checkedSet.has(item.id);
+            const row = document.createElement("div");
+            row.className = `course-item-row${done ? " done" : ""}`;
+            const hasArchive = Boolean(item.archiveId && FEATURED_ARCHIVE_ALBUMS.some((a) => a.identifier === item.archiveId));
+            row.innerHTML = `
+                <input type="checkbox" class="course-check" aria-label="${escapeAttr(item.title)} 감상 완료"${done ? " checked" : ""}>
+                <div class="course-item-text">
+                    <div class="course-item-title">${escapeHtml(item.title)}</div>
+                    <div class="course-item-tip">${escapeHtml(item.tip)}</div>
+                </div>
+                <button type="button" class="course-play-btn${hasArchive ? " is-archive" : ""}">${hasArchive ? "🏛 명반" : "▶ 듣기"}</button>
+            `;
+            row.querySelector(".course-check").addEventListener("change", (e) => {
+                e.preventDefault();
+                toggleChecklistItem(item.id);
+            });
+            row.querySelector(".course-play-btn").addEventListener("click", () => playChecklistItem(item));
+            itemsWrap.appendChild(row);
+        });
+        els.catalogGrid.appendChild(card);
+    });
+}
+
+// === 6번: 클래식 용어 미니 사전 (위키 본문 자동 하이라이트 + 모달) ===
+const GLOSSARY_MAP = new Map(CLASSICAL_GLOSSARY.map((g) => [g.term, g]));
+const GLOSSARY_REGEX = new RegExp(
+    `(${CLASSICAL_GLOSSARY.map((g) => g.term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`,
+    "g"
+);
+
+function renderGlossaryHighlightedHtml(text) {
+    const raw = String(text || "");
+    if (!raw) return "";
+    const seen = new Set();
+    let out = "";
+    let lastIndex = 0;
+    GLOSSARY_REGEX.lastIndex = 0;
+    let m;
+    while ((m = GLOSSARY_REGEX.exec(raw)) !== null) {
+        const term = m[1];
+        if (seen.has(term)) continue;
+        seen.add(term);
+        out += escapeHtml(raw.slice(lastIndex, m.index));
+        out += `<button type="button" class="glossary-term" data-term="${escapeAttr(term)}" title="${escapeAttr(term)} 풀이 보기">${escapeHtml(term)}</button>`;
+        lastIndex = m.index + term.length;
+    }
+    out += escapeHtml(raw.slice(lastIndex));
+    return out;
+}
+
+function showGlossaryPopover(term) {
+    const entry = GLOSSARY_MAP.get(term);
+    if (!entry || !els.glossaryPopover) return;
+    els.glossaryPopoverCat.textContent = entry.category;
+    els.glossaryPopoverTerm.textContent = entry.term;
+    els.glossaryPopoverDesc.textContent = entry.short;
+    els.glossaryPopover.hidden = false;
+}
+
+function openGlossaryModal() {
+    if (!els.glossaryModal) return;
+    renderGlossaryCategoryChips();
+    renderGlossaryModalList();
+    els.glossaryModal.hidden = false;
+}
+
+function renderGlossaryCategoryChips() {
+    if (!els.glossaryCatChips) return;
+    const cats = ["전체", "형식", "템포", "표현", "성악", "기초"];
+    els.glossaryCatChips.innerHTML = "";
+    cats.forEach((cat) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `latest-chip${state.glossaryCategory === cat ? " active" : ""}`;
+        btn.textContent = cat;
+        btn.addEventListener("click", () => {
+            state.glossaryCategory = cat;
+            renderGlossaryCategoryChips();
+            renderGlossaryModalList();
+        });
+        els.glossaryCatChips.appendChild(btn);
+    });
+}
+
+function renderGlossaryModalList() {
+    if (!els.glossaryList) return;
+    const q = (els.glossarySearchInput?.value || "").trim().toLowerCase();
+    const list = CLASSICAL_GLOSSARY
+        .filter((g) => state.glossaryCategory === "전체" || g.category === state.glossaryCategory)
+        .filter((g) => !q || g.term.toLowerCase().includes(q) || g.short.toLowerCase().includes(q))
+        .sort((a, b) => a.term.localeCompare(b.term, "ko"));
+
+    els.glossaryList.innerHTML = "";
+    if (list.length === 0) {
+        els.glossaryList.innerHTML = `<div class="empty-state"><p>일치하는 용어가 없습니다.</p></div>`;
+        return;
+    }
+    list.forEach((entry) => {
+        const div = document.createElement("div");
+        div.className = "glossary-item";
+        div.innerHTML = `
+            <div class="glossary-item-head">
+                <span class="glossary-cat-badge">${escapeHtml(entry.category)}</span>
+                <strong>${escapeHtml(entry.term)}</strong>
+            </div>
+            <p>${escapeHtml(entry.short)}</p>
+        `;
+        els.glossaryList.appendChild(div);
+    });
+}
+
 function showWikiSection(section) {
     if (!section || !els.wikiCard) return;
     wikiExpanded = false;
+    if (els.glossaryPopover) els.glossaryPopover.hidden = true;
     const meta = getWikiBadgeMeta(section);
     els.wikiCardBadge.textContent = meta.badge;
     els.wikiCardBadge.dataset.kind = meta.kindAttr;
     els.wikiCardTitle.textContent = section.title || "";
-    els.wikiCardSummary.textContent = section.summary || "";
+    els.wikiCardSummary.innerHTML = renderGlossaryHighlightedHtml(section.summary || "");
     if (els.wikiCardToggle) {
         if (section.fullText && section.fullText.length > (section.summary || "").length + 25) {
             els.wikiCardToggle.hidden = false;
             els.wikiCardToggle.textContent = "설명 더 보기 ▾";
             els.wikiCardToggle.onclick = () => {
                 wikiExpanded = !wikiExpanded;
-                els.wikiCardSummary.textContent = wikiExpanded ? section.fullText : section.summary;
+                els.wikiCardSummary.innerHTML = renderGlossaryHighlightedHtml(wikiExpanded ? section.fullText : section.summary);
                 els.wikiCardToggle.textContent = wikiExpanded ? "간략히 접기 ▴" : "설명 더 보기 ▾";
             };
         } else {

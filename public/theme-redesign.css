@@ -2311,3 +2311,424 @@ body[data-audio-mode="archive"] .audio-mode-badge {
         display: none;
     }
 }
+
+/* === 4번: 상황별 1탭 큐레이션 (아침 · 집중 · 밤 · 주말 전곡) === */
+.mood-tabs-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.mood-tab-btn {
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-muted);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.mood-tab-btn.active {
+    background: var(--accent);
+    color: var(--accent-contrast);
+    border-color: var(--accent);
+}
+
+.mood-quick-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 12px;
+    padding: 9px 11px;
+    border-radius: 11px;
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+}
+
+.mood-quick-label {
+    font-size: 12px;
+    font-weight: 800;
+    color: #1b5e4b;
+    margin-right: 4px;
+    white-space: nowrap;
+}
+
+.mood-quick-chip {
+    border: 1px solid rgba(27, 94, 75, 0.25);
+    background: var(--bg-card);
+    color: var(--text);
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.mood-quick-chip:hover {
+    background: rgba(27, 94, 75, 0.08);
+    border-color: #1b5e4b;
+    color: #1b5e4b;
+}
+
+.time-rec-chip.is-radio {
+    border-color: rgba(27, 94, 75, 0.35) !important;
+    background: rgba(27, 94, 75, 0.08) !important;
+    color: #1b5e4b !important;
+}
+
+/* === 6번: 위키 해설 내 클래식 용어 미니 사전 === */
+.wiki-head-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.glossary-open-btn {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--accent);
+    border-radius: 999px;
+    padding: 3px 9px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.glossary-open-btn:hover {
+    background: var(--accent-soft);
+}
+
+.glossary-term {
+    display: inline;
+    padding: 0 1px;
+    margin: 0;
+    border: none;
+    background: transparent;
+    color: #6e1f2e;
+    font: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-style: dotted;
+    text-decoration-color: rgba(110, 31, 46, 0.55);
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.glossary-term:hover {
+    background: rgba(110, 31, 46, 0.09);
+    border-radius: 4px;
+}
+
+.glossary-popover {
+    margin-top: 9px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #fffaf2;
+    border: 1px solid rgba(110, 31, 46, 0.28);
+    box-shadow: 0 4px 12px rgba(45, 28, 22, 0.08);
+}
+
+.glossary-popover-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+}
+
+.glossary-cat-badge {
+    font-size: 10.5px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.glossary-popover-head strong {
+    font-size: 14px;
+    color: var(--text);
+}
+
+.glossary-popover-close {
+    margin-left: auto;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 2px 5px;
+}
+
+.glossary-popover-desc {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--text);
+}
+
+.glossary-popover-all {
+    margin-top: 6px;
+    border: none;
+    background: transparent;
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 0;
+    cursor: pointer;
+}
+
+.glossary-sheet {
+    max-height: 82vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.glossary-search-input {
+    width: 100%;
+    padding: 10px 13px;
+    border-radius: 10px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--text);
+    font-size: 14.5px;
+    margin-bottom: 10px;
+}
+
+.glossary-cat-chips {
+    margin-bottom: 10px;
+}
+
+.glossary-list {
+    max-height: 52vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-right: 2px;
+}
+
+.glossary-item {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+}
+
+.glossary-item-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 4px;
+}
+
+.glossary-item-head strong {
+    font-size: 14.5px;
+    color: var(--accent);
+}
+
+.glossary-item p {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--text);
+}
+
+/* === 8번: 명곡 정복 체크리스트 === */
+.catalog-grid.is-checklist {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+}
+
+.checklist-summary-card {
+    padding: 13px 15px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, rgba(110, 31, 46, 0.08), rgba(27, 94, 75, 0.06));
+    border: 1px solid var(--border-strong);
+}
+
+.checklist-summary-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.checklist-summary-top strong {
+    font-size: 15px;
+    color: var(--text);
+}
+
+.checklist-summary-top span {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--accent);
+}
+
+.checklist-progress-track {
+    width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.08);
+    overflow: hidden;
+}
+
+.checklist-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #6e1f2e, #1b5e4b);
+    transition: width 0.25s ease;
+}
+
+.course-card {
+    border-radius: 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    overflow: hidden;
+}
+
+.course-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 12px 14px;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+}
+
+.course-head:hover {
+    background: var(--bg-card-hover);
+}
+
+.course-title {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--text);
+}
+
+.course-desc {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    margin-top: 2px;
+}
+
+.course-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.course-count {
+    font-size: 12.5px;
+    font-weight: 800;
+    color: var(--accent);
+    white-space: nowrap;
+}
+
+.course-items {
+    border-top: 1px solid var(--border);
+    padding: 4px 10px 8px;
+}
+
+.course-item-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 4px;
+    border-bottom: 1px solid var(--border);
+}
+
+.course-item-row:last-child {
+    border-bottom: none;
+}
+
+.course-check {
+    width: 22px;
+    height: 22px;
+    accent-color: #1b5e4b;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.course-item-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.course-item-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text);
+}
+
+.course-item-row.done .course-item-title {
+    color: var(--text-muted);
+    text-decoration: line-through;
+}
+
+.course-item-tip {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    margin-top: 2px;
+    line-height: 1.4;
+}
+
+.course-play-btn {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--accent);
+    border-radius: 999px;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.course-play-btn:hover {
+    background: var(--accent);
+    color: var(--accent-contrast);
+    border-color: var(--accent);
+}
+
+.course-play-btn.is-archive {
+    border-color: rgba(30, 62, 102, 0.35);
+    color: #1e3e66;
+}
+
+.course-play-btn.is-archive:hover {
+    background: #1e3e66;
+    color: #fff;
+}
+
+@media (max-width: 768px) {
+    .library-subtabs .seg-btn {
+        font-size: 11px !important;
+        padding: 7px 4px !important;
+    }
+
+    .course-title {
+        font-size: 14.5px;
+    }
+
+    .course-item-title {
+        font-size: 13.5px;
+    }
+}
