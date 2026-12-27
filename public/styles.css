@@ -2536,7 +2536,14 @@ body[data-source="archive"] .search-form,
 body[data-source="archive"] .category-tabs,
 body[data-source="archive"] .catalog-toolbar,
 body[data-source="archive"] .suggested-works,
-body[data-source="archive"] .playlist-card {
+body[data-source="archive"] .playlist-card,
+body[data-source="library"] .preset-strip,
+body[data-source="library"] .filter-bar,
+body[data-source="library"] .search-form,
+body[data-source="library"] .category-tabs,
+body[data-source="library"] .catalog-toolbar,
+body[data-source="library"] .suggested-works,
+body[data-source="library"] .playlist-card {
     display: none !important;
 }
 

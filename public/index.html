@@ -16,8 +16,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/styles.css?v=20">
-    <link rel="stylesheet" href="/theme-redesign.css?v=46">
+    <link rel="stylesheet" href="/styles.css?v=21">
+    <link rel="stylesheet" href="/theme-redesign.css?v=47">
 </head>
 <body data-mobile-view="browse" data-source="youtube">
 <div class="ambient-glow"></div>
@@ -37,7 +37,6 @@
     </form>
 
     <div class="status-pills">
-        <button type="button" id="topbarFavBtn" class="btn-topbar-fav" title="보관함 열기 (즐겨찾기·최근·숨긴 영상)">♥ 보관함 <span id="topbarFavCount">0</span></button>
         <button type="button" id="topbarProfileBtn" class="btn-profile" title="별명 계정 설정·전환">👤 별명 설정</button>
         <button type="button" id="randomPickBtn" class="btn-random" title="검증된 명반·라디오 중 랜덤 1곡 즉시 재생">🎲 랜덤</button>
         <span id="quotaBadge" class="status-pill" title="YouTube search.list 일일 무료 할당량 (캐시 히트 시 차감되지 않습니다)">
@@ -56,26 +55,33 @@
     </div>
 </div>
 
-<nav class="source-switcher" aria-label="스트리밍 유형 선택">
+<nav class="source-switcher" aria-label="메인 카테고리 선택">
     <button type="button" class="source-btn active" data-source-btn="youtube">
         <span class="src-icon">▶</span>
         <span class="src-text">
-            <strong>YouTube 영상</strong>
+            <strong><span class="src-label-full">YouTube 영상</span><span class="src-label-short">YouTube</span></strong>
             <small>최신 명연주 · 전문 필터</small>
         </span>
     </button>
     <button type="button" class="source-btn" data-source-btn="radio">
         <span class="src-icon">📻</span>
         <span class="src-text">
-            <strong>24h 라디오</strong>
+            <strong><span class="src-label-full">24h 라디오</span><span class="src-label-short">라디오</span></strong>
             <small>광고 없음 · 백그라운드</small>
         </span>
     </button>
     <button type="button" class="source-btn" data-source-btn="archive">
         <span class="src-icon">🏛</span>
         <span class="src-text">
-            <strong>명반 아카이브</strong>
+            <strong><span class="src-label-full">명반 아카이브</span><span class="src-label-short">명반</span></strong>
             <small>무제한 MP3 · 백그라운드</small>
+        </span>
+    </button>
+    <button type="button" class="source-btn" data-source-btn="library">
+        <span class="src-icon">♥</span>
+        <span class="src-text">
+            <strong><span class="src-label-full">내 보관함</span><span class="src-label-short">보관함</span> <span class="src-count" id="countFavorites">0</span></strong>
+            <small>즐겨찾기 · 최근 · 정복</small>
         </span>
     </button>
 </nav>
@@ -130,7 +136,6 @@
             <button type="button" class="tab-btn" data-tab="ORCHESTRA" role="tab">오케스트라 <span class="tab-count" id="countOrchestra"></span></button>
             <button type="button" class="tab-btn" data-tab="CONDUCTOR" role="tab">지휘자 <span class="tab-count" id="countConductor"></span></button>
             <button type="button" class="tab-btn tab-btn-latest" data-tab="LATEST" role="tab">✨ 최신 명연주</button>
-            <button type="button" class="tab-btn" data-tab="FAVORITES" role="tab">보관함 <span class="tab-count" id="countFavorites">0</span></button>
         </nav>
 
         <!-- 카탈로그 실시간 필터 + 나만의 음악가 추가 -->
@@ -218,6 +223,11 @@
         </div>
     </section>
 
+    <!-- 데스크톱 전용: 목록 ↔ 플레이어 너비 조절 경계선 -->
+    <div id="workspaceSplitter" class="workspace-splitter" role="separator" aria-orientation="vertical" aria-label="목록과 플레이어 너비 조절" title="드래그하여 너비 조절 · 더블클릭 시 기본 비율">
+        <span class="splitter-grip" aria-hidden="true"></span>
+    </div>
+
     <!-- 우측: 플레이어 & 인기 연주 목록 -->
     <aside class="stage-panel">
         <div class="player-card" id="playerCard">
@@ -266,7 +276,10 @@
                         <span class="np-label">NOW PLAYING</span>
                         <span id="npSourcePill" class="source-pill src-youtube">YouTube</span>
                     </span>
-                    <span id="npStats" class="np-stats"></span>
+                    <div class="np-meta-right">
+                        <span id="npStats" class="np-stats"></span>
+                        <button type="button" id="playerExpandBtn" class="player-expand-btn" title="플레이어 크게/기본 보기 전환">⤢ 크게</button>
+                    </div>
                 </div>
                 <h2 id="npTitle" class="np-title">선택된 연주 없음</h2>
                 <p id="npChannel" class="np-channel">Clair · 클래식 감상실</p>
@@ -535,6 +548,6 @@
 
 <audio id="directAudio" preload="none"></audio>
 <script src="https://www.youtube.com/iframe_api"></script>
-<script type="module" src="/app.js?v=51"></script>
+<script type="module" src="/app.js?v=52"></script>
 </body>
 </html>

@@ -35,6 +35,9 @@ const OFFICIAL_CHANNELS = [
 ];
 
 const PROFILE_STORAGE_KEY = "clair_profile_name_v1";
+const SPLIT_RATIO_KEY = "clair_split_ratio_v1";
+const DEFAULT_LEFT_PCT = 54;
+const EXPANDED_LEFT_PCT = 32;
 const THEME_KEY = "clair_theme_v1";
 const THEMES = [
     { id: "ivory", label: "아이보리", metaColor: "#f6f2eb" },
@@ -181,8 +184,9 @@ const els = {
     glossarySearchInput: document.getElementById("glossarySearchInput"),
     glossaryCatChips: document.getElementById("glossaryCatChips"),
     glossaryList: document.getElementById("glossaryList"),
-    topbarFavBtn: document.getElementById("topbarFavBtn"),
-    topbarFavCount: document.getElementById("topbarFavCount"),
+    workspace: document.querySelector(".workspace"),
+    workspaceSplitter: document.getElementById("workspaceSplitter"),
+    playerExpandBtn: document.getElementById("playerExpandBtn"),
     topbarProfileBtn: document.getElementById("topbarProfileBtn"),
     syncStatusBtn: document.getElementById("syncStatusBtn"),
     syncModal: document.getElementById("syncModal"),
@@ -381,6 +385,7 @@ async function init() {
     cleanupLegacyUserStorage();
     loadHistory();
     loadProfileName();
+    initWorkspaceSplitter();
     bindEvents();
     updateAutoSearchButton();
     updateMobileFilterSummary();
@@ -457,7 +462,6 @@ function bindEvents() {
                 fetchLatestFeed(false);
             }
             renderCatalog();
-            updateTopbarFavActive();
         });
     });
 
@@ -522,9 +526,6 @@ function bindEvents() {
         });
     }
 
-    if (els.topbarFavBtn) {
-        els.topbarFavBtn.addEventListener("click", openLibraryFromTopbar);
-    }
     if (els.topbarProfileBtn) {
         els.topbarProfileBtn.addEventListener("click", () => openSyncModal(""));
     }
@@ -854,7 +855,7 @@ function bindEvents() {
 }
 
 function syncSourceSelection(source) {
-    const target = ["youtube", "radio", "archive"].includes(source) ? source : "youtube";
+    const target = ["youtube", "radio", "archive", "library"].includes(source) ? source : "youtube";
     state.activeSource = target;
     document.body.dataset.source = target;
     updateApplyComboButton();
@@ -865,6 +866,15 @@ function syncSourceSelection(source) {
 
 function setSource(source) {
     syncSourceSelection(source);
+
+    if (source === "library") {
+        state.activeTab = "FAVORITES";
+        renderCatalog();
+        if (isMobileViewport() && state.mobileView !== "favorites") {
+            setMobileView("favorites");
+        }
+        return;
+    }
 
     if (source === "radio") {
         state.activeTab = "RADIO";
@@ -894,7 +904,6 @@ function setSource(source) {
     if (isMobileViewport() && state.mobileView !== "browse") {
         setMobileView("browse");
     }
-    updateTopbarFavActive();
 }
 
 function updateNowPlayingSourcePill(source) {
@@ -930,6 +939,7 @@ function setMobileView(view) {
     });
 
     if (view === "favorites") {
+        syncSourceSelection("library");
         state.activeTab = "FAVORITES";
         renderCatalog();
     } else if (view === "browse") {
@@ -938,6 +948,7 @@ function setMobileView(view) {
         } else if (state.activeSource === "archive") {
             state.activeTab = "ARCHIVE";
         } else if (state.activeTab === "FAVORITES") {
+            if (state.activeSource === "library") syncSourceSelection("youtube");
             state.activeTab = state.lastBrowseTab || "COMPOSER";
             document.querySelectorAll(".tab-btn").forEach((b) => {
                 b.classList.toggle("active", b.dataset.tab === state.activeTab);
@@ -1013,41 +1024,67 @@ function updateMobileBadges() {
     els.mobileFavBadge.hidden = state.favorites.length === 0;
 }
 
-function openLibraryFromTopbar() {
-    if (isMobileViewport()) {
-        setMobileView("favorites");
-        updateTopbarFavActive();
-        return;
+function applyWorkspaceSplit(leftPct, persist = true) {
+    if (!els.workspace) return;
+    const clamped = Math.max(26, Math.min(64, Number(leftPct) || DEFAULT_LEFT_PCT));
+    els.workspace.style.setProperty("--left-pct", `${clamped}%`);
+    if (persist) {
+        try { localStorage.setItem(SPLIT_RATIO_KEY, String(Math.round(clamped * 10) / 10)); } catch {}
     }
-    if (state.activeTab === "FAVORITES") {
-        // 다시 누르면 직전 탐색 탭으로 복귀
-        if (state.activeSource === "radio") {
-            state.activeTab = "RADIO";
-        } else if (state.activeSource === "archive") {
-            state.activeTab = "ARCHIVE";
-        } else {
-            state.activeTab = state.lastBrowseTab || "COMPOSER";
-        }
-        document.querySelectorAll(".tab-btn").forEach((b) => {
-            b.classList.toggle("active", b.dataset.tab === state.activeTab);
-        });
-        renderCatalog();
-        updateTopbarFavActive();
-        return;
+    if (els.playerExpandBtn) {
+        const isExpanded = clamped <= EXPANDED_LEFT_PCT + 6;
+        els.playerExpandBtn.classList.toggle("active", isExpanded);
+        els.playerExpandBtn.textContent = isExpanded ? "⤡ 기본" : "⤢ 크게";
     }
-    document.querySelectorAll(".tab-btn").forEach((b) => {
-        b.classList.toggle("active", b.dataset.tab === "FAVORITES");
-    });
-    state.activeTab = "FAVORITES";
-    renderCatalog();
-    updateTopbarFavActive();
-    els.librarySubTabs?.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-function updateTopbarFavActive() {
-    if (!els.topbarFavBtn) return;
-    const isFavOpen = state.activeTab === "FAVORITES" || (isMobileViewport() && state.mobileView === "favorites");
-    els.topbarFavBtn.classList.toggle("active", isFavOpen);
+function initWorkspaceSplitter() {
+    if (!els.workspace) return;
+    let saved = DEFAULT_LEFT_PCT;
+    try {
+        const raw = Number(localStorage.getItem(SPLIT_RATIO_KEY));
+        if (Number.isFinite(raw) && raw >= 26 && raw <= 64) saved = raw;
+    } catch {}
+    applyWorkspaceSplit(saved, false);
+
+    if (els.playerExpandBtn) {
+        els.playerExpandBtn.addEventListener("click", () => {
+            const current = parseFloat(getComputedStyle(els.workspace).getPropertyValue("--left-pct")) || DEFAULT_LEFT_PCT;
+            const isExpanded = current <= EXPANDED_LEFT_PCT + 6;
+            applyWorkspaceSplit(isExpanded ? DEFAULT_LEFT_PCT : EXPANDED_LEFT_PCT, true);
+        });
+    }
+
+    if (!els.workspaceSplitter) return;
+    els.workspaceSplitter.addEventListener("dblclick", () => {
+        applyWorkspaceSplit(DEFAULT_LEFT_PCT, true);
+    });
+
+    els.workspaceSplitter.addEventListener("pointerdown", (e) => {
+        if (isMobileViewport()) return;
+        e.preventDefault();
+        const rect = els.workspace.getBoundingClientRect();
+        document.body.classList.add("is-resizing");
+        els.workspaceSplitter.setPointerCapture?.(e.pointerId);
+
+        const onMove = (ev) => {
+            if (!rect.width) return;
+            const relX = ev.clientX - rect.left;
+            const pct = (relX / rect.width) * 100;
+            applyWorkspaceSplit(pct, false);
+        };
+        const onUp = (ev) => {
+            document.body.classList.remove("is-resizing");
+            els.workspaceSplitter.removeEventListener("pointermove", onMove);
+            els.workspaceSplitter.removeEventListener("pointerup", onUp);
+            els.workspaceSplitter.removeEventListener("pointercancel", onUp);
+            const current = parseFloat(getComputedStyle(els.workspace).getPropertyValue("--left-pct")) || DEFAULT_LEFT_PCT;
+            applyWorkspaceSplit(current, true);
+        };
+        els.workspaceSplitter.addEventListener("pointermove", onMove);
+        els.workspaceSplitter.addEventListener("pointerup", onUp);
+        els.workspaceSplitter.addEventListener("pointercancel", onUp);
+    });
 }
 
 function updateLibraryCounts() {
@@ -1056,9 +1093,7 @@ function updateLibraryCounts() {
     els.subCountHistory.textContent = state.history.length;
     if (els.subCountHidden) els.subCountHidden.textContent = state.hiddenVideos.length;
     if (els.subCountChecklist) els.subCountChecklist.textContent = state.checklist.length;
-    if (els.topbarFavCount) els.topbarFavCount.textContent = state.favorites.length;
     updateMobileBadges();
-    updateTopbarFavActive();
 }
 
 function updateCategoryCounts() {
