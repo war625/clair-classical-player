@@ -64,9 +64,24 @@ const PRO_CHANNEL_RULES = [
   }
 ];
 
-// 일반인 커버, 강습, 리액션, 비연주 영상 제외 패턴
+// 일반인 커버, 강습, 리액션, 비클래식 대중음악/가수 영상 제외 패턴
 const AMATEUR_OR_NOISE_REGEX =
   /\b(tutorial|lesson|how to play|synthesia|piano roll|midi|karaoke|backing track|sheet music|reaction|reacts|review|unboxing|vlog|practice|warm[\s-]?up|acoustic cover|guitar cover|drum cover|bass cover|ukulele|beatbox|remix|lo[\s-]?fi|lofi|8[\s-]?bit|8bit|minecraft|tiktok|shorts|amateur|high school|elementary|middle school|college recital|student recital|audition tape|learning|beginner|easy piano|slow version|piano cover|violin cover|cello cover|flute cover|one hand|first try|day \d+ of learning)\b|커버|튜토리얼|레슨|강좌|악보|리액션|연습|독학|취미|입문|쉬운|초보|학예회|발표회|콩쿨 연습/i;
+
+const NON_CLASSICAL_POP_REGEX =
+  /\b(feat\.?|ft\.?|official\s+music\s+video|music\s+video|m\/v|lyric\s+video|lyrics|k[\s-]?pop|hip[\s-]?hop|rapper|trap|edm|dubstep|eurodance|dance\s+mix|club\s+mix|dj\s+set|techno|house\s+music|dance\s+practice|fancam|teaser|mashup|parody|nightcore|sped\s+up|slowed|reggaeton|afrobeats|drill|phonk|metal\s+cover|punk|r&b)\b|뮤직비디오|직캠|안무|가사|노래방|티저|트로트|힙합|아이돌|예능|쇼츠/i;
+
+// 실제 클래식 음악·연주임을 뒷받침하는 시그널 (제목 + 채널 + 설명 + 태그)
+const CLASSICAL_SIGNAL_REGEX =
+  /\b(classical|symphony|symphonie|sinfonie|concerto|konzert|sonata|opera|aria|philharmonic|philharmoniker|orchestra|orchester|orchestre|staatskapelle|concertgebouw|piano|pianist|violin|violinist|cello|cellist|viola|flute|clarinet|oboe|horn|trumpet|organ|harpsichord|baroque|romantic|opus|op\.?\s*\d|bwv\s*\d|kv?\.?\s*\d|rv\s*\d|hwv\s*\d|no\.?\s*\d|allegro|adagio|andante|presto|moderato|largo|nocturne|etude|étude|prelude|prélude|ballade|scherzo|waltz|valse|polonaise|mazurka|requiem|mass|missa|cantata|oratorio|suite|overture|variations|quartet|quintet|trio|choir|chorus|soprano|tenor|baritone|bass|recital|chamber|symphonic|conductor|conducted|maestro|live\s+at|carnegie|musikverein|philharmonie|salzburg|verbier|proms|chopin|beethoven|mozart|bach|brahms|mahler|tchaikovsky|rachmaninoff|debussy|ravel|vivaldi|handel|dvorak|schubert|sibelius|liszt|mendelssohn|schumann|haydn|verdi|puccini|wagner|paganini|shostakovich|grieg|smetana|faure|offenbach|satie|donizetti|bellini|schoenberg|balakirev|korngold|delibes|gershwin|piazzolla|saint-saens)\b|클래식|교향곡|협주곡|소나타|피아노|피아니스트|바이올린|바이올리니스트|첼로|첼리스트|오케스트라|관현악|지휘|오페라|아리아|성악|소프라노|테너|바리톤|야상곡|연습곡|전주곡|레퀴엠|독주회|실황|협연|실내악|합창|칸타타|변주곡|서곡|모음곡/i;
+
+// 대중가수/밴드와 이름이 겹치기 쉬운 작곡가·연주자 (단독 검색 시 "classical" 보조 키워드 부여)
+const AMBIGUOUS_NAMESAKE_IDS = new Set([
+  "bellini", "satie", "grieg", "ravel", "handel", "verdi", "puccini", "haydn",
+  "offenbach", "donizetti", "delibes", "faure", "smetana", "balakirev", "korngold",
+  "barber", "weber", "lalo", "bruch", "gershwin", "lang-lang", "ray-chen",
+  "seong-jin-cho", "yunchan-lim", "yeol-eum-son", "kyung-wha-chung"
+]);
 
 function decodeHtml(str) {
   if (!str) return "";
@@ -107,21 +122,28 @@ function formatViewCountKo(count) {
   return `${count}회`;
 }
 
-function classifyChannel(channelTitle, title) {
+function classifyChannel(channelTitle, title, contextText = "") {
   const channelLower = (channelTitle || "").toLowerCase();
   const titleLower = (title || "").toLowerCase();
+  const combined = `${title} ${channelTitle} ${contextText}`;
 
   for (const rule of PRO_CHANNEL_RULES) {
     for (const pattern of rule.patterns) {
       if (channelLower.includes(pattern)) {
-        return { isVerifiedPro: true, proBadge: rule.label, proScore: 100 };
+        return { isVerifiedPro: true, isTrustedClassicalChannel: true, proBadge: rule.label, proScore: 100 };
       }
     }
   }
 
-  // 공식 아티스트 음원(YouTube Music "- Topic" 채널)
+  // 공식 아티스트 음원("- Topic" 채널)은 실제 클래식 시그널이 있고 팝/댄스 패턴이 없을 때만 인정!
   if (channelLower.endsWith(" - topic")) {
-    return { isVerifiedPro: true, proBadge: "공식 음원", proScore: 85 };
+    if (NON_CLASSICAL_POP_REGEX.test(combined)) {
+      return { isVerifiedPro: false, isTrustedClassicalChannel: false, proBadge: "", proScore: -50 };
+    }
+    if (CLASSICAL_SIGNAL_REGEX.test(combined)) {
+      return { isVerifiedPro: true, isTrustedClassicalChannel: false, proBadge: "공식 음원", proScore: 85 };
+    }
+    return { isVerifiedPro: false, isTrustedClassicalChannel: false, proBadge: "", proScore: -20 };
   }
 
   // 채널명에는 없더라도 공식 연주 키워드 + 높은 인지도가 있는 경우
@@ -129,34 +151,49 @@ function classifyChannel(channelTitle, title) {
     `${channelTitle} ${title}`
   );
   if (hasProHint && !titleLower.includes("cover")) {
-    return { isVerifiedPro: false, proBadge: "", proScore: 30 };
+    return { isVerifiedPro: false, isTrustedClassicalChannel: false, proBadge: "", proScore: 30 };
   }
 
-  return { isVerifiedPro: false, proBadge: "", proScore: 0 };
+  return { isVerifiedPro: false, isTrustedClassicalChannel: false, proBadge: "", proScore: 0 };
 }
 
-function isAmateurOrNoise(title, durationSeconds, durationFilter, isVerifiedPro) {
+function isAmateurOrNoise(title, durationSeconds, durationFilter, pro, contextText = "") {
   if (durationFilter === "any" && durationSeconds > 0 && durationSeconds < 60) {
     return true; // Shorts 등 초단편 제외
   }
-  if (isVerifiedPro) {
-    // 공식 채널이라도 튜토리얼·리액션·숏츠는 제외
+  const combined = `${title} ${contextText}`;
+  if (pro?.isTrustedClassicalChannel) {
+    // 검증된 클래식 공식 채널이라도 튜토리얼·리액션·숏츠는 제외
     return /\b(tutorial|lesson|how to play|synthesia|reaction|shorts)\b/i.test(title);
   }
-  return AMATEUR_OR_NOISE_REGEX.test(title);
+  if (AMATEUR_OR_NOISE_REGEX.test(title)) return true;
+  if (NON_CLASSICAL_POP_REGEX.test(title)) return true;
+  // 비공식 채널/일반 "- Topic"은 클래식 관련 단서가 하나도 없으면 동명이인 가수·비클래식으로 간주해 제외!
+  if (!CLASSICAL_SIGNAL_REGEX.test(combined)) return true;
+  return false;
 }
 
 function buildQuery({ composer, soloist, orchestra, conductor, extra, q }) {
   const parts = [];
+  let countSelected = 0;
+  let needsClassicalHint = false;
   for (const id of [composer, soloist, orchestra, conductor]) {
     const item = findById(id);
-    if (item) parts.push(item.queryTerm);
+    if (item) {
+      parts.push(item.queryTerm);
+      countSelected++;
+      if (AMBIGUOUS_NAMESAKE_IDS.has(id)) needsClassicalHint = true;
+    }
   }
   if (extra && String(extra).trim()) {
     parts.push(String(extra).trim().replace(/\s+/g, " "));
+    countSelected++;
   }
   if (q && q.trim()) {
     parts.push(q.trim().replace(/\s+/g, " "));
+  } else if (needsClassicalHint && countSelected === 1) {
+    // 동명이인 대중가수/그룹(예: Bellini, Satie 등) 혼입을 검색 단계에서 차단
+    parts.push("classical");
   }
   return parts.length > 0 ? parts.join(" ") : "classical music masterpiece orchestra";
 }
@@ -347,8 +384,10 @@ export default async function handler(req, res) {
         const durationSeconds = parseIsoDurationSeconds(durationIso);
         const viewCount = Number(stats.viewCount || 0);
         const likeCount = Number(stats.likeCount || 0);
-        const pro = classifyChannel(channelTitle, title);
-        const excluded = isAmateurOrNoise(title, durationSeconds, duration, pro.isVerifiedPro);
+        const tagsText = Array.isArray(snippet.tags) ? snippet.tags.slice(0, 15).join(" ") : "";
+        const contextText = `${String(snippet.description || "").slice(0, 500)} ${tagsText}`;
+        const pro = classifyChannel(channelTitle, title, contextText);
+        const excluded = isAmateurOrNoise(title, durationSeconds, duration, pro, contextText);
         const credits = extractYouTubeCredits(title, channelTitle, snippet.description || "");
 
         return {
