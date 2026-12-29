@@ -154,7 +154,7 @@ const state = {
     sleepFadeTimer: null,
     apiConfigured: false,
     cacheCount: 0,
-    autoSearch: false,
+    comboMode: false,
     pendingSearch: false
 };
 
@@ -162,12 +162,12 @@ const els = {
     quotaBadge: document.getElementById("quotaBadge"),
     presetList: document.getElementById("presetList"),
     selectedChips: document.getElementById("selectedChips"),
+    comboModeBtn: document.getElementById("comboModeBtn"),
     applyComboBtn: document.getElementById("applyComboBtn"),
     floatingComboBar: document.getElementById("floatingComboBar"),
     floatingComboSummary: document.getElementById("floatingComboSummary"),
     floatingComboSearchBtn: document.getElementById("floatingComboSearchBtn"),
     floatingComboClearBtn: document.getElementById("floatingComboClearBtn"),
-    autoSearchToggle: document.getElementById("autoSearchToggle"),
     mobileFilterToggle: document.getElementById("mobileFilterToggle"),
     mobileFilterSummary: document.getElementById("mobileFilterSummary"),
     filterControlsPanel: document.getElementById("filterControlsPanel"),
@@ -395,7 +395,7 @@ if (window.YT && typeof window.YT.Player === "function") {
 
 async function init() {
     document.documentElement.dataset.theme = "ivory";
-    state.autoSearch = readStorageJson(AUTO_SEARCH_KEY, false) === true;
+    state.comboMode = false;
     renderPresets();
     renderDailyBanner();
     document.addEventListener("visibilitychange", () => {
@@ -418,7 +418,7 @@ async function init() {
     loadProfileName();
     initWorkspaceSplitter();
     bindEvents();
-    updateAutoSearchButton();
+    updateComboModeButton();
     updateMobileFilterSummary();
     await loadCatalog();
     updateCategoryCounts();
@@ -439,8 +439,8 @@ async function init() {
     renderCatalog();
     renderSuggestedWorks();
     updateApplyComboButton();
-    els.resultsTitle.textContent = "원하는 조합이나 곡명을 선택해 검색하세요";
-    els.resultsQuery.textContent = "작곡가·연주자·오케스트라·지휘자를 선택하거나 검색창에 곡명을 입력하세요. ✨ 최신 명연주 탭은 할당량 걱정 없이 바로 볼 수 있습니다.";
+    els.resultsTitle.textContent = "음악가를 누르면 바로 검색됩니다";
+    els.resultsQuery.textContent = "작곡가·연주자·오케스트라·지휘자를 누르면 즉시 인기 명연주가 열립니다. 여러 명을 묶으려면 '＋ 조합 모드'를 켜세요.";
 
     // 별명 계정 상태 확인 (첫 방문 시 부드럽게 별명 입력 안내)
     pullServerSync({ silent: true, promptIfNoProfile: true });
@@ -863,15 +863,16 @@ function bindEvents() {
         });
     }
 
-    els.autoSearchToggle.addEventListener("click", () => {
-        state.autoSearch = !state.autoSearch;
-        writeStorageJson(AUTO_SEARCH_KEY, state.autoSearch);
-        updateAutoSearchButton();
-        updateMobileFilterSummary();
-        if (state.autoSearch && state.pendingSearch) {
-            fetchTracks(false);
-        }
-    });
+    if (els.comboModeBtn) {
+        els.comboModeBtn.addEventListener("click", () => {
+            state.comboMode = !state.comboMode;
+            updateComboModeButton();
+            renderSelectedChips();
+            if (!state.comboMode && state.pendingSearch) {
+                fetchTracks(false);
+            }
+        });
+    }
 
     els.proFilterSelect.addEventListener("change", () => {
         state.proFilter = els.proFilterSelect.value;
@@ -1925,11 +1926,15 @@ function deleteCustomArtist(id) {
 
 function updateMobileFilterSummary() {
     if (!els.mobileFilterSummary) return;
-    const mode = state.autoSearch ? "자동검색" : "절약";
+    const isDefault = state.proFilter === "pro" && state.order === "viewCount" && state.duration === "any";
+    if (isDefault) {
+        els.mobileFilterSummary.textContent = "⚙ 세부 옵션";
+        return;
+    }
     const pro = state.proFilter === "strict" ? "공식만" : (state.proFilter === "all" ? "전체" : "전문");
     const ord = state.order === "date" ? "최신순" : (state.order === "relevance" ? "관련도" : "인기순");
     const dur = state.duration === "long" ? " · 20분+" : (state.duration === "medium" ? " · 4~20분" : (state.duration === "short" ? " · 4분↓" : ""));
-    els.mobileFilterSummary.textContent = `⚙ 검색 옵션 · ${mode} · ${pro} · ${ord}${dur}`;
+    els.mobileFilterSummary.textContent = `⚙ ${pro} · ${ord}${dur}`;
 }
 
 // === 오늘의 클래식 배너 (탄생일 / 한국어 위키백과 1일 1선, 닫기 + KST 자정 초기화) ===
@@ -2579,9 +2584,11 @@ function renderSuggestedWorks() {
     });
 }
 
-function updateAutoSearchButton() {
-    els.autoSearchToggle.textContent = state.autoSearch ? "자동검색 ON" : "절약 모드 (수동검색)";
-    els.autoSearchToggle.classList.toggle("on", state.autoSearch);
+function updateComboModeButton() {
+    if (!els.comboModeBtn) return;
+    els.comboModeBtn.textContent = state.comboMode ? "✓ 조합 모드 ON" : "＋ 조합 모드";
+    els.comboModeBtn.classList.toggle("active", state.comboMode);
+    els.comboModeBtn.setAttribute("aria-pressed", String(state.comboMode));
 }
 
 function getComboSummaryText() {
@@ -2606,8 +2613,9 @@ function updateApplyComboButton() {
         state.keyword
     ].filter(Boolean).length;
 
-    els.applyComboBtn.hidden = !hasAny;
-    if (hasAny) {
+    const showApply = Boolean(hasAny && (state.comboMode || state.pendingSearch));
+    els.applyComboBtn.hidden = !showApply;
+    if (showApply) {
         els.applyComboBtn.textContent = state.pendingSearch
             ? `🔍 이 조합 검색 (${count})`
             : `🔍 다시 검색 (${count})`;
@@ -2653,7 +2661,7 @@ function requestTracksOrPrompt(refresh, isInitial) {
     if (!hasSelection) {
         state.pendingSearch = false;
         updateApplyComboButton();
-        els.resultsTitle.textContent = "원하는 조합이나 곡명을 선택해 검색하세요";
+        els.resultsTitle.textContent = "음악가를 누르면 바로 검색됩니다";
         els.resultsQuery.textContent = "작곡가·연주자·오케스트라·지휘자를 선택하거나 검색창에 곡명을 입력하세요.";
         return;
     }
@@ -2666,7 +2674,7 @@ function requestTracksOrPrompt(refresh, isInitial) {
         return;
     }
 
-    if (state.autoSearch && !isInitial) {
+    if (!state.comboMode && !isInitial) {
         fetchTracks(refresh);
         return;
     }
@@ -2674,12 +2682,33 @@ function requestTracksOrPrompt(refresh, isInitial) {
     state.pendingSearch = true;
     updateApplyComboButton();
     if (getComboSummaryText()) {
-        els.resultsTitle.textContent = "검색 대기 중";
-        els.resultsQuery.textContent = "위 '검색' 버튼을 누르면 인기 명연주를 불러옵니다. (할당량 절약 모드)";
+        els.resultsTitle.textContent = "조합 선택 중";
+        els.resultsQuery.textContent = "원하는 음악가를 더 고른 뒤 '🔍 이 조합 검색' 버튼을 눌러 주세요.";
     }
 }
 
 function toggleSelection(key, item) {
+    if (!state.comboMode) {
+        // 기본 간편 모드: 클릭 즉시 1명 선택 & 바로 검색!
+        if (state.selected[key] && state.selected[key].id === item.id) {
+            state.selected[key] = null;
+            renderSelectedChips();
+            renderCatalog();
+            requestTracksOrPrompt(false, false);
+            return;
+        }
+        state.selected = { composer: null, soloist: null, orchestra: null, conductor: null };
+        state.selected[key] = item;
+        state.keyword = "";
+        els.keywordInput.value = "";
+        renderSelectedChips();
+        renderCatalog();
+        fetchTracks(false);
+        if (isMobileViewport()) setMobileView("tracks");
+        return;
+    }
+
+    // 조합 모드 ON: 여러 카테고리를 묶어 선택한 뒤 한 번에 검색
     if (state.selected[key] && state.selected[key].id === item.id) {
         state.selected[key] = null;
     } else {
@@ -2702,6 +2731,16 @@ function renderSelectedChips() {
     els.clearAllBtn.hidden = !hasAnySelected && !hasKeyword;
 
     els.selectedChips.innerHTML = "";
+
+    if (!state.comboMode && !hasAnySelected && !hasKeyword) {
+        const hint = document.createElement("span");
+        hint.className = "simple-search-hint";
+        hint.textContent = "작곡가·연주자를 누르면 바로 검색됩니다";
+        els.selectedChips.appendChild(hint);
+        updateApplyComboButton();
+        return;
+    }
+
     slotDefs.forEach(([key, tabName, label]) => {
         const item = state.selected[key];
         if (item) {
@@ -2719,7 +2758,7 @@ function renderSelectedChips() {
                 document.querySelector(`.tab-btn[data-tab="${tabName}"]`)?.click();
             });
             els.selectedChips.appendChild(chip);
-        } else {
+        } else if (state.comboMode) {
             const btn = document.createElement("button");
             btn.type = "button";
             btn.className = "combo-slot empty";

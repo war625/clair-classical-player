@@ -16,7 +16,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/styles.css?v=26">
+    <link rel="stylesheet" href="/styles.css?v=27">
 </head>
 <body data-mobile-view="browse" data-source="youtube">
 <div class="ambient-glow"></div>
@@ -94,18 +94,16 @@
     <div class="combo-builder">
         <div class="selected-chips combo-slots" id="selectedChips"></div>
         <div class="combo-actions">
+            <button type="button" id="comboModeBtn" class="btn-combo-mode" title="여러 명(작곡가+지휘자+오케스트라)을 묶어 한 번에 검색할 때 켭니다">＋ 조합 모드</button>
             <button type="button" id="applyComboBtn" class="btn-apply-combo" hidden>🔍 이 조합으로 검색</button>
             <button type="button" id="clearAllBtn" class="btn-clear-all" title="선택된 조건 모두 해제" hidden>× 초기화</button>
+            <button type="button" id="mobileFilterToggle" class="btn-filter-toggle" aria-expanded="false" title="전문 연주 · 정렬 · 영상 길이 설정">
+                <span id="mobileFilterSummary">⚙ 세부 옵션</span>
+                <span class="filter-chevron">▾</span>
+            </button>
         </div>
     </div>
-    <div class="filter-toggle-row">
-        <button type="button" id="mobileFilterToggle" class="btn-filter-toggle" aria-expanded="false">
-            <span id="mobileFilterSummary">⚙ 검색 옵션 · 절약 · 전문 · 인기순</span>
-            <span class="filter-chevron">▾</span>
-        </button>
-    </div>
     <div class="filter-controls" id="filterControlsPanel">
-        <button type="button" id="autoSearchToggle" class="btn-ghost btn-auto-search" title="끄면 여러 조건을 다 고른 뒤 검색 버튼으로 1회만 호출해 할당량을 아낍니다">자동검색 OFF</button>
         <select id="proFilterSelect" aria-label="연주자 필터">
             <option value="pro" selected>전문 연주만 (추천)</option>
             <option value="strict">공식 채널만</option>
@@ -561,6 +559,6 @@
 
 <audio id="directAudio" preload="none"></audio>
 <script src="https://www.youtube.com/iframe_api"></script>
-<script type="module" src="/app.js?v=62"></script>
+<script type="module" src="/app.js?v=63"></script>
 </body>
 </html>

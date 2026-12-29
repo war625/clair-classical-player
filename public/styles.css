@@ -6793,3 +6793,92 @@ body[data-audio-mode="archive"] .audio-mode-badge {
         font-size: 13px;
     }
 }
+
+
+/* === v82: 유튜브 간편 검색 바 (클릭 즉시 검색 · 선택적 조합 모드 · 접이식 세부 옵션) === */
+.simple-search-hint {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+    padding: 3px 2px;
+}
+
+.btn-combo-mode {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-elevated);
+    color: var(--text);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-combo-mode:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-soft);
+}
+
+.btn-combo-mode.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-contrast);
+}
+
+.combo-actions .btn-filter-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    width: auto;
+    min-height: 32px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    color: var(--text-muted);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.combo-actions .btn-filter-toggle:hover,
+.combo-actions .btn-filter-toggle.open {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-soft);
+}
+
+.combo-actions .btn-filter-toggle.open .filter-chevron {
+    transform: rotate(180deg);
+}
+
+#filterControlsPanel {
+    display: none;
+    width: 100%;
+    padding-top: 8px;
+    margin-top: 4px;
+    border-top: 1px dashed var(--border);
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+#filterControlsPanel.open {
+    display: flex !important;
+}
+
+@media (max-width: 768px) {
+    .combo-actions {
+        flex-wrap: wrap;
+        justify-content: flex-start;
+    }
+
+    #filterControlsPanel.open {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
