@@ -52,55 +52,102 @@ const STREAM_MAP = {
   }
 };
 
+function repairUtf8Mojibake(str) {
+  if (!str || !/[ÃÂ][\x80-\xbf]/.test(str)) return str;
+  try {
+    const fixed = Buffer.from(str, "latin1").toString("utf8");
+    if (fixed && !fixed.includes("\ufffd")) return fixed;
+  } catch { /* ignore */ }
+  return str;
+}
+
 function decodeIcyBuffer(buf, preferredEncoding) {
-    // Keep utf8 only if valid; Latin-1 fallback for European accents (Albéniz, española, etc.)
-    const utf8 = buf.toString("utf8").replace(/\0+$/, "");
-    if (preferredEncoding === "latin1" && utf8.includes("\ufffd")) {
-      return buf.toString("latin1").replace(/\0+$/, "");
-    }
-    return utf8;
+  const utf8 = buf.toString("utf8").replace(/\0+$/, "");
+  if (utf8.includes("\ufffd")) {
+    return buf.toString(preferredEncoding === "latin1" ? "latin1" : "latin1").replace(/\0+$/, "");
+  }
+  return repairUtf8Mojibake(utf8);
 }
 
 function cleanRawTitle(raw) {
-  return String(raw || "")
+  return repairUtf8Mojibake(String(raw || ""))
     .replace(/\s*\{\+info:[^}]*\}\s*/gi, "")
     .replace(/\s+/g, " ")
     .replace(/^[-–—\s]+|[-–—\s]+$/g, "")
     .trim();
 }
 
-const ORCHESTRA_RE = /(?:Philharmonic|Philharmoniker|Symphony|Symphoniker|Orchestra|Orchester|Orchestre|Quartet|Quintet|Trio|Ensemble|Chamber|Consort|Sinfonieorchester|Symphonieorchester|Staatskapelle|Concertgebouw|Choir|Chorus|Academy of St\.?\s*Martin|Philharmonia|Collegium|Capella|Cappella)/i;
-const CONDUCTOR_RE = /^(?:dir\.?|direttore|cond\.?|conducted\s+by|conductor|leitung|dirigent|direction|maestro)\s*[:.]?\s*(.+)$/i;
+function cleanComposerDisplay(rawComposer) {
+  let c = String(rawComposer || "")
+    .replace(/\(\s*\d{3,4}\s*[-–—]\s*(?:\d{2,4})?\s*\)/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  // Flip "Lastname, Firstname" (e.g. "Locke, Joe", "Beethoven, Ludwig van") -> "Firstname Lastname"
+  const commaFlip = c.match(/^([A-ZÀ-Ý][\p{L}'’-]{1,28}),\s+([A-ZÀ-Ý][\p{L}'’.\s-]{1,36})$/u);
+  if (commaFlip) {
+    c = `${commaFlip[2].trim()} ${commaFlip[1].trim()}`;
+  }
+  return c;
+}
+
+const ORCHESTRA_RE = /(?:Philharmonic|Philharmoniker|Symphony|Symphoniker|Orchestra|Orchester|Orchestre|Orquesta|Orkiestra|Filarmonica|Filharmonia|Filharmonie|Quartet|Quartetto|Kwartet|Quintet|Kwintet|Sextet|Septet|Octet|Trio|Ensemble|Chamber|Kammerorchester|Kammerphilharmonie|Rundfunk-?Sinfonieorchester|Rundfunkorchester|Barockorchester|Tonhalle|Consort|Sinfonieorchester|Symphonieorchester|Sinfonietta|Sinfonia|Staatskapelle|Hofkapelle|Kapelle|Concertgebouw|Choir|Chorus|Coro|Chor\b|Academy of (?:St\.?\s*Martin|Ancient Music)|Accademia|Orchestra of the Age of Enlightenment|Philharmonia|Collegium|Capella|Cappella|Camerata|Tafelmusik|Concentus Musicus|Musica Antiqua|Giardino Armonico|Arts Florissants|Talens Lyriques|Concert Spirituel|Concert des Nations|Europa Galante|English Baroque Soloists|Monteverdi Choir|Gabrieli|Virtuosi|I Musici|Solisti|Soloists|Solisten|Kremerata)/i;
+
+const LEADING_CONDUCTOR_RE = /^(?:dir\.|dir\b|direttore\b|cond\.|cond\b|conducted\s+by\b|conductor\b|leitung\b|ltg\.|ltg\b|dirigent\b|direction\b|chef\s+d['’]orchestre\b|maestro\b|o\.l\.v\.?|onder\s+leiding\s+van\b)\s*[:.]?\s*(.+)$/i;
+const TRAILING_CONDUCTOR_ROLE_RE = /^(?:conductor|direttore|dirigent|direction|leitung|chef\s+d['’]orchestre|maestro)$/i;
+const INLINE_CONDUCTOR_SPLIT_RE = /^(.*?)\s+(?:cond\.|cond\b|conducted\s+by\b|conductor\b|dir\.|dir\b|direttore\b|dirigent\b|direction\b|leitung\b|ltg\.|ltg\b|o\.l\.v\.?|onder\s+leiding\s+van\b)\s*[:.]?\s*(.+)$/i;
+
+const INSTRUMENT_HINT_RE = /^(?:pianoforte|fortepiano|piano|violino|violin|violoncello|cello|viola|contrabbasso|double\s+bass|flauto|flute|ottavino|piccolo|clarinetto|clarinet|oboe|corno\s+inglese|english\s+horn|fagotto|bassoon|corno|horn|tromba|trumpet|trombone|tuba|arpa|harp|chitarra|guitar|liuto|lute|mandolino|mandolin|organo|organ|harpsichord|clavicembalo|cembalo|celesta|percussion|timpani|vibraphone|marimba|saxophone|recorder|blockfl[oö]te|viola\s+da\s+gamba|soprano|mezzo-?soprano|alto|contralto|countertenor|controtenore|tenore|tenor|baritono|baritone|basso|bass|voice|voce|vocal)$/i;
 
 function classifyCredits(rawCredits) {
-  const cleaned = String(rawCredits || "").trim();
+  const cleaned = String(rawCredits || "")
+    .replace(/^\(+|\)+$/g, "")
+    .trim();
   if (!cleaned) return { performer: "", soloists: "", orchestra: "", conductor: "" };
 
-  // Split credit string on ";", "/", " · ", or commas outside instrument tags
+  // Split credit string on ";", "/", " · ", spaced hyphens " - ", or commas outside parentheses
   const tokens = cleaned
-    .split(/\s*[;/·]\s*|,\s+(?![^()]*\))/)
-    .map((s) => s.trim())
+    .split(/\s*[;/·]\s*|\s+[-–]\s+|,\s+(?![^()]*\))/)
+    .map((s) => s.replace(/^\(+|\)+$/g, "").trim())
     .filter(Boolean);
 
   const soloList = [];
   const orchList = [];
   const condList = [];
-  const instrumentHintRe = /^(?:pianoforte|piano|violino|violin|violoncello|cello|viola|flauto|flute|clarinetto|clarinet|chitarra|guitar|organo|organ|harpsichord|clavicembalo|soprano|mezzo-?soprano|alto|contralto|tenore|tenor|baritono|baritone|basso|bass|horn|corno|oboe|bassoon|fagotto|trumpet|tromba|harp|arpa)$/i;
 
   for (let i = 0; i < tokens.length; i++) {
     const tok = tokens[i];
-    if (instrumentHintRe.test(tok) && soloList.length > 0) {
+    if (!tok) continue;
+
+    // Trailing standalone conductor label after comma: "Christopher Hogwood, direttore" / "Claudio Abbado, conductor"
+    if (TRAILING_CONDUCTOR_ROLE_RE.test(tok) && soloList.length > 0) {
+      const prev = soloList.pop().replace(/\s*\([^)]*\)\s*$/, "").trim();
+      if (prev) condList.push(prev);
+      continue;
+    }
+
+    // Trailing standalone instrument label after comma: "Rudolf Buchbinder, pianoforte"
+    if (INSTRUMENT_HINT_RE.test(tok) && soloList.length > 0) {
       soloList[soloList.length - 1] = `${soloList[soloList.length - 1]} (${tok})`;
       continue;
     }
-    const condMatch = tok.match(CONDUCTOR_RE);
-    if (condMatch) {
-      condList.push(condMatch[1].trim());
+
+    // Parenthetical conductor role on a single token: "Claudio Abbado (conductor)"
+    const parenCond = tok.match(/^(.+?)\s*\(\s*(?:conductor|direttore|dirigent|direction|leitung|maestro)\s*\)$/i);
+    if (parenCond) {
+      condList.push(parenCond[1].trim());
       continue;
     }
+
+    const condMatch = tok.match(LEADING_CONDUCTOR_RE);
+    if (condMatch) {
+      const name = condMatch[1].trim();
+      if (name) condList.push(name);
+      continue;
+    }
+
     if (ORCHESTRA_RE.test(tok)) {
-      // Handle "Berlin Philharmonic cond. Karajan" inline inside one token
-      const inlineCond = tok.match(/^(.*?)\s+(?:cond\.?|conducted\s+by|dir\.?|direttore|leitung)\s*[:.]?\s*(.+)$/i);
+      // Handle "Berlin Philharmonic cond. Karajan" or "Hollywood Studio Orchestra o.l.v. Hans Zimmer"
+      const inlineCond = tok.match(INLINE_CONDUCTOR_SPLIT_RE);
       if (inlineCond) {
         if (inlineCond[1].trim()) orchList.push(inlineCond[1].trim());
         if (inlineCond[2].trim()) condList.push(inlineCond[2].trim());
@@ -109,12 +156,14 @@ function classifyCredits(rawCredits) {
       }
       continue;
     }
-    const inlineCondSolo = tok.match(/^(.*?)\s+(?:cond\.?|conducted\s+by|dir\.?|direttore|leitung)\s*[:.]?\s*(.+)$/i);
+
+    const inlineCondSolo = tok.match(INLINE_CONDUCTOR_SPLIT_RE);
     if (inlineCondSolo) {
       if (inlineCondSolo[1].trim()) soloList.push(inlineCondSolo[1].trim());
       if (inlineCondSolo[2].trim()) condList.push(inlineCondSolo[2].trim());
       continue;
     }
+
     soloList.push(tok);
   }
 
@@ -125,71 +174,174 @@ function classifyCredits(rawCredits) {
   return { performer, soloists, orchestra, conductor };
 }
 
-const MOVEMENT_SEGMENT_RE = /^(?:deel\s+[ivxlcdm\d]+|mvt\.?\s*\d+|mov\.?\s*\d+|movt\.?\s*\d+|\d+\.?\s*satz\b|satz\s*\d+|i{1,3}v?\.?\s+(?:allegro|adagio|andante|presto|largo|moderato|vivace|lento|scherzo|finale|rondo|intermezzo|minuetto|menuetto|allegretto)|["“']?(?:intermezzo|trio|allegro|adagio|andante|presto|largo|moderato|vivace|lento|scherzo|finale|rondo|menuetto|minuetto|allegretto|animato|grave|maestoso|molto|cantabile|recitativo|aria|overture|ouverture|prelude|pr[eé]lude|fuga|fugue|coda)\b)/i;
+const MOVEMENT_SEGMENT_RE = /^(?:deel\s+[ivxlcdm\d]+|mvt\.?\s*\d+|mov\.?\s*\d+|movt\.?\s*\d+|\d+\.?\s*satz\b|satz\s*\d+|act\s+[ivx\d]+|acte\s+[ivx\d]+|atto\s+[ivx\d]+|(?:[ivx]{1,4}|\d{1,2})[.:]\s+\S+|["“']?(?:intermezzo|trio|allegro|adagio|andante|presto|largo|larghetto|moderato|vivace|lento|scherzo|finale|rondo|menuetto|minuetto|menuet|allegretto|animato|grave|maestoso|molto|cantabile|recitativo|aria|overture|ouverture|prelude|pr[eé]lude|fuga|fugue|coda|romanza|romance|gavotte|sarabande|gigue|allemande|courante|bourr[eé]e|cavatina|furiant|dumka)\b)/i;
 
 function looksLikeMovementSegment(seg) {
   const s = String(seg || "").trim();
   if (!s) return false;
-  if (ORCHESTRA_RE.test(s) && !/^trio\.\s*animato/i.test(s)) {
-    // Wait: "Trio. Animato" is a movement marking, NOT a Trio ensemble!
-    return false;
-  }
-  if (/^trio\.\s*[a-z]/i.test(s)) return true;
+  // Fully quoted segment after work title (e.g. `"Maestro"`, `"Adagio"`) is a movement/cue title, never a performer
+  if (/^(?:["“”][^"“”]{1,90}["“”]|['‘’][^'‘’]{1,90}['‘’])$/.test(s)) return true;
+  if (/^trio[.:]\s*[a-z]/i.test(s)) return true;
   if (MOVEMENT_SEGMENT_RE.test(s)) return true;
-  // Unmatched leading or trailing double-quote from splitting inside a quoted movement name
+  if (ORCHESTRA_RE.test(s)) return false;
   const quoteCount = (s.match(/["“”]/g) || []).length;
   if (quoteCount === 1 && /["“”]/.test(s)) return true;
   return false;
 }
 
+function splitTopLevelDashes(str) {
+  const out = [];
+  let depthParen = 0;
+  let inQuote = false;
+  let start = 0;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (ch === '"' || ch === "“" || ch === "”") {
+      inQuote = !inQuote;
+    } else if (!inQuote && ch === "(") {
+      depthParen++;
+    } else if (!inQuote && ch === ")" && depthParen > 0) {
+      depthParen--;
+    } else if (
+      depthParen === 0 &&
+      !inQuote &&
+      (ch === "-" || ch === "–") &&
+      i > 0 &&
+      i + 1 < str.length &&
+      /\s/.test(str[i - 1]) &&
+      /\s/.test(str[i + 1])
+    ) {
+      const seg = str.slice(start, i).trim();
+      if (seg) out.push(seg);
+      start = i + 1;
+    }
+  }
+  const tail = str.slice(start).trim();
+  if (tail) out.push(tail);
+  return out;
+}
+
+const PAREN_CREDITS_HINT_RE = /\b(?:pianoforte|fortepiano|piano|violino|violin|violoncello|cello|viola|flauto|flute|clarinetto|clarinet|oboe|fagotto|bassoon|corno|horn|tromba|trumpet|trombone|arpa|harp|chitarra|guitar|liuto|lute|organo|organ|harpsichord|clavicembalo|cembalo|soprano|mezzo|contralto|countertenor|tenore|tenor|baritono|baritone|basso|bass|direttore|dir\.|dirigent|cond\.|conducted|conductor|leitung|ltg\.|o\.l\.v\.|orchestra|orchester|orchestre|philharmonic|philharmoniker|symphony|symphoniker|quartet|quartetto|quintet|trio|ensemble|consort|choir|chorus|coro|academy|accademia|camerata|capella|cappella|collegium|sinfonietta|virtuosi|solisti|soloists|solisten|staatskapelle|concertgebouw)\b/i;
+
+function extractTrailingParenCredits(text) {
+  const s = String(text || "").trim();
+  if (!s.endsWith(")")) return { main: s, credits: "" };
+  let depth = 0;
+  let openIdx = -1;
+  for (let i = s.length - 1; i >= 0; i--) {
+    if (s[i] === ")") depth++;
+    else if (s[i] === "(") {
+      depth--;
+      if (depth === 0) {
+        openIdx = i;
+        break;
+      }
+    }
+  }
+  if (openIdx <= 0) return { main: s, credits: "" };
+  const inside = s.slice(openIdx + 1, -1).trim();
+  if (!PAREN_CREDITS_HINT_RE.test(inside)) return { main: s, credits: "" };
+  // Avoid stripping instrumentation part of a work title like "(for piano and orchestra)"
+  if (/^(?:for|per|pour|f[uü]r|mit|with|con|arr\.?|transcr?\.?|orch\.?)\b/i.test(inside)) {
+    return { main: s, credits: "" };
+  }
+  return {
+    main: s.slice(0, openIdx).trim(),
+    credits: inside
+  };
+}
+
+const WORK_MARKER_RE = /\b(?:symphony|symphonie|sinfonie|concerto|konzert|sonata|sonate|quartet|quintet|trio|suite|overture|ouverture|prelude|pr[eé]lude|nocturne|etude|étude|waltz|valse|polonaise|mazurka|rhapsody|variations|serenade|divertimento|requiem|mass|missa|cantata|oratorio|opera|ballet|planets|seasons|op\.?\s*\d|no\.?\s*\d|nr\.?\s*\d|bwv\s*\d|kv?\.?\s*\d|rv\s*\d|hwv\s*\d|hob\.|d\.?\s*\d{2,4})\b/i;
+
+function looksLikeCreditBlock(text) {
+  const s = String(text || "").trim();
+  if (!s) return false;
+  if (ORCHESTRA_RE.test(s) || PAREN_CREDITS_HINT_RE.test(s)) return true;
+  if (/[;/·]/.test(s)) return true;
+  return false;
+}
+
 export function splitClassicalTitle(raw) {
   const cleaned = cleanRawTitle(raw);
-  if (!cleaned || /^(?:yourclassical mpr-?|radio swiss classic|venice classic radio|all classical(?: radio)?|br-klassik|npo klassiek)$/i.test(cleaned)) {
+  if (!cleaned || /^(?:yourclassical mpr-?|radio swiss classic|venice classic radio|all classical(?: radio)?|br-klassik|npo klassiek|classic fm|bart[oó]k r[aá]di[oó])$/i.test(cleaned)) {
     return { raw: "", composer: "", work: "", performer: "", soloists: "", orchestra: "", conductor: "" };
   }
 
-  // "Composer - Work - [Movement...] - Performer / Orchestra" 또는 "Composer - Work" 패턴 파싱
-  const parts = cleaned.split(/\s+[-–]\s+/).map((s) => s.trim()).filter(Boolean);
+  // 1) Extract trailing "(Performer, instrument - Orchestra - Conductor, direttore)" BEFORE dash-splitting
+  const extractedParen = extractTrailingParenCredits(cleaned);
+  const mainBody = extractedParen.main;
+  let rawCredits = extractedParen.credits;
+
+  // 2) Split top-level " - " / " – " outside parentheses and quotes
+  const parts = splitTopLevelDashes(mainBody);
   let composer = "";
-  let work = cleaned;
-  let rawCredits = "";
+  let work = mainBody;
 
   if (parts.length >= 3) {
-    composer = parts[0];
-    const workParts = [parts[1]];
-    let creditStart = 2;
-    while (creditStart < parts.length && looksLikeMovementSegment(parts[creditStart])) {
-      workParts.push(parts[creditStart]);
-      creditStart++;
+    // Check if parts[0] itself is "Composer: Work" followed by movements/credits
+    const leadingColon = parts[0].match(/^([^:]{3,42}):\s+(.+)$/);
+    if (leadingColon && !WORK_MARKER_RE.test(leadingColon[1]) && looksLikeCreditBlock(parts.slice(1).join(" · "))) {
+      composer = leadingColon[1].trim();
+      work = leadingColon[2].trim();
+      rawCredits = [parts.slice(1).join(" · "), rawCredits].filter(Boolean).join(" · ");
+    } else {
+      composer = parts[0];
+      const workParts = [parts[1]];
+      let creditStart = 2;
+      while (creditStart < parts.length && looksLikeMovementSegment(parts[creditStart])) {
+        workParts.push(parts[creditStart]);
+        creditStart++;
+      }
+      work = workParts.join(" - ");
+      const extraCredits = parts.slice(creditStart).join(" · ");
+      rawCredits = [extraCredits, rawCredits].filter(Boolean).join(" · ");
     }
-    work = workParts.join(" - ");
-    rawCredits = parts.slice(creditStart).join(" · ");
   } else if (parts.length === 2) {
-    composer = parts[0];
-    work = parts[1];
+    // Mixed "Composer: Work - Performer; Orchestra" format
+    const leadingColon = parts[0].match(/^([^:]{3,45}):\s+(.+)$/);
+    if (leadingColon && !WORK_MARKER_RE.test(leadingColon[1]) && (looksLikeCreditBlock(parts[1]) || !WORK_MARKER_RE.test(parts[1]))) {
+      composer = leadingColon[1].trim();
+      work = leadingColon[2].trim();
+      rawCredits = [parts[1], rawCredits].filter(Boolean).join(" · ");
+    } else if (WORK_MARKER_RE.test(parts[0]) && !WORK_MARKER_RE.test(parts[1]) && /^[A-ZÀ-Ý][\p{L}'’.-]+(?:\s+[\p{L}'’.-]+){1,3}$/u.test(parts[1])) {
+      // Reversed "Work - Composer" format
+      work = parts[0];
+      composer = parts[1];
+    } else {
+      composer = parts[0];
+      work = parts[1];
+    }
   } else {
-    // Handle "Ludwig van Beethoven: Symphony No. 5 in C Minor" colon format
-    const colonMatch = cleaned.match(/^([^:]{3,42}):\s+(.+)$/);
-    if (colonMatch && !/^(?:live|now playing|on air|encore)/i.test(colonMatch[1].trim())) {
-      composer = colonMatch[1].trim();
-      work = colonMatch[2].trim();
+    // Check MPR-style unspaced hyphen "Work: Movement-Firstname Lastname" (e.g. "The Planets: Jupiter-Gustav Holst")
+    const mprHyphen = mainBody.match(/^(.{4,90}?)-([A-ZÀ-Ý][\p{L}'’]+(?:\s+(?:van|von|de|del|da|di|la|le|saint|st\.?|[A-ZÀ-Ý][\p{L}'’.-]+)){1,3})$/u);
+    if (mprHyphen && !/\b(?:Saint|Rimsky|Villa|Mendelssohn| Rachmaninoff)$/i.test(mprHyphen[1])) {
+      work = mprHyphen[1].trim();
+      composer = mprHyphen[2].trim();
+    } else {
+      // Handle "Ludwig van Beethoven: Symphony No. 5 in C Minor" colon format
+      const colonMatch = mainBody.match(/^([^:]{3,45}):\s+(.+)$/);
+      if (colonMatch && !/^(?:live|now playing|on air|encore)$/i.test(colonMatch[1].trim()) && !WORK_MARKER_RE.test(colonMatch[1])) {
+        composer = colonMatch[1].trim();
+        work = colonMatch[2].trim();
+      }
     }
   }
 
-  // Venice Classic 등 제목 끝 괄호 "(Rudolf Buchbinder, pianoforte)" 형태 연주자 추출
-  if (!rawCredits) {
-    const parenMatch = work.match(/\(([^()]*(?:pianoforte|piano|violino|violin|violoncello|cello|flauto|flute|clarinetto|clarinet|chitarra|guitar|organo|organ|harpsichord|clavicembalo|soprano|tenore|tenor|baritono|baritone|basso|bass|direttore|dir\.?|cond\.?|conducted|leitung|orchestra|philharmonic|philharmoniker|symphony|quartet|ensemble|choir|chorus)[^()]*)\)\s*$/i);
-    if (parenMatch) {
-      rawCredits = parenMatch[1].trim();
-      work = work.slice(0, parenMatch.index).trim();
+  // Secondary check if work still has a trailing performer parenthetical
+  if (!rawCredits && work.endsWith(")")) {
+    const inner = extractTrailingParenCredits(work);
+    if (inner.credits) {
+      work = inner.main;
+      rawCredits = inner.credits;
     }
   }
+
+  composer = cleanComposerDisplay(composer);
 
   const classified = classifyCredits(rawCredits);
-  // Fallback if orchestra appears directly in cleaned title without separate credits
   let orchestra = classified.orchestra;
   if (!orchestra && !rawCredits) {
-    const orchMatch = cleaned.match(/([^,;|()]+(?:Philharmonic|Philharmoniker|Symphony|Orchestra|Orchester|Quartet|Ensemble|Chamber|Consort|Sinfonieorchester|Staatskapelle|Concertgebouw|Choir|Chorus|Academy of St\.?\s*Martin)[^,;|()]*)/i);
+    const orchMatch = cleaned.match(/([^,;|()]+(?:Philharmonic|Philharmoniker|Symphony|Orchestra|Orchester|Orchestre|Quartet|Ensemble|Chamber|Kammerphilharmonie|Kammerorchester|Consort|Sinfonieorchester|Staatskapelle|Concertgebouw|Choir|Chorus|Academy of (?:St\.?\s*Martin|Ancient Music))[^,;|()]*)/i);
     if (orchMatch) orchestra = orchMatch[1].trim();
   }
 
@@ -221,10 +373,16 @@ async function fetchWqxrJson(apiUrl) {
         ? { liveAvailable: false, raw: "", composer: "", work: "", performer: "", showTitle }
         : null;
     }
-    const composer = entry?.composer?.name || "";
+    const composer = cleanComposerDisplay(entry?.composer?.name || "");
     const work = entry?.title || "";
     const soloistList = Array.isArray(entry?.soloists)
-      ? entry.soloists.map((s) => s?.musician?.name || s?.name).map((p) => String(p || "").trim()).filter(Boolean)
+      ? entry.soloists
+          .map((s) => {
+            const name = String(s?.musician?.name || s?.name || "").trim();
+            const inst = Array.isArray(s?.instruments) ? s.instruments.filter(Boolean).join("/") : (s?.instrument || "");
+            return name && inst ? `${name} (${inst})` : name;
+          })
+          .filter(Boolean)
       : [];
     const orchestra = String(entry?.ensemble?.name || "").trim();
     const conductor = String(entry?.conductor?.name || "").trim();

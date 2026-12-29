@@ -2,6 +2,12 @@
 
 const UA = "ClairClassicalPlayer/1.0 (https://clair-classical-player.vercel.app; https://github.com/war625/clair-classical-player)";
 
+export function foldAccents(str = "") {
+    return String(str || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+}
+
 async function fetchJson(url, timeoutMs = 4000) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -20,20 +26,90 @@ async function fetchJson(url, timeoutMs = 4000) {
 }
 
 export function cleanComposerYears(rawComposer = "") {
-    return String(rawComposer || "")
-        .replace(/\(\s*\d{3,4}\s*[-–—]\s*(?:\d{3,4})?\s*\)/g, " ")
+    let c = String(rawComposer || "")
+        .replace(/\(\s*\d{3,4}\s*[-–—]\s*(?:\d{2,4})?\s*\)/g, " ")
         .replace(/\b(?:b|d|c|ca)\.\s*\d{3,4}\b/gi, " ")
         .replace(/\s+/g, " ")
         .trim();
+    const commaFlip = c.match(/^([A-ZÀ-Ý][\p{L}'’-]{1,28}),\s+([A-ZÀ-Ý][\p{L}'’.\s-]{1,36})$/u);
+    if (commaFlip) {
+        c = `${commaFlip[2].trim()} ${commaFlip[1].trim()}`;
+    }
+    return c;
+}
+
+/**
+ * Strips movement subtitles appended after ':' or ' - ' so work search targets the parent composition
+ * (e.g. "Czech Suite, Op. 39: Finale (Furiant)" -> "Czech Suite, Op. 39").
+ */
+export function stripMovementFromWorkTitle(rawWork = "") {
+    let s = String(rawWork || "")
+        .replace(/\s*\{\+info:[^}]*\}\s*/gi, " ")
+        .replace(/\s*\((?:Trascr?\.?|Arr\.?|Excerpt|Live|Remaster[^)]*)\)\s*/gi, " ")
+        .trim();
+    // Strip " - deel II..." or " - I. Allegro..."
+    s = s.replace(/\s+[-–]\s+(?:deel\s+[ivxlcdm\d]+|mvt\.?\s*\d+|mov\.?\s*\d+|\d+\.?\s*satz|(?:[ivx]{1,4}|\d{1,2})[.:]\s+|["“'].*["”']).*$/i, "");
+    // Strip ": I. Allegro..." or ": Finale..." when prefix is >= 6 chars
+    const colonIdx = s.indexOf(":");
+    if (colonIdx >= 6) {
+        const after = s.slice(colonIdx + 1).trim();
+        if (/^(?:[ivx]{1,4}\b|\d{1,2}\b|act\b|acte\b|atto\b|scene\b|finale\b|allegro\b|adagio\b|andante\b|presto\b|largo\b|moderato\b|scherzo\b|rondo\b|menuet|minuet|intermezzo\b|overture\b|prelude\b|aria\b|gavotte\b|sarabande\b|gigue\b|romanza\b|romance\b)/i.test(after)) {
+            s = s.slice(0, colonIdx).trim();
+        }
+    }
+    return s.trim();
+}
+
+/**
+ * Translates European classical genre/key phrasings into English while preserving Op./No./K./BWV/D. numbers
+ * for high-precision first-pass English Wikipedia work search.
+ */
+export function normalizeForeignWorkForEnSearch(rawWork = "") {
+    let s = stripMovementFromWorkTitle(rawWork)
+        .replace(/['"“”‘’]/g, " ");
+    const replacements = [
+        [/\bconcerto\s+per\s+(?:pianoforte|fortepiano)(?:\s+e\s+orchestra)?\b/gi, "Piano Concerto"],
+        [/\b(?:pianoconcert|klavierkonzert|concerto\s+pour\s+piano)\b/gi, "Piano Concerto"],
+        [/\bconcerto\s+per\s+violino(?:\s+e\s+orchestra)?\b/gi, "Violin Concerto"],
+        [/\b(?:vioolconcert|violinkonzert|concerto\s+pour\s+violon)\b/gi, "Violin Concerto"],
+        [/\bconcerto\s+per\s+violoncello(?:\s+e\s+orchestra)?\b/gi, "Cello Concerto"],
+        [/\b(?:celloconcert|cellokonzert|concerto\s+pour\s+violoncelle)\b/gi, "Cello Concerto"],
+        [/\bconcerto\s+per\s+flauto(?:\s+e\s+orchestra)?\b/gi, "Flute Concerto"],
+        [/\b(?:fluitconcert|fl[oö]tenkonzert)\b/gi, "Flute Concerto"],
+        [/\bconcerto\s+per\s+clarinetto(?:\s+e\s+orchestra)?\b/gi, "Clarinet Concerto"],
+        [/\b(?:klarinetconcert|klarinettenkonzert)\b/gi, "Clarinet Concerto"],
+        [/\b(?:pianokwartet|klavierquartett|quatuor\s+avec\s+piano)\b/gi, "Piano Quartet"],
+        [/\b(?:pianokwintet|klavierquintett|quintette\s+avec\s+piano)\b/gi, "Piano Quintet"],
+        [/\b(?:pianotrio|klaviertrio)\b/gi, "Piano Trio"],
+        [/\b(?:strijkkwartet|streichquartett|quatuor\s+[àa]\s+cordes|quartetto\s+per\s+archi)\b/gi, "String Quartet"],
+        [/\b(?:strijkkwintet|streichquintett)\b/gi, "String Quintet"],
+        [/\b(?:pianosonate|klaviersonate|sonata\s+per\s+pianoforte)\b/gi, "Piano Sonata"],
+        [/\b(?:vioolsonate|violinsonate|sonata\s+per\s+violino)\b/gi, "Violin Sonata"],
+        [/\b(?:cellosonate|sonata\s+per\s+violoncello)\b/gi, "Cello Sonata"],
+        [/\b(?:sinfonie|symfonie)\b/gi, "Symphony"],
+        [/\b(?:ouvert[uü]re|ouverture|obertura)\b/gi, "Overture"],
+        [/\bnr\.?\s*(\d+)/gi, "No. $1"],
+        [/\bkv\.?\s*(\d+)/gi, "K. $1"],
+        [/\bin\s+([a-g])\s*kl\.?\s*t\.?/gi, (_, n) => `in ${n.toUpperCase()} minor`],
+        [/\bin\s+([a-g])\s*gr\.?\s*t\.?/gi, (_, n) => `in ${n.toUpperCase()} major`],
+        [/\b([A-G])-Dur\b/g, "in $1 major"],
+        [/\b([a-g])-Moll\b/gi, (_, n) => `in ${n.toUpperCase()} minor`]
+    ];
+    for (const [re, rep] of replacements) {
+        s = s.replace(re, rep);
+    }
+    return s.replace(/\s+/g, " ").trim();
 }
 
 export function cleanForeignWorkTitle(rawWork = "") {
-    return String(rawWork || "")
+    return stripMovementFromWorkTitle(rawWork)
         .replace(/['"“”‘’]/g, " ")
         .replace(/\((?:[^()]{0,40})\)\s*$/g, " ")
-        .replace(/\b(?:op|no|nr|kv|k|bwv|rv|hwv|woo|d|s|l)\.?\s*\d+[a-z]?(?:\s*(?:no|nr|#)\.?\s*\d+)?\b/gi, " ")
-        .replace(/\b(?:per|for|pour|für)\s+(?:chitarra|pianoforte|piano|violino|violin|violoncello|cello|flauto|flute|clarinetto|clarinet|organo|organ|orchestra|harpsichord|voice|voce|soprano|tenor)\b/gi, " ")
-        .replace(/\bin\s+(?:do|re|mi|fa|sol|la|si|[a-g](?:\s*(?:sharp|flat|diesis|bemolle))?)\s+(?:maggiore|minore|major|minor|dur|moll|majeur|mineur)\b/gi, " ")
+        .replace(/\b(?:op|no|nr|kv|k|bwv|rv|hwv|hob|sz|twv|trv|wq|woo|d|s|l|b)\.?\s*(?:[ivx]+:)?\d+[a-z]?(?:\s*(?:no|nr|#)\.?\s*\d+)?\b/gi, " ")
+        .replace(/\b(?:per|for|pour|f[uü]r)\s+(?:chitarra|pianoforte|fortepiano|piano|violino|violin|violoncello|cello|flauto|flute|clarinetto|clarinet|organo|organ|orchestra|harpsichord|arpa|harp|voice|voce|soprano|tenor)(?:\s+(?:e|ed|and|et|und)\s+(?:orchestra|arpa|harp|pianoforte|piano|violino|violoncello))?\b/gi, " ")
+        .replace(/\bin\s+(?:do|re|r[eé]|mi|fa|sol|la|si|[a-g](?:\s*(?:sharp|flat|diesis|bemolle))?)\s*(?:diesis|bemolle)?(?:\s+(?:maggiore|minore|major|minor|dur|moll|majeur|mineur)|(?=\s|$))/gi, " ")
+        .replace(/\b[a-g]-(?:dur|moll)\b/gi, " ")
+        .replace(/\bin\s+[a-g]\s*(?:kl|gr)\.?\s*t\.?/gi, " ")
         .replace(/\s+/g, " ")
         .trim();
 }
@@ -56,17 +132,25 @@ export async function enWikiLanglinkToKo(enTitle) {
     return pages[0].langlinks?.[0]?.["*"] || "";
 }
 
+function isDisambiguationOrNameListExtract(extract = "") {
+    const s = String(extract || "").trim();
+    if (!s) return true;
+    if (/may refer to:|can refer to:/i.test(s) && s.length < 320) return true;
+    if (/\bis a (?:surname|family name|given name)\b/i.test(s.slice(0, 180))) return true;
+    return false;
+}
+
 export async function enWikiFullIntro(title) {
     const t = String(title || "").trim();
     if (!t) return null;
-    const url = `https://en.wikipedia.org/w/api.php?action=query&redirects=1&prop=extracts|pageimages&exintro=1&explaintext=1&exchars=700&piprop=thumbnail&pithumbsize=320&format=json&origin=*&titles=${encodeURIComponent(t)}`;
+    const url = `https://en.wikipedia.org/w/api.php?action=query&redirects=1&prop=extracts|pageimages|pageprops&ppprop=disambiguation&exintro=1&explaintext=1&exchars=700&piprop=thumbnail&pithumbsize=320&format=json&origin=*&titles=${encodeURIComponent(t)}`;
     const json = await fetchJson(url);
     const pages = Object.values(json?.query?.pages || {});
     if (!pages.length || pages[0].missing !== undefined) return null;
     const page = pages[0];
+    if (page.pageprops && page.pageprops.disambiguation !== undefined) return null;
     const extract = String(page.extract || "").trim();
-    if (!extract) return null;
-    if (/may refer to:|can refer to:/i.test(extract) && extract.length < 260) return null;
+    if (!extract || isDisambiguationOrNameListExtract(extract)) return null;
     return {
         title: page.title || t,
         extract,
@@ -76,31 +160,75 @@ export async function enWikiFullIntro(title) {
     };
 }
 
-export function isClassicalEnCandidate(hit, composerName = "", workTitle = "", kind = "work") {
+function hasConflictingNumber(queryText, hitTitle) {
+    const q = String(queryText || "");
+    const t = String(hitTitle || "");
+    // Catalogue number check: K. 454 must not match K. 331; Op. 39 must not match Op. 95
+    for (const prefix of ["BWV", "HWV", "RV", "KV?", "Op\\.?", "D\\.?"]) {
+        const re = new RegExp(`\\b(${prefix})\\s*(\\d{1,4})\\b`, "i");
+        const qm = q.match(re);
+        const tm = t.match(re);
+        if (qm && tm && qm[2] !== tm[2]) return true;
+    }
+    // Work number check: "No. 15" must not match "No. 21"
+    const qNo = q.match(/\b(?:no|nr)\.?\s*(\d{1,3})\b/i);
+    const tNo = t.match(/\b(?:no|nr)\.?\s*(\d{1,3})\b/i);
+    if (qNo && tNo && qNo[1] !== tNo[1]) return true;
+    return false;
+}
+
+export function isClassicalEnCandidate(hit, composerName = "", workTitle = "", kind = "work", rawFullWork = "") {
     const titleStr = String(hit?.title || "");
-    const titleLower = titleStr.toLowerCase();
-    const text = `${titleStr} ${String(hit?.snippet || "").replace(/<[^>]+>/g, "")}`.toLowerCase();
-    if (/\blist of compositions\b|\bdisambiguation\b|\balbum\b|\bfilm\b|\bvideo game\b/i.test(titleStr)) {
+    const snippetRaw = String(hit?.snippet || "").replace(/<[^>]+>/g, "");
+    const titleFold = foldAccents(titleStr).toLowerCase();
+    const textFold = foldAccents(`${titleStr} ${snippetRaw}`).toLowerCase();
+
+    if (/\blist of compositions\b|\blist of works\b|\bdisambiguation\b|\bdiscography\b|\balbum\b|\bfilm\b|\bsoundtrack\b|\bvideo game\b/i.test(titleStr)) {
         return false;
     }
-    if (kind === "work" && workTitle) {
-        const words = cleanForeignWorkTitle(workTitle)
-            .toLowerCase()
-            .split(/\s+/)
-            .filter((w) => w.length >= 4 && !/^(?:with|from|that|this|into|over|under|pour|avec|dans|della|degli|alla|dalla)$/.test(w));
-        if (words.length > 0 && !words.some((w) => titleLower.includes(w))) {
+    if (/\bis a (?:surname|family name|given name)\b/i.test(snippetRaw)) {
+        return false;
+    }
+
+    const lastComposer = foldAccents(composerName.trim().split(/\s+/).slice(-1)[0] || "").toLowerCase();
+
+    if (kind === "work") {
+        // Reject bare generic musical form pages like "Sonata", "Symphony", "Concerto", "Suite"
+        if (/^(?:sonata|symphony|concerto|suite|overture|prelude|nocturne|etude|quartet|quintet|trio|opera|ballet|cantata|oratorio|mass|requiem|variations|rhapsody|serenade|divertimento|waltz|ballade)s?$/i.test(titleStr.trim())) {
+            return false;
+        }
+        if (hasConflictingNumber(rawFullWork || workTitle, titleStr)) {
+            return false;
+        }
+        // Reject composer biography page when kind === "work"
+        if (composerName && titleFold === foldAccents(composerName).toLowerCase()) {
+            return false;
+        }
+        if (workTitle) {
+            const richNorm = normalizeForeignWorkForEnSearch(rawFullWork || workTitle);
+            const cleaned = cleanForeignWorkTitle(richNorm) || cleanForeignWorkTitle(workTitle);
+            const words = foldAccents(cleaned)
+                .toLowerCase()
+                .split(/\s+/)
+                .filter((w) => w.length >= 4 && !/^(?:with|from|that|this|into|over|under|pour|avec|dans|della|degli|alla|dalla|minor|major)$/.test(w));
+            if (words.length > 0 && !words.some((w) => titleFold.includes(w))) {
+                return false;
+            }
+        }
+        // When a composer is explicitly provided, require composer surname in either title or snippet
+        if (lastComposer.length >= 4 && !textFold.includes(lastComposer)) {
             return false;
         }
     }
+
     if (kind === "composer" && composerName) {
-        const last = composerName.trim().split(/\s+/).slice(-1)[0]?.toLowerCase() || "";
-        if (last.length >= 4 && !titleLower.includes(last)) {
+        if (lastComposer.length >= 3 && !titleFold.includes(lastComposer)) {
             return false;
         }
     }
-    const lastComposer = composerName.trim().split(/\s+/).slice(-1)[0]?.toLowerCase() || "";
-    const hasMusicWord = /(composer|symphony|concerto|sonata|opera|quartet|quintet|prelude|nocturne|etude|ballet|oratorio|cantata|mass|requiem|overture|guitarist|pianist|violinist|cellist|conductor|orchestra|classical music|work by|composition|divertiment|serenade|suite|variations|rhapsody|ballade|waltz)/i.test(text);
-    const hasComposer = lastComposer.length >= 4 && text.includes(lastComposer);
+
+    const hasMusicWord = /(composer|symphony|concerto|sonata|opera|quartet|quintet|trio|prelude|nocturne|etude|ballet|oratorio|cantata|mass|requiem|overture|guitarist|pianist|violinist|cellist|flutist|clarinetist|oboist|harpist|soprano|tenor|baritone|conductor|orchestra|ensemble|classical|work by|composition|divertiment|serenade|suite|variations|rhapsody|ballade|waltz|intermezzo|musician|vibraphonist)/i.test(textFold);
+    const hasComposer = lastComposer.length >= 4 && textFold.includes(lastComposer);
     return hasMusicWord || hasComposer;
 }
 
@@ -110,48 +238,64 @@ export function isClassicalEnCandidate(hit, composerName = "", workTitle = "", k
  */
 export async function resolveViaEnglishWiki({ rawComposer = "", rawWork = "", rawQuery = "" }) {
     const composer = cleanComposerYears(rawComposer);
-    const cleanWork = cleanForeignWorkTitle(rawWork);
+    const richWork = normalizeForeignWorkForEnSearch(rawWork);
+    const cleanWork = cleanForeignWorkTitle(richWork) || cleanForeignWorkTitle(rawWork);
     const queries = [];
 
-    if (composer && cleanWork && cleanWork.length >= 3) {
+    if (composer && richWork && richWork.length >= 3) {
+        queries.push({ q: `${richWork} ${composer}`, kind: "work" });
+    }
+    if (composer && cleanWork && cleanWork.length >= 3 && cleanWork.toLowerCase() !== richWork.toLowerCase()) {
         queries.push({ q: `${cleanWork} ${composer}`, kind: "work" });
     }
-    if (cleanWork && cleanWork.length >= 5) {
+    if (!composer && cleanWork && cleanWork.length >= 5) {
         queries.push({ q: cleanWork, kind: "work" });
     }
     if (composer && composer.length >= 3) {
         queries.push({ q: composer, kind: "composer" });
     }
     if (queries.length === 0 && rawQuery && rawQuery.trim().length >= 4) {
-        queries.push({ q: cleanForeignWorkTitle(rawQuery) || rawQuery.trim().slice(0, 60), kind: "work" });
+        const qNorm = normalizeForeignWorkForEnSearch(rawQuery);
+        queries.push({ q: qNorm.slice(0, 70), kind: "work" });
     }
 
     let firstEnFallback = null;
 
-    for (const item of queries.slice(0, 3)) {
-        const hits = await enWikiSearch(item.q, 3);
-        const filtered = hits.filter((h) => isClassicalEnCandidate(h, composer, cleanWork || rawQuery, item.kind));
+    for (const item of queries.slice(0, 4)) {
+        const hits = await enWikiSearch(item.q, 4);
+        const filtered = hits.filter((h) =>
+            isClassicalEnCandidate(h, composer, cleanWork || rawQuery, item.kind, rawWork || rawQuery)
+        );
         if (!filtered.length) continue;
 
-        const top = filtered[0];
-
-        const koTitle = await enWikiLanglinkToKo(top.title);
-        if (koTitle) {
-            return { koTitle, enFallback: null, kind: item.kind, enTitle: top.title };
-        }
-
-        if (!firstEnFallback) {
-            const intro = await enWikiFullIntro(top.title);
-            if (intro) {
-                firstEnFallback = { ...intro, kind: item.kind };
+        for (const candidateHit of filtered.slice(0, 2)) {
+            const koTitle = await enWikiLanglinkToKo(candidateHit.title);
+            if (koTitle) {
+                return { koTitle, enFallback: null, kind: item.kind, enTitle: candidateHit.title };
+            }
+            if (!firstEnFallback) {
+                const intro = await enWikiFullIntro(candidateHit.title);
+                if (intro) {
+                    firstEnFallback = { ...intro, kind: item.kind };
+                    break;
+                }
             }
         }
-        // If a work lookup already found an EN article without KO, still try composer query for a KO bio!
+
+        // If a work lookup already found an EN work article without KO, return it (don't overwrite work with composer bio!)
+        if (firstEnFallback && firstEnFallback.kind === "work") {
+            break;
+        }
         if (item.kind === "work" && composer) continue;
-        break;
+        if (firstEnFallback) break;
     }
 
-    return { koTitle: "", enFallback: firstEnFallback, kind: firstEnFallback?.kind || "work", enTitle: firstEnFallback?.title || "" };
+    return {
+        koTitle: "",
+        enFallback: firstEnFallback,
+        kind: firstEnFallback?.kind || "work",
+        enTitle: firstEnFallback?.title || ""
+    };
 }
 
 /**
@@ -165,31 +309,41 @@ export async function resolveEntityViaEnglishWiki(rawName, kind = "orchestra") {
         .slice(0, 72);
     if (!clean || clean.length < 4) return { koTitle: "", enFallback: null };
 
-    const hits = await enWikiSearch(clean, 3);
+    const hits = await enWikiSearch(clean, 4);
     if (!hits.length) return { koTitle: "", enFallback: null };
 
-    const top = hits.find((h) => {
-        const title = String(h?.title || "").toLowerCase();
-        const snippet = String(h?.snippet || "").replace(/<[^>]+>/g, "").toLowerCase();
-        if (/\bdisambiguation\b|\blist of\b|\balbum\b|\bfilm\b/.test(title)) return false;
-        if (kind === "orchestra") {
-            return /(orchestra|symphony|philharmonic|philharmoniker|quartet|quintet|ensemble|consort|choir|chorus|staatskapelle|concertgebouw|academy|sinfonia|orchester|orchestre)/i.test(`${title} ${snippet}`);
-        }
-        return /(conductor|pianist|violinist|cellist|violist|flutist|clarinetist|soprano|mezzo-soprano|tenor|baritone|bass|guitarist|organist|harpsichordist|musician|composer|orchestra|classical)/i.test(`${title} ${snippet}`);
-    });
-    if (!top) return { koTitle: "", enFallback: null };
+    const lastFold = foldAccents(clean.split(/\s+/).slice(-1)[0] || "").toLowerCase();
 
-    // Avoid unrelated pages: for performers require surname match in title
-    if (kind === "performer") {
-        const last = clean.split(/\s+/).slice(-1)[0].toLowerCase();
-        if (last.length >= 4 && !String(top.title || "").toLowerCase().includes(last)) {
-            return { koTitle: "", enFallback: null };
+    for (const h of hits) {
+        const titleRaw = String(h?.title || "");
+        const snippetRaw = String(h?.snippet || "").replace(/<[^>]+>/g, "");
+        const titleFold = foldAccents(titleRaw).toLowerCase();
+        const combinedFold = foldAccents(`${titleRaw} ${snippetRaw}`).toLowerCase();
+
+        if (/\bdisambiguation\b|\blist of\b|\bdiscography\b|\balbum\b|\bfilm\b/i.test(titleRaw)) continue;
+        if (/\bis a (?:surname|family name|given name)\b/i.test(snippetRaw)) continue;
+
+        if (kind === "orchestra") {
+            if (!/(orchestra|symphony|philharmonic|philharmoniker|quartet|quintet|trio|ensemble|consort|choir|chorus|staatskapelle|concertgebouw|academy|accademia|sinfonia|sinfonietta|orchester|orchestre|kammerphilharmonie|kammerorchester|barockorchester|baroque|camerata|capella|cappella|collegium|tonhalle|filarmonica|filharmonia|virtuosi|solisti|soloists|solisten|tafelmusik|concentus|giardino|florissants)/i.test(combinedFold)) {
+                continue;
+            }
+        } else {
+            if (!/(conductor|pianist|fortepianist|violinist|cellist|violist|flutist|flautist|clarinetist|oboist|bassoonist|hornist|trumpeter|harpist|soprano|mezzo-soprano|contralto|countertenor|tenor|baritone|bass|guitarist|lutenist|organist|harpsichordist|musician|composer|orchestra|classical)/i.test(combinedFold)) {
+                continue;
+            }
+            if (lastFold.length >= 3 && !titleFold.includes(lastFold)) {
+                continue;
+            }
+        }
+
+        const koTitle = await enWikiLanglinkToKo(h.title);
+        if (koTitle) return { koTitle, enFallback: null, enTitle: h.title };
+
+        const intro = await enWikiFullIntro(h.title);
+        if (intro) {
+            return { koTitle: "", enFallback: { ...intro, kind }, enTitle: h.title };
         }
     }
 
-    const koTitle = await enWikiLanglinkToKo(top.title);
-    if (koTitle) return { koTitle, enFallback: null, enTitle: top.title };
-
-    const intro = await enWikiFullIntro(top.title);
-    return { koTitle: "", enFallback: intro ? { ...intro, kind } : null, enTitle: top.title };
+    return { koTitle: "", enFallback: null };
 }

@@ -3222,9 +3222,15 @@ body {
     color: var(--accent);
 }
 
-.wiki-card-badge[data-kind="performer"] {
+.wiki-card-badge[data-kind="performer"],
+.wiki-card-badge[data-kind="soloist"] {
     background: rgba(27, 94, 75, 0.12);
     color: #1b5e4b;
+}
+
+.wiki-card-badge[data-kind="conductor"] {
+    background: rgba(91, 58, 99, 0.13);
+    color: #5b3a63;
 }
 
 .wiki-card-badge[data-kind="orchestra"] {
@@ -3262,9 +3268,15 @@ body {
     color: #ffffff;
 }
 
-.wiki-tab.active[data-kind="performer"] {
+.wiki-tab.active[data-kind="performer"],
+.wiki-tab.active[data-kind="soloist"] {
     background: #1b5e4b;
     border-color: #1b5e4b;
+}
+
+.wiki-tab.active[data-kind="conductor"] {
+    background: #5b3a63;
+    border-color: #5b3a63;
 }
 
 .wiki-tab.active[data-kind="orchestra"] {

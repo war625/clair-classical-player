@@ -65,6 +65,7 @@ export const RADIO_STATIONS = [
         desc: "친숙한 명곡과 영화음악까지 편안하게",
         initials: "CF",
         accent: "#7a668c",
+        hasLiveMeta: true,
         streamUrl: "https://media-ice.musicradio.com/ClassicFMMP3"
     },
     {
@@ -84,6 +85,7 @@ export const RADIO_STATIONS = [
         desc: "깔끔한 음질과 하루 종일 듣기 좋은 편성",
         initials: "MP",
         accent: "#6c8068",
+        hasLiveMeta: true,
         streamUrl: "https://cms.stream.publicradio.org/cms.mp3"
     },
     {

@@ -4,14 +4,24 @@ import assert from "node:assert/strict";
 import { extractYouTubeChapters, formatChapterTime } from "../api/_chapters.js";
 import { extractYouTubeCredits } from "../api/_credits.js";
 import { splitClassicalTitle } from "../api/nowplaying.js";
-import { cleanComposerYears, cleanForeignWorkTitle, isClassicalEnCandidate } from "../api/_enWiki.js";
+import {
+    foldAccents,
+    cleanComposerYears,
+    stripMovementFromWorkTitle,
+    normalizeForeignWorkForEnSearch,
+    cleanForeignWorkTitle,
+    isClassicalEnCandidate
+} from "../api/_enWiki.js";
 import { buildMusicBrainzQuery, formatMusicBrainzWork, lookupMusicBrainzWork } from "../api/_musicbrainz.js";
 import { translateEnToKo } from "../api/_translate.js";
 import {
     detectComposer,
+    detectCanonicalWork,
     detectNumber,
+    detectCatalogue,
     detectPerformer,
     detectOrchestra,
+    splitSummaryAndFull,
     isValidMusicWikiExtract
 } from "../api/wiki.js";
 import syncHandler from "../api/sync.js";
@@ -53,7 +63,7 @@ test("extractYouTubeChapters filters out-of-range, single, and clock-time lines"
     assert.equal(over.length, 2);
 });
 
-test("extractYouTubeCredits extracts labeled description credits and avoids short substring hits", () => {
+test("extractYouTubeCredits extracts rich credits and prevents composer-as-conductor false positives", () => {
     const credits = extractYouTubeCredits(
         "Beethoven: Symphony No. 9",
         "Classical Hall",
@@ -68,15 +78,34 @@ test("extractYouTubeCredits extracts labeled description credits and avoids shor
         "Overview text...\n" + "x".repeat(700) + "\nOrchestra: Accademia Nazionale di Santa Cecilia\nConductor: Antonio Pappano\nPiano: Beatrice Rana"
     );
     assert.match(labeled.orchestra, /산타 체칠리아/);
-    assert.equal(labeled.conductor, "Antonio Pappano");
+    assert.equal(labeled.conductor, "안토니오 파파노");
     assert.equal(labeled.soloist, "Beatrice Rana");
-    // "Sublime", "Choral", "Major" must never trigger Lim / Cho / Yo-Yo Ma
     assert.notEqual(labeled.soloist, "임윤찬");
     assert.notEqual(labeled.soloist, "조성진");
     assert.notEqual(labeled.soloist, "요요 마");
+
+    // Composer in title header ("Leonard Bernstein: ...") must NOT be misclassified as conductor
+    const bernsteinComp = extractYouTubeCredits(
+        "Leonard Bernstein: West Side Story - Symphonic Dances | Gustavo Dudamel · Berliner Philharmoniker",
+        "Berliner Philharmoniker",
+        ""
+    );
+    assert.match(bernsteinComp.composerHint, /번스타인|Bernstein/);
+    assert.match(bernsteinComp.conductor, /두다멜/);
+    assert.match(bernsteinComp.orchestra, /베를린/);
+
+    // Inline delimiter & phrase credits in YouTube title
+    const inlineTitle = extractYouTubeCredits(
+        "Chopin: Piano Concerto No. 1 | Seong-Jin Cho · Gianandrea Noseda · London Symphony Orchestra",
+        "London Symphony Orchestra",
+        ""
+    );
+    assert.equal(inlineTitle.soloist, "조성진");
+    assert.equal(inlineTitle.conductor, "지아난드레아 노세다");
+    assert.match(inlineTitle.orchestra, /런던/);
 });
 
-test("splitClassicalTitle separates radio soloists, orchestra, and conductor cleanly", () => {
+test("splitClassicalTitle handles Venice, NPO, MPR, All Classical, and mixed colon+dash formats", () => {
     const venice = splitClassicalTitle("Ludwig van Beethoven - Piano Concerto No. 5 (Rudolf Buchbinder, pianoforte; Wiener Philharmoniker, cond. Zubin Mehta)");
     assert.equal(venice.composer, "Ludwig van Beethoven");
     assert.equal(venice.work, "Piano Concerto No. 5");
@@ -85,29 +114,80 @@ test("splitClassicalTitle separates radio soloists, orchestra, and conductor cle
     assert.match(venice.orchestra, /Wiener Philharmoniker/);
     assert.equal(venice.conductor, "Zubin Mehta");
 
-    const colon = splitClassicalTitle("Frédéric Chopin: Nocturne Op. 9 No. 2");
-    assert.equal(colon.composer, "Frédéric Chopin");
-    assert.equal(colon.work, "Nocturne Op. 9 No. 2");
+    // Venice dash-inside-parentheses + trailing ", direttore" must NOT break work or produce "ettore)"
+    const veniceDash = splitClassicalTitle("Wolfgang Amadeus Mozart (1756-1791) - Concerto per pianoforte e orchestra in si bemolle No.15 KV450 (Robert Levin, fortepiano - The Academy of Ancient Music - Christopher Hogwood, direttore)");
+    assert.equal(veniceDash.composer, "Wolfgang Amadeus Mozart");
+    assert.equal(veniceDash.work, "Concerto per pianoforte e orchestra in si bemolle No.15 KV450");
+    assert.equal(veniceDash.soloists, "Robert Levin (fortepiano)");
+    assert.equal(veniceDash.orchestra, "The Academy of Ancient Music");
+    assert.equal(veniceDash.conductor, "Christopher Hogwood");
 
-    // NPO Klassiek Dutch movement-label format must NOT leak into soloists or orchestra
+    // Venice UTF-8 mojibake repair + multiple parentheticals
+    const veniceMojibake = splitClassicalTitle("Maurice Ravel (1875-1937) - 'LÃ\u00a0-bas, vers l'Ã©glise' per flauto e arpa (Trascr.) (Andrea Manco, flauto - Stefania Scapin, arpa) {+info: veniceclassicradio.eu}");
+    assert.equal(veniceMojibake.composer, "Maurice Ravel");
+    assert.match(veniceMojibake.work, /Là-bas, vers l'église/);
+    assert.equal(veniceMojibake.soloists, "Andrea Manco (flauto), Stefania Scapin (arpa)");
+
+    // NPO Klassiek Dutch movement-label & "o.l.v." conductor + quoted cue title
     const npo = splitClassicalTitle('Johannes Brahms - Pianokwartet nr.1, op.25 in g kl.t. - deel II, "Intermezzo. Allegro ma non troppo - Trio. Animato" - Skride Piano Quartet');
     assert.equal(npo.composer, "Johannes Brahms");
     assert.match(npo.work, /deel II.*Trio\. Animato/);
     assert.equal(npo.soloists, "");
     assert.equal(npo.orchestra, "Skride Piano Quartet");
 
+    const npoOlv = splitClassicalTitle('Hans Zimmer - The Holiday - "Maestro" - The Hollywood Studio Orchestra o.l.v. Hans Zimmer');
+    assert.equal(npoOlv.composer, "Hans Zimmer");
+    assert.equal(npoOlv.work, 'The Holiday - "Maestro"');
+    assert.equal(npoOlv.soloists, "");
+    assert.equal(npoOlv.orchestra, "The Hollywood Studio Orchestra");
+    assert.equal(npoOlv.conductor, "Hans Zimmer");
+
+    // Mixed "Composer: Work - Performer, instrument; Orchestra"
+    const mixed = splitClassicalTitle("Wolfgang Amadeus Mozart: Piano Concerto No. 21, K. 467 - Murray Perahia, piano; English Chamber Orchestra");
+    assert.equal(mixed.composer, "Wolfgang Amadeus Mozart");
+    assert.equal(mixed.work, "Piano Concerto No. 21, K. 467");
+    assert.equal(mixed.soloists, "Murray Perahia (piano)");
+    assert.equal(mixed.orchestra, "English Chamber Orchestra");
+
+    // MPR unspaced "Work: Movement-Composer"
+    const mpr = splitClassicalTitle("The Planets: Jupiter-Gustav Holst");
+    assert.equal(mpr.composer, "Gustav Holst");
+    assert.equal(mpr.work, "The Planets: Jupiter");
+
+    // All Classical "Lastname, Firstname"
+    const allClassical = splitClassicalTitle("Locke, Joe - Her Sanctuary (2012)");
+    assert.equal(allClassical.composer, "Joe Locke");
+    assert.equal(allClassical.work, "Her Sanctuary (2012)");
+
     const bumper = splitClassicalTitle("Radio Swiss Classic");
     assert.equal(bumper.raw, "");
 });
 
-test("wiki entity detection resolves canonical titles and blocks false matches", () => {
+test("wiki entity detection blocks bare Op. hallucinations, generic forms, and sentence truncation", () => {
     assert.equal(detectComposer("클래식 플레이리스트 모음"), null);
     assert.equal(detectComposer("오펜바흐 천국과 지옥")?.ko, "오펜바흐");
+    assert.equal(detectComposer("Leonard Bernstein - West Side Story")?.ko, "번스타인");
+
+    // Bare Op. number on an unlisted composer must NEVER hallucinate Beethoven/Brahms/Chopin
+    assert.equal(detectComposer("Louise Farrenc - Symphony No. 3, Op. 68"), null);
+    assert.equal(detectCanonicalWork("Louise Farrenc - Symphony No. 3, Op. 68", null, true), null);
+    assert.equal(detectCanonicalWork("Symphony Op. 68", { ko: "베토벤" }, false), "교향곡 6번 (베토벤)");
+    assert.equal(detectCanonicalWork("Moonlight Sonata", null, false), "피아노 소나타 14번 (베토벤)");
+
     assert.equal(detectNumber("Op. 27 No. 2 Piano Sonata No. 14 Moonlight"), "14");
     assert.equal(detectNumber("Op. 27 No. 2 Moonlight Sonata"), null);
+    assert.equal(detectNumber("Symphony No. IV in E-flat major"), "4");
+    assert.equal(detectNumber("5th Symphony in C minor"), "5");
+    assert.equal(detectCatalogue("Piano Sonata Hob. XVI:52"), "Hob. XVI:52");
+
+    // Sentence splitter must not cut off at "op." or initials like "J. S. Bach"
+    const split = splitSummaryAndFull("페르디난도 카룰리는 J. S. Bach의 영향을 받아 Méthode complète, op. 241을 출판하였다. 이후 파리에서 활약했다.", 185, 720);
+    assert.match(split.summary, /op\. 241을 출판하였다\./);
 
     assert.equal(detectPerformer("Chopin - Seong-Jin Cho")?.wiki, "조성진 (피아니스트)");
     assert.equal(detectPerformer("Anne-Sophie Mutter Brahms Concerto")?.wiki, "안네 소피 무터");
+    assert.equal(detectPerformer("Antal Dorati", "conductor")?.wiki, "안탈 도라티");
+    assert.equal(detectPerformer("Antal Dorati", "conductor")?.role, "지휘자");
     assert.equal(detectPerformer("Ray Chen Mendelssohn"), null);
     assert.equal(detectOrchestra("Santa Cecilia Orchestra")?.wiki, "산타 체칠리아 국립음악원 관현악단");
     assert.equal(detectOrchestra("Czech Philharmonic")?.wiki, "체코 필하모니 관현악단");
@@ -116,6 +196,8 @@ test("wiki entity detection resolves canonical titles and blocks false matches",
 
     assert.equal(isValidMusicWikiExtract({ title: "조성진", extract: "조성진은 다음을 가리킨다." }, "performer"), false);
     assert.equal(isValidMusicWikiExtract({ title: "피아노", extract: "피아노는 건반 악기이다." }, "work"), false);
+    assert.equal(isValidMusicWikiExtract({ title: "소나타", extract: "소나타는 고전 음악의 악곡 형식이다." }, "work"), false);
+    assert.equal(isValidMusicWikiExtract({ title: "모음곡", extract: "모음곡은 여러 악장으로 이루어진 기악곡이다." }, "work"), false);
     assert.equal(isValidMusicWikiExtract({ title: "조성진 (피아니스트)", extract: "대한민국의 피아니스트이다." }, "performer"), true);
     assert.equal(isValidMusicWikiExtract({ title: "체코 필하모니 관현악단", extract: "체코의 대표적인 관현악단이다." }, "orchestra"), true);
 });
@@ -196,14 +278,33 @@ test("sync snapshot rollback restores state cleanly on failed push", async () =>
     assert.deepEqual(state.checklist, ["beet-3"]);
 });
 
-test("enWiki cleaners strip Venice birth-death years and reject tangential work hits", () => {
+test("enWiki cleaners normalize European work titles, fold accents, and reject wrong numbers or surname pages", () => {
     assert.equal(cleanComposerYears("Ferdinando Carulli (1770-1841)"), "Ferdinando Carulli");
+    assert.equal(cleanComposerYears("Locke, Joe"), "Joe Locke");
+    assert.equal(foldAccents("Antal Doráti"), "Antal Dorati");
+    assert.equal(stripMovementFromWorkTitle("Czech Suite, Op. 39: Finale (Furiant)"), "Czech Suite, Op. 39");
+    assert.equal(
+        normalizeForeignWorkForEnSearch("Pianokwartet nr.1, op.25 in g kl.t. - deel II, \"Intermezzo\""),
+        "Piano Quartet No. 1, op.25 in G minor"
+    );
     assert.equal(
         cleanForeignWorkTitle("'Trois divertissements' per chitarra in mi maggiore op.223"),
         "Trois divertissements"
     );
     assert.equal(
         isClassicalEnCandidate({ title: "Jean-Maurice Mourat", snippet: "edited Carulli Trois divertissements" }, "Ferdinando Carulli", "Trois divertissements", "work"),
+        false
+    );
+    assert.equal(
+        isClassicalEnCandidate({ title: "Czech Suite (Dvořák)", snippet: "Op. 39 by Antonín Dvořák" }, "Antonin Dvorak", "Czech Suite", "work", "Czech Suite, Op. 39"),
+        true
+    );
+    assert.equal(
+        isClassicalEnCandidate({ title: "Keyboard Sonata in D minor, K. 141", snippet: "sonata by Domenico Scarlatti" }, "Domenico Scarlatti", "Sonate", "work", "Sonate G-Dur K 454"),
+        false
+    );
+    assert.equal(
+        isClassicalEnCandidate({ title: "Dorati", snippet: "Dorati is a surname. Notable people include Antal Doráti, conductor" }, "Antal Dorati", "", "composer"),
         false
     );
     assert.equal(

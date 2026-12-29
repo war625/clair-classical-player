@@ -1,13 +1,23 @@
-// Vercel Serverless Function: GET /api/wiki?q=<title>&composer=<optional>&work=<optional>&performer=<optional>&channel=<optional>
-// Work-first Korean Wikipedia lookup + parallel Performer (soloist/conductor) & Orchestra lookup.
+// Vercel Serverless Function: GET /api/wiki?q=<title>&composer=<opt>&work=<opt>&soloist=<opt>&conductor=<opt>&performer=<opt>&channel=<opt>
+// High-precision Korean/English Wikipedia lookup across Work, Composer, Soloist, Conductor, and Orchestra.
 import { soloists, orchestras, conductors } from "./_catalogData.js";
-import { cleanComposerYears, resolveViaEnglishWiki, resolveEntityViaEnglishWiki } from "./_enWiki.js";
+import { extractYouTubeCredits } from "./_credits.js";
+import {
+    foldAccents,
+    cleanComposerYears,
+    stripMovementFromWorkTitle,
+    resolveViaEnglishWiki,
+    resolveEntityViaEnglishWiki
+} from "./_enWiki.js";
 import { lookupMusicBrainzWork } from "./_musicbrainz.js";
 import { translateEnToKo } from "./_translate.js";
 
 const COMPOSER_KO_MAP = [
     ["beethoven", "베토벤", "루트비히 판 베토벤"],
     ["mozart", "모차르트", "볼프강 아마데우스 모차르트"],
+    ["c.p.e. bach", "카를 필리프 에마누엘 바흐", "카를 필리프 에마누엘 바흐"],
+    ["carl philipp emanuel bach", "카를 필리프 에마누엘 바흐", "카를 필리프 에마누엘 바흐"],
+    ["johann christian bach", "요한 크리스티안 바흐", "요한 크리스티안 바흐"],
     ["bach", "바흐", "요한 제바스티안 바흐"],
     ["chopin", "쇼팽", "프레데리크 쇼팽"],
     ["tchaikovsky", "차이콥스키", "표트르 일리치 차이콥스키"],
@@ -19,40 +29,36 @@ const COMPOSER_KO_MAP = [
     ["debussy", "드뷔시", "클로드 드뷔시"],
     ["vivaldi", "비발디", "안토니오 비발디"],
     ["dvorak", "드보르자크", "안토닌 드보르자크"],
-    ["dvořák", "드보르자크", "안토닌 드보르자크"],
     ["schubert", "슈베르트", "프란츠 슈베르트"],
     ["ravel", "라벨", "모리스 라벨"],
     ["sibelius", "시벨리우스", "장 시벨리우스"],
     ["liszt", "리스트", "프란츠 리스트"],
     ["mendelssohn", "멘델스존", "펠릭스 멘델스존"],
     ["handel", "헨델", "게오르크 프리드리히 헨델"],
-    ["händel", "헨델", "게오르크 프리드리히 헨델"],
     ["gershwin", "거슈윈", "조지 거슈윈"],
     ["piazzolla", "피아졸라", "아스토르 피아졸라"],
     ["puccini", "푸치니", "자코모 푸치니"],
     ["verdi", "베르디", "주세페 베르디"],
     ["wagner", "바그너", "리하르트 바그너"],
     ["richard strauss", "리하르트 슈트라우스", "리하르트 슈트라우스"],
+    ["r. strauss", "리하르트 슈트라우스", "리하르트 슈트라우스"],
     ["strauss", "슈트라우스", "요한 슈트라우스 2세"],
     ["elgar", "엘가", "에드워드 엘가"],
     ["haydn", "하이든", "요제프 하이든"],
+    ["clara schumann", "클라라 슈만", "클라라 슈만"],
     ["schumann", "슈만", "로베르트 슈만"],
     ["prokofiev", "프로코피예프", "세르게이 프로코피예프"],
     ["shostakovich", "쇼스타코비치", "드미트리 쇼스타코비치"],
     ["stravinsky", "스트라빈스키", "이고르 스트라빈스키"],
     ["saint-saens", "생상스", "카미유 생상스"],
-    ["saint-saëns", "생상스", "카미유 생상스"],
     ["faure", "포레", "가브리엘 포레"],
-    ["fauré", "포레", "가브리엘 포레"],
     ["bizet", "비제", "조르주 비제"],
     ["rossini", "로시니", "조아키노 로시니"],
     ["bruckner", "브루크너", "안톤 브루크너"],
     ["paganini", "파가니니", "니콜로 파가니니"],
     ["bartok", "바르톡", "벨라 바르톡"],
-    ["bartók", "바르톡", "벨라 바르톡"],
     ["satie", "사티", "에리크 사티"],
     ["albeniz", "알베니스", "이사크 알베니스"],
-    ["albéniz", "알베니스", "이사크 알베니스"],
     ["pachelbel", "파헬벨", "요한 파헬벨"],
     ["mussorgsky", "무소륵스키", "모데스트 무소륵스키"],
     ["rimsky-korsakov", "림스키코르사코프", "니콜라이 림스키코르사코프"],
@@ -63,6 +69,7 @@ const COMPOSER_KO_MAP = [
     ["sarasate", "사라사테", "파블로 데 사라사테"],
     ["franck", "프랑크", "세자르 프랑크"],
     ["smetana", "스메타나", "베드르지흐 스메타나"],
+    ["samuel barber", "바버", "새뮤얼 바버"],
     ["barber", "바버", "새뮤얼 바버"],
     ["berlioz", "베를리오즈", "엑토르 베를리오즈"],
     ["bruch", "브루흐", "막스 브루흐"],
@@ -70,9 +77,9 @@ const COMPOSER_KO_MAP = [
     ["rodrigo", "로드리고", "호아킨 로드리고"],
     ["granados", "그라나도스", "엔리케 그라나도스"],
     ["tarrega", "타레가", "프란시스코 타레가"],
-    ["tárrega", "타레가", "프란시스코 타레가"],
     ["wieniawski", "비에니아프스키", "헨리크 비에니아프스키"],
     ["kreisler", "크라이슬러", "프리츠 크라이슬러"],
+    ["webern", "안톤 베베른", "안톤 베베른"],
     ["weber", "베버", "카를 마리아 폰 베버"],
     ["donizetti", "도니체티", "가에타노 도니체티"],
     ["bellini", "벨리니", "빈첸초 벨리니"],
@@ -89,6 +96,7 @@ const COMPOSER_KO_MAP = [
     ["charpentier", "샤르팡티에", "마르크앙투안 샤르팡티에"],
     ["monteverdi", "몬테베르디", "클라우디오 몬테베르디"],
     ["telemann", "텔레만", "게오르크 필리프 텔레만"],
+    ["alessandro scarlatti", "알레산드로 스카를라티", "알레산드로 스카를라티"],
     ["scarlatti", "스카를라티", "도메니코 스카를라티"],
     ["boccherini", "보케리니", "루이지 보케리니"],
     ["scriabin", "스크랴빈", "알렉산드르 스크랴빈"],
@@ -100,19 +108,102 @@ const COMPOSER_KO_MAP = [
     ["vaughan williams", "본 윌리엄스", "랠프 본 윌리엄스"],
     ["britten", "브리튼", "벤저민 브리튼"],
     ["janacek", "야나체크", "레오시 야나체크"],
-    ["janáček", "야나체크", "레오시 야나체크"],
     ["poulenc", "풀랑크", "프랑시스 풀랑크"],
     ["messiaen", "메시앙", "올리비에 메시앙"],
     ["villa-lobos", "빌라로보스", "에이토르 빌라로보스"],
     ["arvo part", "아르보 패르트", "아르보 패르트"],
-    ["arvo pärt", "아르보 패르트", "아르보 패르트"],
     ["chabrier", "샤브리에", "에마뉘엘 샤브리에"],
     ["schoenberg", "쇤베르크", "아르놀트 쇤베르크"],
-    ["schönberg", "쇤베르크", "아르놀트 쇤베르크"],
     ["balakirev", "발라키레프", "밀리 발라키레프"],
     ["korngold", "코른골트", "에리히 볼프강 코른골트"],
-    ["delibes", "들리브", "레오 들리브"]
+    ["delibes", "들리브", "레오 들리브"],
+    // Expanded broadcast & concert repertoire composers
+    ["couperin", "쿠프랭", "프랑수아 쿠프랭"],
+    ["rameau", "라모", "장필리프 라모"],
+    ["lully", "륄리", "장바티스트 륄리"],
+    ["buxtehude", "북스테후데", "디트리히 북스테후데"],
+    ["tartini", "타르티니", "주세페 타르티니"],
+    ["locatelli", "로카텔리", "피에트로 로카텔리"],
+    ["geminiani", "제미니아니", "프란체스코 제미니아니"],
+    ["marin marais", "마랭 마레", "마랭 마레"],
+    ["salieri", "살리에리", "안토니오 살리에리"],
+    ["hummel", "후멜", "요한 네포무크 후멜"],
+    ["spohr", "슈포어", "루이스 슈포어"],
+    ["czerny", "체르니", "카를 체르니"],
+    ["john field", "존 필드", "존 필드"],
+    ["chausson", "쇼송", "에르네스트 쇼송"],
+    ["dukas", "뒤카스", "폴 뒤카스"],
+    ["d'indy", "뱅상 당디", "뱅상 당디"],
+    ["adolphe adam", "아돌프 아당", "아돌프 아당"],
+    ["meyerbeer", "마이어베어", "자코모 마이어베어"],
+    ["boito", "보이토", "아리고 보이토"],
+    ["giordano", "조르다노", "움베르토 조르다노"],
+    ["cilea", "칠레아", "프란체스코 칠레아"],
+    ["hugo wolf", "후고 볼프", "후고 볼프"],
+    ["humperdinck", "훔퍼딩크", "엥겔베르트 훔퍼딩크"],
+    ["max reger", "막스 레거", "막스 레거"],
+    ["zemlinsky", "쳄린스키", "알렉산더 폰 쳄린스키"],
+    ["alban berg", "알반 베르크", "알반 베르크"],
+    ["hindemith", "힌데미트", "파울 힌데미트"],
+    ["kurt weill", "쿠르트 바일", "쿠르트 바일"],
+    ["glazunov", "글라주노프", "알렉산드르 글라주노프"],
+    ["glinka", "글린카", "미하일 글린카"],
+    ["medtner", "메트네르", "니콜라이 메트네르"],
+    ["kabalevsky", "카발렙스키", "드미트리 카발렙스키"],
+    ["schnittke", "슈니트케", "알프레트 슈니트케"],
+    ["carl nielsen", "카를 닐센", "카를 닐센"],
+    ["nielsen", "카를 닐센", "카를 닐센"],
+    ["enescu", "에네스쿠", "제오르제 에네스쿠"],
+    ["martinu", "마르티누", "보후슬라프 마르티누"],
+    ["josef suk", "요세프 수크", "요세프 수크"],
+    ["szymanowski", "시마노프스키", "카롤 시마노프스키"],
+    ["lutoslawski", "루토스와프스키", "비톨트 루토스와프스키"],
+    ["penderecki", "펜데레츠키", "크시슈토프 펜데레츠키"],
+    ["gorecki", "고레츠키", "헨리크 고레츠키"],
+    ["kodaly", "코다이", "코다이 졸탄"],
+    ["ligeti", "리게티", "죄르지 리게티"],
+    ["manuel de falla", "마누엘 데 파야", "마누엘 데 파야"],
+    ["de falla", "마누엘 데 파야", "마누엘 데 파야"],
+    ["turina", "투리나", "호아킨 투리나"],
+    ["mompou", "몸포우", "페데리코 몸포우"],
+    ["william walton", "윌리엄 월턴", "윌리엄 월턴"],
+    ["delius", "딜리어스", "프레더릭 딜리어스"],
+    ["dowland", "존 다울런드", "존 다울런드"],
+    ["tallis", "토머스 탤리스", "토머스 탤리스"],
+    ["william byrd", "윌리엄 버드", "윌리엄 버드"],
+    ["palestrina", "팔레스트리나", "조반니 피에를루이지 다 팔레스트리나"],
+    ["charles ives", "찰스 아이브스", "찰스 아이브스"],
+    ["philip glass", "필립 글래스", "필립 글래스"],
+    ["steve reich", "스티브 라이히", "스티브 라이히"],
+    ["john adams", "존 애덤스", "존 애덤스"],
+    ["max richter", "막스 리히터", "막스 리히터"],
+    ["einaudi", "에이나우디", "루도비코 에이나우디"],
+    ["hans zimmer", "한스 짐머", "한스 짐머"],
+    ["morricone", "엔니오 모리코네", "엔니오 모리코네"],
+    ["hisaishi", "히사이시 조", "히사이시 조"],
+    ["kapustin", "카푸스틴", "니콜라이 카푸스틴"],
+    ["unsuk chin", "진은숙", "진은숙"],
+    ["isang yun", "윤이상", "윤이상"]
 ];
+
+const ALL_COMPOSER_BIO_TITLES = new Set();
+for (const [, ko, fullKo] of COMPOSER_KO_MAP) {
+    if (ko) ALL_COMPOSER_BIO_TITLES.add(ko);
+    if (fullKo) ALL_COMPOSER_BIO_TITLES.add(fullKo);
+}
+
+// Alternate Korean Wikipedia transliterations for composer verification on work articles
+const COMPOSER_KO_ALIASES = {
+    "바르톡": ["버르토크"],
+    "드보르자크": ["드보르작"],
+    "차이콥스키": ["차이코프스키"],
+    "라흐마니노프": ["라흐마니노브"],
+    "림스키코르사코프": ["림스키-코르사코프", "림스키 코르사코프"],
+    "생상스": ["생상"],
+    "아르보 패르트": ["패르트"],
+    "본 윌리엄스": ["본윌리엄스"],
+    "리하르트 슈트라우스": ["슈트라우스"]
+};
 
 // 240+ direct canonical Korean Wikipedia work titles across Baroque, Classical, Romantic, and 20th Century
 const CANONICAL_WORK_MAP = [
@@ -142,7 +233,7 @@ const CANONICAL_WORK_MAP = [
     [/\bbwv\s*1068\b/i, "G선상의 아리아", "바흐"],
     [/\bbwv\s*1007\b/i, "무반주 첼로 모음곡", "바흐"],
     [/\bbwv\s*232\b/i, "B단조 미사", "바흐"],
-    [/\bbwv\s*244\b/i, "마태 수난곡", "바흐"],
+    [/\bbwv\s*244\b/i, "마태 수난곡 (바흐)", "바흐"],
     [/\bbwv\s*245\b/i, "요한 수난곡", "바흐"],
     [/\bbwv\s*971\b/i, "이탈리아 협주곡", "바흐"],
 
@@ -152,7 +243,7 @@ const CANONICAL_WORK_MAP = [
     [/gloria.*rv\s*589|\brv\s*589\b/i, "글로리아 (비발디)", "비발디"],
     [/\brv\s*269\b|\brv\s*315\b|\brv\s*293\b|\brv\s*297\b/i, "사계 (비발디)", "비발디"],
     [/\bmessiah\b|메시아/i, "메시아 (헨델)", "헨델"],
-    [/water music|수상 음악/i, "수상 음악", "헨델"],
+    [/water music|수상 음악|수상음악/i, "수상 음악", "헨델"],
     [/royal fireworks|왕궁의 불꽃놀이/i, "왕궁의 불꽃놀이 음악", "헨델"],
     [/zadok the priest|사제 사독/i, "사제 사독", "헨델"],
     [/ombra mai fu|그리운 나무 그늘|헨델.*라르고|largo.*handel/i, "세르세", "헨델"],
@@ -171,51 +262,52 @@ const CANONICAL_WORK_MAP = [
     [/clock symphony|시계 교향곡/i, "교향곡 101번 (하이든)", "하이든"],
     [/london symphony|런던 교향곡/i, "교향곡 104번 (하이든)", "하이든"],
     [/farewell symphony|고별 교향곡/i, "교향곡 45번 (하이든)", "하이든"],
-    [/military symphony|군대 교향곡/i, "교향곡 100번 (하이든)", "하이든"],
+    [/military symphony|군대 교향곡|교향곡\s*100번.*군대/i, "교향곡 100번 (하이든)", "하이든"],
     [/drumroll symphony|큰북 연타/i, "교향곡 103번 (하이든)", "하이든"],
     [/emperor quartet|황제 사중주|황제 현악/i, "현악 사중주 62번 (하이든)", "하이든"],
     [/the creation|천지창조/i, "천지창조 (하이든)", "하이든"],
     [/trumpet concerto.*haydn|하이든.*트럼펫 협주곡/i, "트럼펫 협주곡 (하이든)", "하이든"],
-    [/eine kleine nachtmusik|아이네 클라이네|\bk\.?\s*525\b/i, "아이네 클라이네 나흐트무지크", "모차르트"],
-    [/\bjupiter\b|주피터|\bk\.?\s*551\b/i, "교향곡 41번 (모차르트)", "모차르트"],
-    [/magic flute|zauberflöte|zauberflote|마술피리|\bk\.?\s*620\b/i, "마술피리", "모차르트"],
-    [/marriage of figaro|nozze di figaro|피가로의 결혼|\bk\.?\s*492\b/i, "피가로의 결혼", "모차르트"],
-    [/don giovanni|돈 조반니|\bk\.?\s*527\b/i, "돈 조반니", "모차르트"],
-    [/cos[iì] fan tutte|코지 판 투테|\bk\.?\s*588\b/i, "코지 판 투테", "모차르트"],
-    [/turkish march|alla turca|터키 행진곡|\bk\.?\s*331\b/i, "피아노 소나타 11번 (모차르트)", "모차르트"],
-    [/sinfonia concertante|\bk\.?\s*364\b/i, "바이올린과 비올라를 위한 신포니아 콘체르탄테 (모차르트)", "모차르트"],
-    [/flute and harp|\bk\.?\s*299\b|플루트와 하프/i, "플루트와 하프를 위한 협주곡 (모차르트)", "모차르트"],
-    [/clarinet concerto.*mozart|모차르트.*클라리넷 협주곡|\bk\.?\s*622\b/i, "클라리넷 협주곡 (모차르트)", "모차르트"],
-    [/clarinet quintet.*mozart|모차르트.*클라리넷 오중주|\bk\.?\s*581\b/i, "클라리넷 오중주 (모차르트)", "모차르트"],
-    [/ave verum corpus|아베 베룸 코르푸스|\bk\.?\s*618\b/i, "아베 베룸 코르푸스 (모차르트)", "모차르트"],
-    [/coronation mass|대관식 미사|\bk\.?\s*317\b/i, "미사 다장조 K. 317 (모차르트)", "모차르트"],
-    [/great mass in c minor|대미사|\bk\.?\s*427\b/i, "미사 다단조 K. 427 (모차르트)", "모차르트"],
-    [/\bk\.?\s*626\b/i, "레퀴엠 (모차르트)", "모차르트"],
-    [/\bk\.?\s*550\b/i, "교향곡 40번 (모차르트)", "모차르트"],
-    [/\bk\.?\s*467\b/i, "피아노 협주곡 21번 (모차르트)", "모차르트"],
-    [/\bk\.?\s*466\b/i, "피아노 협주곡 20번 (모차르트)", "모차르트"],
-    [/\bk\.?\s*488\b/i, "피아노 협주곡 23번 (모차르트)", "모차르트"],
-    [/\bk\.?\s*491\b/i, "피아노 협주곡 24번 (모차르트)", "모차르트"],
-    [/\bk\.?\s*545\b/i, "피아노 소나타 16번 (모차르트)", "모차르트"],
-    [/\bk\.?\s*310\b/i, "피아노 소나타 8번 (모차르트)", "모차르트"],
-    [/\bk\.?\s*332\b/i, "피아노 소나타 12번 (모차르트)", "모차르트"],
-    [/\bk\.?\s*183\b/i, "교향곡 25번 (모차르트)", "모차르트"],
-    [/\bk\.?\s*504\b/i, "교향곡 38번 (모차르트)", "모차르트"],
-    [/\bk\.?\s*543\b/i, "교향곡 39번 (모차르트)", "모차르트"],
-    [/\bk\.?\s*216\b/i, "바이올린 협주곡 3번 (모차르트)", "모차르트"],
-    [/\bk\.?\s*218\b/i, "바이올린 협주곡 4번 (모차르트)", "모차르트"],
-    [/\bk\.?\s*219\b/i, "바이올린 협주곡 5번 (모차르트)", "모차르트"],
+    [/eine kleine nachtmusik|아이네 클라이네|\bk\.?\s*525\b|\bkv\.?\s*525\b/i, "아이네 클라이네 나흐트무지크", "모차르트"],
+    [/\bjupiter\b.*mozart|모차르트.*주피터|\bk\.?\s*551\b|\bkv\.?\s*551\b/i, "교향곡 41번 (모차르트)", "모차르트"],
+    [/magic flute|zauberfl[oö]te|마술피리|\bk\.?\s*620\b|\bkv\.?\s*620\b/i, "마술피리", "모차르트"],
+    [/marriage of figaro|nozze di figaro|피가로의 결혼|\bk\.?\s*492\b|\bkv\.?\s*492\b/i, "피가로의 결혼", "모차르트"],
+    [/don giovanni|돈 조반니|\bk\.?\s*527\b|\bkv\.?\s*527\b/i, "돈 조반니", "모차르트"],
+    [/cos[iì] fan tutte|코지 판 투테|\bk\.?\s*588\b|\bkv\.?\s*588\b/i, "코지 판 투테", "모차르트"],
+    [/turkish march|alla turca|터키 행진곡|\bk\.?\s*331\b|\bkv\.?\s*331\b/i, "피아노 소나타 11번 (모차르트)", "모차르트"],
+    [/sinfonia concertante|\bk\.?\s*364\b|\bkv\.?\s*364\b/i, "바이올린과 비올라를 위한 신포니아 콘체르탄테 (모차르트)", "모차르트"],
+    [/flute and harp|\bk\.?\s*299\b|\bkv\.?\s*299\b|플루트와 하프/i, "플루트와 하프를 위한 협주곡 (모차르트)", "모차르트"],
+    [/clarinet concerto.*mozart|모차르트.*클라리넷 협주곡|\bk\.?\s*622\b|\bkv\.?\s*622\b/i, "클라리넷 협주곡 (모차르트)", "모차르트"],
+    [/clarinet quintet.*mozart|모차르트.*클라리넷 오중주|\bk\.?\s*581\b|\bkv\.?\s*581\b/i, "클라리넷 오중주 (모차르트)", "모차르트"],
+    [/ave verum corpus|아베 베룸 코르푸스|\bk\.?\s*618\b|\bkv\.?\s*618\b/i, "아베 베룸 코르푸스 (모차르트)", "모차르트"],
+    [/coronation mass|대관식 미사|\bk\.?\s*317\b|\bkv\.?\s*317\b/i, "미사 다장조 K. 317 (모차르트)", "모차르트"],
+    [/great mass in c minor|대미사|\bk\.?\s*427\b|\bkv\.?\s*427\b/i, "미사 다단조 K. 427 (모차르트)", "모차르트"],
+    [/\bkv?\.?\s*626\b/i, "레퀴엠 (모차르트)", "모차르트"],
+    [/\bkv?\.?\s*550\b/i, "교향곡 40번 (모차르트)", "모차르트"],
+    [/\bkv?\.?\s*467\b/i, "피아노 협주곡 21번 (모차르트)", "모차르트"],
+    [/\bkv?\.?\s*466\b/i, "피아노 협주곡 20번 (모차르트)", "모차르트"],
+    [/\bkv?\.?\s*488\b/i, "피아노 협주곡 23번 (모차르트)", "모차르트"],
+    [/\bkv?\.?\s*491\b/i, "피아노 협주곡 24번 (모차르트)", "모차르트"],
+    [/\bkv?\.?\s*450\b/i, "피아노 협주곡 15번 (모차르트)", "모차르트"],
+    [/\bkv?\.?\s*545\b/i, "피아노 소나타 16번 (모차르트)", "모차르트"],
+    [/\bkv?\.?\s*310\b/i, "피아노 소나타 8번 (모차르트)", "모차르트"],
+    [/\bkv?\.?\s*332\b/i, "피아노 소나타 12번 (모차르트)", "모차르트"],
+    [/\bkv?\.?\s*183\b/i, "교향곡 25번 (모차르트)", "모차르트"],
+    [/\bkv?\.?\s*504\b/i, "교향곡 38번 (모차르트)", "모차르트"],
+    [/\bkv?\.?\s*543\b/i, "교향곡 39번 (모차르트)", "모차르트"],
+    [/\bkv?\.?\s*216\b/i, "바이올린 협주곡 3번 (모차르트)", "모차르트"],
+    [/\bkv?\.?\s*218\b/i, "바이올린 협주곡 4번 (모차르트)", "모차르트"],
+    [/\bkv?\.?\s*219\b/i, "바이올린 협주곡 5번 (모차르트)", "모차르트"],
     [/dance of the blessed spirits|정령들의 춤|orfeo ed euridice/i, "오르페오와 에우리디체", "글루크"],
 
     // === Beethoven ===
-    [/für elise|fur elise|엘리제를 위하여|\bwoo\s*59\b/i, "엘리제를 위하여", "베토벤"],
+    [/f[uü]r elise|엘리제를 위하여|\bwoo\s*59\b/i, "엘리제를 위하여", "베토벤"],
     [/\beroica\b|영웅.*교향곡|교향곡\s*3.*영웅|\bop\.?\s*55\b/i, "교향곡 3번 (베토벤)", "베토벤"],
     [/\bpastoral\b|전원.*교향곡|\bop\.?\s*68\b/i, "교향곡 6번 (베토벤)", "베토벤"],
-    [/\bmoonlight\b|월광|\bop\.?\s*27[- ]?2\b/i, "피아노 소나타 14번 (베토벤)", "베토벤"],
-    [/\bemperor\b|황제|\bop\.?\s*73\b/i, "피아노 협주곡 5번 (베토벤)", "베토벤"],
-    [/\bappassionata\b|열정|\bop\.?\s*57\b/i, "피아노 소나타 23번 (베토벤)", "베토벤"],
+    [/\bmoonlight\b|월광|\bop\.?\s*27[- ]?(?:no\.?\s*)?2\b/i, "피아노 소나타 14번 (베토벤)", "베토벤"],
+    [/\bemperor\b.*(?:concerto|beethoven)|황제.*협주곡|\bop\.?\s*73\b/i, "피아노 협주곡 5번 (베토벤)", "베토벤"],
+    [/\bappassionata\b|열정.*소나타|\bop\.?\s*57\b/i, "피아노 소나타 23번 (베토벤)", "베토벤"],
     [/\bwaldstein\b|발트슈타인|\bop\.?\s*53\b/i, "피아노 소나타 21번 (베토벤)", "베토벤"],
-    [/\btempest\b|템페스트|\bop\.?\s*31[- ]?2\b/i, "피아노 소나타 17번 (베토벤)", "베토벤"],
+    [/\btempest\b.*sonata|템페스트.*소나타|\bop\.?\s*31[- ]?(?:no\.?\s*)?2\b/i, "피아노 소나타 17번 (베토벤)", "베토벤"],
     [/les adieux|고별 소나타|\bop\.?\s*81a\b/i, "피아노 소나타 26번 (베토벤)", "베토벤"],
     [/hammerklavier|함머클라비어|\bop\.?\s*106\b/i, "피아노 소나타 29번 (베토벤)", "베토벤"],
     [/\bkreutzer\b|크로이처|\bop\.?\s*47\b/i, "바이올린 소나타 9번 (베토벤)", "베토벤"],
@@ -227,8 +319,8 @@ const CANONICAL_WORK_MAP = [
     [/fidelio|피델리오/i, "피델리오", "베토벤"],
     [/egmont|에그몬트/i, "에그몬트 (베토벤)", "베토벤"],
     [/coriolan|코리올란/i, "코리올란 서곡", "베토벤"],
-    [/\bchoral\b|합창|\bop\.?\s*125\b/i, "교향곡 9번 (베토벤)", "베토벤"],
-    [/\bop\.?\s*67\b|운명\s*교향곡/i, "교향곡 5번 (베토벤)", "베토벤"],
+    [/\bchoral\b.*symphony|합창.*교향곡|\bop\.?\s*125\b/i, "교향곡 9번 (베토벤)", "베토벤"],
+    [/\bop\.?\s*67\b|운명\s*교향곡|교향곡\s*5번.*운명/i, "교향곡 5번 (베토벤)", "베토벤"],
     [/\bop\.?\s*92\b/i, "교향곡 7번 (베토벤)", "베토벤"],
     [/\bop\.?\s*93\b/i, "교향곡 8번 (베토벤)", "베토벤"],
     [/\bop\.?\s*60\b/i, "교향곡 4번 (베토벤)", "베토벤"],
@@ -246,17 +338,17 @@ const CANONICAL_WORK_MAP = [
     [/\bop\.?\s*109\b/i, "피아노 소나타 30번 (베토벤)", "베토벤"],
 
     // === Schubert / Mendelssohn / Schumann ===
-    [/\bunfinished\b|미완성|\bd\.?\s*759\b/i, "교향곡 8번 (슈베르트)", "슈베르트"],
+    [/\bunfinished\b|미완성.*교향곡|교향곡\s*8번.*미완성|\bd\.?\s*759\b/i, "교향곡 8번 (슈베르트)", "슈베르트"],
     [/winterreise|겨울 나그네|\bd\.?\s*911\b/i, "겨울 나그네", "슈베르트"],
-    [/schöne müllerin|아름다운 물방앗간 아가씨/i, "아름다운 물방앗간 아가씨", "슈베르트"],
+    [/sch[oö]ne m[uü]llerin|아름다운 물방앗간 아가씨/i, "아름다운 물방앗간 아가씨", "슈베르트"],
     [/schwanengesang|백조의 노래/i, "백조의 노래", "슈베르트"],
-    [/erlkonig|erlkönig|마왕/i, "마왕 (가곡)", "슈베르트"],
+    [/erlkonig|erlk[oö]nig|마왕/i, "마왕 (가곡)", "슈베르트"],
     [/death and the maiden|죽음과 소녀|\bd\.?\s*810\b/i, "현악 사중주 14번 (슈베르트)", "슈베르트"],
     [/\btrout\b|송어.*오중주|\bd\.?\s*667\b/i, "피아노 오중주 (슈베르트)", "슈베르트"],
     [/\barpeggione\b|아르페지오네|\bd\.?\s*821\b/i, "아르페지오네 소나타", "슈베르트"],
     [/\brosamunde\b|로자문데/i, "로자문데", "슈베르트"],
     [/wanderer fantasy|방랑자 환상곡|\bd\.?\s*760\b/i, "방랑자 환상곡", "슈베르트"],
-    [/\bd\.?\s*944\b|great.*schubert/i, "교향곡 9번 (슈베르트)", "슈베르트"],
+    [/\bd\.?\s*944\b|great.*schubert|더 그레이트/i, "교향곡 9번 (슈베르트)", "슈베르트"],
     [/\bd\.?\s*956\b/i, "현악 오중주 (슈베르트)", "슈베르트"],
     [/midsummer night's dream|한여름 밤의 꿈/i, "한여름 밤의 꿈 (멘델스존)", "멘델스존"],
     [/hebrides|fingal's cave|핑갈의 동굴/i, "핑갈의 동굴", "멘델스존"],
@@ -276,8 +368,8 @@ const CANONICAL_WORK_MAP = [
 
     // === Chopin / Liszt / Brahms ===
     [/fantasie[- ]?impromptu|즉흥환상곡|\bop\.?\s*66\b/i, "환상 즉흥곡", "쇼팽"],
-    [/\braindrop\b|빗방울|\bop\.?\s*28[-,\s]*(?:no\.?\s*)?15\b/i, "전주곡 Op. 28, 15번 (쇼팽)", "쇼팽"],
-    [/\brevolutionary\b|혁명|\bop\.?\s*10[-,\s]*(?:no\.?\s*)?12\b/i, "연습곡 Op. 10, 12번 (쇼팽)", "쇼팽"],
+    [/\braindrop\b|빗방울.*전주곡|\bop\.?\s*28[-,\s]*(?:no\.?\s*)?15\b/i, "전주곡 Op. 28, 15번 (쇼팽)", "쇼팽"],
+    [/\brevolutionary\b.*(?:etude|[eé]tude)|혁명.*연습곡|\bop\.?\s*10[-,\s]*(?:no\.?\s*)?12\b/i, "연습곡 Op. 10, 12번 (쇼팽)", "쇼팽"],
     [/\bheroic polonaise\b|영웅 폴로네이즈|\bop\.?\s*53\b.*chopin/i, "폴로네이즈 Op. 53 (쇼팽)", "쇼팽"],
     [/minute waltz|강아지 왈츠|\bop\.?\s*64[-,\s]*(?:no\.?\s*)?1\b/i, "왈츠 Op. 64 (쇼팽)", "쇼팽"],
     [/winter wind|겨울바람|\bop\.?\s*25[-,\s]*(?:no\.?\s*)?11\b/i, "연습곡 Op. 25, 11번 (쇼팽)", "쇼팽"],
@@ -298,12 +390,13 @@ const CANONICAL_WORK_MAP = [
     [/mephisto waltz|메피스토 왈츠/i, "메피스토 왈츠", "리스트"],
     [/\btotentanz\b|죽음의 무도.*리스트/i, "죽음의 무도 (리스트)", "리스트"],
     [/un sospiro|탄식.*리스트/i, "세 개의 연주회용 연습곡 (리스트)", "리스트"],
+    [/ann[eé]es de p[eè]lerinage|순례의 해/i, "순례의 해", "리스트"],
     [/german requiem|독일 레퀴엠/i, "독일 레퀴엠", "브람스"],
     [/hungarian dance|헝가리 무곡/i, "헝가리 무곡", "브람스"],
     [/academic festival|대학 축전 서곡/i, "대학 축전 서곡", "브람스"],
     [/tragic overture|비극적 서곡/i, "비극적 서곡 (브람스)", "브람스"],
     [/haydn variations|하이든 주제에 의한 변주곡/i, "하이든 주제에 의한 변주곡", "브람스"],
-    [/double concerto.*brahms|브람스.*이중 협주곡|\bop\.?\s*102\b/i, "이중 협주곡 (브람스)", "브람스"],
+    [/double concerto.*brahms|브람스.*이중 협주곡|이중 협주곡.*바이올린|\bop\.?\s*102\b/i, "이중 협주곡 (브람스)", "브람스"],
     [/alto rhapsody|알토 랩소디/i, "알토 랩소디", "브람스"],
     [/brahms.*lullaby|브람스.*자장가|wiegenlied/i, "자장가 (브람스)", "브람스"],
 
@@ -325,20 +418,20 @@ const CANONICAL_WORK_MAP = [
     [/carnival overture|카니발 서곡/i, "사육제 서곡 (드보르자크)", "드보르자크"],
     [/dumky|둠키/i, "피아노 삼중주 4번 (드보르자크)", "드보르자크"],
     [/\bhumoresque\b|유모레스크/i, "유모레스크 (드보르자크)", "드보르자크"],
-    [/\bresurrection\b|부활.*교향곡/i, "교향곡 2번 (말러)", "말러"],
-    [/\btitan\b|거인.*교향곡/i, "교향곡 1번 (말러)", "말러"],
+    [/\bresurrection\b|부활.*교향곡|교향곡\s*2번.*부활/i, "교향곡 2번 (말러)", "말러"],
+    [/\btitan\b.*mahler|거인.*교향곡/i, "교향곡 1번 (말러)", "말러"],
     [/symphony of a thousand|천인 교향곡/i, "교향곡 8번 (말러)", "말러"],
     [/das lied von der erde|대지의 노래/i, "대지의 노래", "말러"],
     [/kindertotenlieder|죽은 아이를 그리는 노래/i, "죽은 아이를 그리는 노래", "말러"],
     [/songs of a wayfarer|방랑하는 젊은이의 노래/i, "방랑하는 젊은이의 노래", "말러"],
-    [/\badagietto\b/i, "교향곡 5번 (말러)", "말러"],
+    [/\badagietto\b|아다지에토/i, "교향곡 5번 (말러)", "말러"],
     [/romantic symphony.*bruckner|브루크너.*낭만적/i, "교향곡 4번 (브루크너)", "브루크너"],
 
     // === Berlioz / Paganini / Opera / French / Russian / Nordic / Spanish ===
     [/symphonie fantastique|환상 교향곡/i, "환상 교향곡", "베를리오즈"],
     [/harold in italy|이탈리아의 해롤드/i, "이탈리아의 해롤드", "베를리오즈"],
     [/roman carnival|로마의 사육제/i, "로마의 사육제", "베를리오즈"],
-    [/24 caprices|24개의 카프리스/i, "24개의 카프리스", "파가니니"],
+    [/24 caprices|24개의 카프리스|paganini.*caprice/i, "24개의 카프리스", "파가니니"],
     [/freisch[uü]tz|마탄의 사수/i, "마탄의 사수", "베버"],
     [/invitation to the dance|무도에의 권유/i, "무도에의 권유", "베버"],
     [/barber of seville|세비야의 이발사/i, "세비야의 이발사", "로시니"],
@@ -347,6 +440,7 @@ const CANONICAL_WORK_MAP = [
     [/elisir d'amore|사랑의 묘약/i, "사랑의 묘약", "도니체티"],
     [/lucia di lammermoor|람메르무어의 루치아/i, "람메르무어의 루치아", "도니체티"],
     [/\bnorma\b|노르마/i, "노르마 (오페라)", "벨리니"],
+    [/la sonnambula|몽유병 여인/i, "몽유병 여인", "벨리니"],
     [/la traviata|라 트라비아타/i, "라 트라비아타", "베르디"],
     [/\brigoletto\b|리골레토/i, "리골레토", "베르디"],
     [/il trovatore|일 트로바토레/i, "일 트로바토레", "베르디"],
@@ -359,29 +453,30 @@ const CANONICAL_WORK_MAP = [
     [/parsifal|파르지팔/i, "파르지팔", "바그너"],
     [/meistersinger|뉘른베르크의 명가수/i, "뉘른베르크의 명가수", "바그너"],
     [/flying dutchman|방황하는 네덜란드인/i, "방황하는 네덜란드인", "바그너"],
-    [/ride of the valkyries|발키리의 기행|die walk[uü]re/i, "발퀴레", "바그너"],
+    [/ride of the valkyries|발키리의 기행|die walk[uü]re|발퀴레/i, "발퀴레", "바그너"],
     [/\bturandot\b|투란도트/i, "투란도트", "푸치니"],
     [/la boh[eè]me|라 보엠/i, "라 보엠", "푸치니"],
     [/\btosca\b|토스카/i, "토스카", "푸치니"],
-    [/madama butterfly|나비부인/i, "나비 부인", "푸치니"],
+    [/madama butterfly|나비부인|나비 부인/i, "나비 부인", "푸치니"],
     [/o mio babbino caro|오 나의 사랑하는 아버지|gianni schicchi/i, "잔니 스키키", "푸치니"],
     [/\bcarmen\b|카르멘/i, "카르멘", "비제"],
     [/l'arl[eé]sienne|아를의 여인/i, "아를의 여인 (비제)", "비제"],
     [/pearl fishers|진주조개잡이/i, "진주조개잡이", "비제"],
-    [/\bfausto?\b|파우스트.*구노/i, "파우스트 (구노)", "구노"],
+    [/\bfausto?\b.*gounod|파우스트.*구노/i, "파우스트 (구노)", "구노"],
     [/can-?can|orpheus in the underworld|천국과 지옥/i, "지옥의 오르페우스", "오펜바흐"],
     [/tales of hoffmann|호프만의 이야기/i, "호프만의 이야기", "오펜바흐"],
+    [/la vie parisienne|파리의 생활/i, "파리의 생활", "오펜바흐"],
     [/m[eé]ditation.*tha[iï]s|타이스의 명상곡/i, "타이스 (오페라)", "마스네"],
     [/danse macabre|죽음의 무도.*생상스/i, "죽음의 무도 (생상스)", "생상스"],
     [/carnival of the animals|동물의 사육제/i, "동물의 사육제", "생상스"],
     [/organ symphony|오르간 교향곡/i, "교향곡 3번 (생상스)", "생상스"],
     [/introduction and rondo capriccioso|서주와 론도 카프리치오소/i, "서주와 론도 카프리치오소", "생상스"],
     [/\bhavanaise\b|하바네즈/i, "하바네즈 (생상스)", "생상스"],
-    [/samson and delilah|삼손과 데릴라/i, "삼손과 데릴라 (오페라)", "생상스"],
+    [/samson and delilah|samson et dalila|bacchanale.*saint-sa|삼손과 데릴라/i, "삼손과 데릴라 (오페라)", "생상스"],
     [/\bpavane\b.*faur|포레.*파반느/i, "파반느 (포레)", "포레"],
     [/\bsicilienne\b.*faur|포레.*시실리엔느/i, "시실리엔느 (포레)", "포레"],
     [/panis angelicus|생명의 양식/i, "생명의 양식 (프랑크)", "프랑크"],
-    [/\bmoldau\b|vltava|나의 조국|m[aá] vlast/i, "나의 조국 (스메타나)", "스메타나"],
+    [/\bmoldau\b|vltava|몰다우|나의 조국|m[aá] vlast/i, "나의 조국 (스메타나)", "스메타나"],
     [/bartered bride|팔려간 신부/i, "팔려간 신부", "스메타나"],
     [/peer gynt|페르 귄트/i, "페르 귄트", "그리그"],
     [/holberg suite|홀베르그 모음곡/i, "홀베르그 모음곡", "그리그"],
@@ -430,7 +525,7 @@ const CANONICAL_WORK_MAP = [
     [/\bvocalise\b|보칼리제/i, "보칼리제", "라흐마니노프"],
     [/symphonic dances|교향적 무곡/i, "교향적 무곡 (라흐마니노프)", "라흐마니노프"],
     [/isle of the dead|죽음의 섬/i, "죽음의 섬 (라흐마니노프)", "라흐마니노프"],
-    [/\bbolero\b|boléro|볼레로/i, "볼레로 (라벨)", "라벨"],
+    [/\bbolero\b|bol[eé]ro|볼레로/i, "볼레로 (라벨)", "라벨"],
     [/pavane.*dead princess|pavane pour une infante|죽은 왕녀/i, "죽은 왕녀를 위한 파반느", "라벨"],
     [/la valse|라 발스/i, "라 발스", "라벨"],
     [/daphnis et chlo[eé]|다프니스와 클로에/i, "다프니스와 클로에", "라벨"],
@@ -443,6 +538,7 @@ const CANONICAL_WORK_MAP = [
     [/afternoon of a faun|목신의 오후/i, "목신의 오후에의 전주곡", "드뷔시"],
     [/\barabesque\b.*debussy|드뷔시.*아라베스크/i, "두 개의 아라베스크", "드뷔시"],
     [/children's corner|어린이의 세계/i, "어린이의 세계", "드뷔시"],
+    [/la fille aux cheveux de lin|아마빛 머리의 소녀/i, "전주곡 (드뷔시)", "드뷔시"],
     [/poem of ecstasy|법열의 시/i, "법열의 시", "스크랴빈"],
     [/rite of spring|봄의 제전/i, "봄의 제전", "스트라빈스키"],
     [/\bfirebird\b|불새/i, "불새 (발레)", "스트라빈스키"],
@@ -456,7 +552,7 @@ const CANONICAL_WORK_MAP = [
     [/jazz suite|재즈 모음곡|waltz no\.?\s*2.*shostakovich/i, "재즈 모음곡", "쇼스타코비치"],
     [/concerto for orchestra|관현악을 위한 협주곡/i, "관현악을 위한 협주곡 (버르토크)", "바르톡"],
     [/romanian folk dances|루마니아 민속 무곡/i, "루마니아 민속 무곡", "바르톡"],
-    [/the planets|행성/i, "행성 (모음곡)", "홀스트"],
+    [/the planets|planets:\s*(?:mars|venus|mercury|jupiter|saturn|uranus|neptune)|행성/i, "행성 (모음곡)", "홀스트"],
     [/lark ascending|종달새의 비상/i, "종달새의 비상", "본 윌리엄스"],
     [/greensleeves|그린슬리브스/i, "푸른 소매", "본 윌리엄스"],
     [/rhapsody in blue|랩소디 인 블루/i, "랩소디 인 블루", "거슈윈"],
@@ -466,6 +562,7 @@ const CANONICAL_WORK_MAP = [
     [/appalachian spring|애팔래치아의 봄/i, "애팔래치아의 봄", "코플런드"],
     [/fanfare for the common man|보통 사람을 위한 팡파르/i, "보통 사람을 위한 팡파르", "코플런드"],
     [/west side story|웨스트 사이드 스토리/i, "웨스트 사이드 스토리", "번스타인"],
+    [/candide|캔디드/i, "캔디드 (오페레타)", "번스타인"],
     [/carmina burana|카르미나 부라나/i, "카르미나 부라나", "오르프"],
     [/pines of rome|로마의 소나무/i, "로마의 소나무", "레스피기"],
     [/fountains of rome|로마의 분수/i, "로마의 분수", "레스피기"],
@@ -484,36 +581,38 @@ const CANONICAL_WORK_MAP = [
     [/\bfratres\b|프라트레스/i, "프라트레스", "아르보 패르트"],
     [/verkl[aä]rte nacht|정화된 밤/i, "정화된 밤", "쇤베르크"],
     [/pierrot lunaire|달에 홀린 피에로/i, "달에 홀린 피에로", "쇤베르크"],
+    [/sorcerer's apprentice|apprenti sorcier|마법사의 제자/i, "마법사의 제자", "뒤카스"],
     [/islamey|이슬라메이/i, "이슬라메이", "발라키레프"],
     [/die tote stadt|죽음의 도시/i, "죽음의 도시", "코른골트"],
-    [/\blakm[eé]\b|꽃의 이중창|라크메/i, "라크메", "들리브"],
+    [/\blakm[eé]\b|꽃의 이중창|종의 노래|라크메/i, "라크메", "들리브"],
     [/copp[eé]lia|코펠리아/i, "코펠리아", "들리브"]
 ];
 
 const WORK_MAP = [
-    [/piano concerto|pianoconcert|klavierkonzert|concerto pour piano/i, "피아노 협주곡"],
-    [/violin concerto|vioolconcert|violinkonzert|concerto pour violon/i, "바이올린 협주곡"],
-    [/cello concerto|celloconcert|cellokonzert|concerto pour violoncelle/i, "첼로 협주곡"],
+    [/piano concerto|pianoconcert|klavierkonzert|concerto pour piano|concerto per (?:pianoforte|fortepiano)/i, "피아노 협주곡"],
+    [/violin concerto|vioolconcert|violinkonzert|concerto pour violon|concerto per violino/i, "바이올린 협주곡"],
+    [/cello concerto|celloconcert|cellokonzert|concerto pour violoncelle|concerto per violoncello/i, "첼로 협주곡"],
     [/viola concerto|altvioolconcert|bratschenkonzert/i, "비올라 협주곡"],
-    [/clarinet concerto|klarinetconcert|klarinettenkonzert/i, "클라리넷 협주곡"],
-    [/oboe concerto|hoboconcert|oboenkonzert/i, "오보에 협주곡"],
-    [/bassoon concerto|fagotconcert|fagottkonzert/i, "바순 협주곡"],
-    [/horn concerto|hoornconcert|hornkonzert/i, "호른 협주곡"],
-    [/trumpet concerto|trompetconcert|trompetenkonzert/i, "트럼펫 협주곡"],
-    [/flute concerto|fluitconcert|fl[oö]tenkonzert/i, "플루트 협주곡"],
-    [/harp concerto/i, "하프 협주곡"],
-    [/guitar concerto/i, "기타 협주곡"],
-    [/organ concerto/i, "오르간 협주곡"],
+    [/clarinet concerto|klarinetconcert|klarinettenkonzert|concerto per clarinetto/i, "클라리넷 협주곡"],
+    [/oboe concerto|hoboconcert|oboenkonzert|concerto per oboe/i, "오보에 협주곡"],
+    [/bassoon concerto|fagotconcert|fagottkonzert|concerto per fagotto/i, "바순 협주곡"],
+    [/horn concerto|hoornconcert|hornkonzert|concerto per corno/i, "호른 협주곡"],
+    [/trumpet concerto|trompetconcert|trompetenkonzert|concerto per tromba/i, "트럼펫 협주곡"],
+    [/flute concerto|fluitconcert|fl[oö]tenkonzert|concerto per flauto/i, "플루트 협주곡"],
+    [/harp concerto|concerto per arpa/i, "하프 협주곡"],
+    [/guitar concerto|concerto per chitarra/i, "기타 협주곡"],
+    [/lute concerto|concerto per liuto/i, "류트 협주곡"],
+    [/organ concerto|orgelkonzert|concerto per organo/i, "오르간 협주곡"],
     [/concerto grosso/i, "합주 협주곡"],
     [/concerto|concert|konzert/i, "협주곡"],
     [/symphony|symphonie|sinfonie|symfonie/i, "교향곡"],
-    [/piano sonata|pianosonate|klaviersonate/i, "피아노 소나타"],
-    [/violin sonata|vioolsonate|violinsonate/i, "바이올린 소나타"],
-    [/cello sonata|cellosonate|cellosonate/i, "첼로 소나타"],
+    [/piano sonata|pianosonate|klaviersonate|sonata per pianoforte/i, "피아노 소나타"],
+    [/violin sonata|vioolsonate|violinsonate|sonata per violino/i, "바이올린 소나타"],
+    [/cello sonata|cellosonate|sonata per violoncello/i, "첼로 소나타"],
     [/flute sonata|fluitsonate|fl[oö]tensonate/i, "플루트 소나타"],
     [/clarinet sonata|klarinetsonate|klarinettensonate/i, "클라리넷 소나타"],
     [/sonata|sonate/i, "소나타"],
-    [/string quartet|strijkkwartet|streichquartett|quatuor [àa] cordes/i, "현악 사중주"],
+    [/string quartet|strijkkwartet|streichquartett|quatuor [àa] cordes|quartetto per archi/i, "현악 사중주"],
     [/string quintet|strijkkwintet|streichquintett/i, "현악 오중주"],
     [/piano quartet|pianokwartet|klavierquartett|quatuor avec piano/i, "피아노 사중주"],
     [/piano quintet|pianokwintet|klavierquintett/i, "피아노 오중주"],
@@ -523,14 +622,14 @@ const WORK_MAP = [
     [/nocturne/i, "야상곡"],
     [/ballade/i, "발라드"],
     [/scherzo/i, "스케르초"],
-    [/etude|étude/i, "연습곡"],
-    [/prelude|prélude/i, "전주곡"],
+    [/etude|[eé]tude/i, "연습곡"],
+    [/prelude|pr[eé]lude/i, "전주곡"],
     [/impromptu/i, "즉흥곡"],
     [/polonaise/i, "폴로네이즈"],
     [/mazurka/i, "마주르카"],
     [/waltz|valse/i, "왈츠"],
     [/serenade/i, "세레나데"],
-    [/overture/i, "서곡"],
+    [/overture|ouvert[uü]re|ouverture/i, "서곡"],
     [/variations/i, "변주곡"],
     [/fantasi[ae]|fantasy/i, "환상곡"],
     [/rondo/i, "론도"],
@@ -547,12 +646,18 @@ const WORK_MAP = [
 const GENERIC_WORK_TYPES = new Set([
     "교향곡", "협주곡", "소나타", "피아노 협주곡", "바이올린 협주곡", "첼로 협주곡",
     "비올라 협주곡", "클라리넷 협주곡", "오보에 협주곡", "바순 협주곡", "호른 협주곡",
-    "트럼펫 협주곡", "플루트 협주곡", "하프 협주곡", "기타 협주곡", "오르간 협주곡",
+    "트럼펫 협주곡", "플루트 협주곡", "하프 협주곡", "기타 협주곡", "류트 협주곡", "오르간 협주곡",
     "합주 협주곡", "피아노 소나타", "바이올린 소나타", "첼로 소나타", "플루트 소나타",
     "클라리넷 소나타", "현악 사중주", "현악 오중주", "피아노 사중주", "피아노 오중주",
     "피아노 삼중주", "야상곡", "연습곡", "전주곡", "즉흥곡", "폴로네이즈", "마주르카",
     "왈츠", "스케르초", "미사", "칸타타", "오라토리오", "변주곡", "환상곡", "론도",
     "파르티타", "토카타", "푸가", "모음곡", "서곡"
+]);
+
+const BARE_GENERIC_WORK_TITLES = new Set([
+    ...GENERIC_WORK_TYPES,
+    "레퀴엠", "발라드", "광시곡", "세레나데", "녹턴", "에튀드", "프렐류드",
+    "실내악", "관현악곡", "교향시", "가곡", "오페라", "발레", "아리아", "음악", "클래식 음악"
 ]);
 
 const MUSIC_KEYWORDS = [
@@ -566,24 +671,29 @@ function cleanNoise(raw) {
     return String(raw || "")
         .replace(/\[[^\]]*\]/g, " ")
         .replace(/\((?:official|live|hd|4k|audio|video|remaster|full|complete|concert|mv|hq|lp|cd|stereo|mono)[^)]*\)/gi, " ")
-        .replace(/\b(official|video|audio|live|hd|4k|uhd|remastered|remaster|full|complete|concert|mv|hq|stereo|mono|berlin philharmonic|berliner philharmoniker|vienna philharmonic|wiener philharmoniker|deutsche grammophon|warner classics|decca|medici\.tv|hr-sinfonieorchester|karajan|bernstein|abbado|kleiber|dudamel|rattle|solti|b[oö]hm|argerich|cho|lim|yo-yo ma)\b/gi, " ")
+        .replace(/\b(official|video|audio|live|hd|4k|uhd|remastered|remaster|full|complete|concert|mv|hq|stereo|mono|berlin philharmonic|berliner philharmoniker|vienna philharmonic|wiener philharmoniker|deutsche grammophon|warner classics|decca|medici\.tv|hr-sinfonieorchester|karajan|abbado|kleiber|dudamel|rattle|solti|b[oö]hm|argerich|yo-yo ma)\b/gi, " ")
         .replace(/[|·•—–_]+/g, " ")
         .replace(/\s+/g, " ")
         .trim();
 }
 
-export function detectComposer(text) {
+function stripOpusTokens(str) {
+    return String(str || "").replace(/\bop\.?\s*(?:posth\.?\s*)?\d+[a-z]?(?:[-,\s]*(?:no\.?|nr\.?|#)?\s*\d+)?\b/gi, " ");
+}
+
+export function detectComposer(text, { allowWorkInference = true } = {}) {
     const raw = String(text || "");
-    const lower = raw.toLowerCase();
+    if (!raw.trim()) return null;
+    const foldedLower = foldAccents(raw).toLowerCase();
     // Avoid false hits like "플레이리스트" -> "리스트", "오펜바흐" -> "바흐"
     const scrubbedKo = raw
         .replace(/(?:플레이|체크|트랙|블랙|화이트|재생|추천|위시|버킷)\s*리스트/g, " ")
         .replace(/오펜바흐/g, " __OFFENBACH__ ");
-    const scrubbedEn = lower
+    const scrubbedEn = foldedLower
         .replace(/\boffenbach\b/g, " __offenbach__ ")
         .replace(/\bplaylist\b/g, " ");
 
-    if (/오펜바흐/.test(raw) || /\boffenbach\b/i.test(lower)) {
+    if (/오펜바흐/.test(raw) || /\boffenbach\b/i.test(foldedLower)) {
         const off = COMPOSER_KO_MAP.find(([, cKo]) => cKo === "오펜바흐");
         if (off) return { en: off[0], ko: off[1], fullKo: off[2] };
     }
@@ -591,28 +701,38 @@ export function detectComposer(text) {
     for (const [en, ko, fullKo] of COMPOSER_KO_MAP) {
         if (ko === "오펜바흐") continue;
         const enHit = en && new RegExp(`(?<![a-z])${en.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z])`, "i").test(scrubbedEn);
-        const koHit = ko && scrubbedKo.includes(ko);
+        const koHit = ko && (scrubbedKo.includes(ko) || (fullKo && scrubbedKo.includes(fullKo)));
         if (enHit || koHit) {
             return { en, ko, fullKo };
         }
     }
-    for (const [re, , ko] of CANONICAL_WORK_MAP) {
-        if (re.test(text)) {
-            const match = COMPOSER_KO_MAP.find(([, cKo]) => cKo === ko);
-            if (match) return { en: match[0], ko: match[1], fullKo: match[2] };
+
+    if (allowWorkInference) {
+        // Never infer composer from bare "Op. N" numbers — require distinctive work names or unique BWV/K./RV/D. prefixes!
+        const withoutOp = stripOpusTokens(raw);
+        for (const [re, , ko] of CANONICAL_WORK_MAP) {
+            if (re.test(withoutOp)) {
+                const match = COMPOSER_KO_MAP.find(([, cKo]) => cKo === ko);
+                if (match) return { en: match[0], ko: match[1], fullKo: match[2] };
+            }
         }
     }
     return null;
 }
 
-export function detectCanonicalWork(text, composer) {
-    // Disambiguate "Pathétique" carefully: Beethoven Op.13 Piano Sonata vs Tchaikovsky Symphony No.6
+export function detectCanonicalWork(text, composer, hasExplicitUnlistedComposer = false) {
+    if (hasExplicitUnlistedComposer) return null;
     if (/path[eé]tique|비창/i.test(text)) {
         if (composer?.ko === "베토벤" || /sonata|소나타|op\.?\s*13/i.test(text)) return "피아노 소나타 8번 (베토벤)";
         if (composer?.ko === "차이콥스키" || /symphon|교향곡|op\.?\s*74/i.test(text)) return "교향곡 6번 (차이콥스키)";
     }
+    const withoutOp = stripOpusTokens(text);
     for (const [re, wikiTitle, hintKo] of CANONICAL_WORK_MAP) {
-        if (re.test(text) && (!composer || composer.ko === hintKo)) {
+        if (!re.test(text)) continue;
+        if (composer) {
+            if (composer.ko === hintKo) return wikiTitle;
+        } else if (re.test(withoutOp)) {
+            // Without an identified composer, only accept non-Opus canonical matches
             return wikiTitle;
         }
     }
@@ -628,42 +748,65 @@ function detectWork(text) {
     return null;
 }
 
+const ROMAN_TO_NUM = {
+    i: "1", ii: "2", iii: "3", iv: "4", v: "5",
+    vi: "6", vii: "7", viii: "8", ix: "9", x: "10",
+    xi: "11", xii: "12", xiii: "13", xiv: "14", xv: "15"
+};
+
 export function detectNumber(text) {
-    const raw = String(text || "");
-    // Prefer explicit work-type numbering over "Op. 27 No. 2" sub-numbers
-    const workEnMatch = raw.match(/\b(?:symphony|symphonie|sinfonie|concerto|sonata|quartet|quintet|ballade|trio|scherzo|nocturne|etude|prelude|polonaise|waltz|impromptu|rhapsody|suite)\s+(?:no\.?|nr\.?|#)?\s*(\d{1,3})\b/i);
-    if (workEnMatch) return workEnMatch[1];
-    const workKoMatch = raw.match(/(?:교향곡|협주곡|소나타|사중주|오중주|삼중주|발라드|스케르초|야상곡|녹턴|연습곡|전주곡|폴로네즈|왈츠|즉흥곡|광시곡|모음곡)\s*(?:제\s*)?(\d{1,3})\s*번/);
+    // Strip movement tail first so "Symphony: II. Andante" doesn't treat movement II as No. 2
+    const raw = stripMovementFromWorkTitle(String(text || ""));
+    const workEnMatch = raw.match(/\b(?:symphony|symphonie|sinfonie|symfonie|concerto|konzert|concert|sonata|sonate|quartet|kwartet|quartett|quintet|kwintet|quintett|ballade|trio|scherzo|nocturne|etude|[eé]tude|prelude|pr[eé]lude|polonaise|waltz|valse|impromptu|rhapsody|suite)\s+(?:(?:in\s+[a-g][^\d,;:]{0,18}\s+)?(?:no\.?|nr\.?|#)\s*(\d{1,3})|(?:no\.?|nr\.?)\s*([ivx]{1,4})\b|(\d{1,3})\b)/i);
+    if (workEnMatch) {
+        if (workEnMatch[1]) return workEnMatch[1];
+        if (workEnMatch[2] && ROMAN_TO_NUM[workEnMatch[2].toLowerCase()]) return ROMAN_TO_NUM[workEnMatch[2].toLowerCase()];
+        if (workEnMatch[3]) return workEnMatch[3];
+    }
+    // Ordinal before genre: "5th Symphony", "3rd Piano Concerto"
+    const ordinalMatch = raw.match(/\b(\d{1,2})(?:st|nd|rd|th)\s+(?:piano\s+|violin\s+|cello\s+|string\s+)?(?:symphony|concerto|sonata|quartet)\b/i);
+    if (ordinalMatch) return ordinalMatch[1];
+
+    const workKoMatch = raw.match(/(?:교향곡|협주곡|소나타|사중주|오중주|삼중주|발라드|스케르초|야상곡|녹턴|연습곡|전주곡|폴로네즈|폴로네이즈|왈츠|즉흥곡|광시곡|모음곡)\s*(?:제\s*)?(\d{1,3})\s*번/);
     if (workKoMatch) return workKoMatch[1];
-    // Strip "Op. XX No. YY" before generic "No. YY" fallback
+
     const stripped = raw.replace(/\bop\.?\s*\d+\s*(?:no\.?|nr\.?|#)\s*\d+/gi, " ");
-    const koMatch = stripped.match(/(\d{1,2})\s*번/);
+    const koMatch = stripped.match(/(\d{1,3})\s*번/);
     if (koMatch) return koMatch[1];
-    const enMatch = stripped.match(/\b(?:no\.?|nr\.?|#)\s*(\d{1,2})\b/i);
+    const enMatch = stripped.match(/\b(?:no\.?|nr\.?|#)\s*(\d{1,3})\b/i);
     if (enMatch) return enMatch[1];
     return null;
 }
 
-function detectCatalogue(text) {
+export function detectCatalogue(text) {
     const patterns = [
         /\b(BWV\s*\d+[a-z]?)\b/i,
         /\b(HWV\s*\d+[a-z]?)\b/i,
-        /\b(K\.?\s*\d+[a-z]?)\b/i,
-        /\b(KV\s*\d+[a-z]?)\b/i,
+        /\b(Hob\.?\s*[IVX]+\s*[:/]\s*\d+[a-z]?)\b/i,
+        /\b(KV?\.?\s*\d+[a-z]?)\b/i,
         /\b(RV\s*\d+[a-z]?)\b/i,
+        /\b(TWV\s*\d+:[A-Za-z]?\d+)\b/i,
+        /\b(Sz\.?\s*\d+)\b/i,
+        /\b(TrV\s*\d+[a-z]?)\b/i,
+        /\b(Wq\.?\s*\d+)\b/i,
+        /\b(FP\s*\d+)\b/i,
         /\b(D\.?\s*\d+[a-z]?)\b/i,
         /\b(S\.?\s*\d+[a-z]?)\b/i,
+        /\b(L\.?\s*\d+)\b/i,
+        /\b(B\.?\s*\d{2,3})\b/,
         /\b(WoO\s*\d+)\b/i,
-        /\b(Op\.?\s*\d+(?:\s*(?:No\.?|nr\.?|#)\s*\d+)?)\b/i
+        /\b(Op\.?\s*(?:posth\.?\s*)?\d+[a-z]?(?:\s*(?:No\.?|nr\.?|#)\s*\d+)?)\b/i
     ];
     for (const re of patterns) {
-        const m = text.match(re);
+        const m = String(text || "").match(re);
         if (m) return m[1].replace(/\s+/g, " ").trim();
     }
     return null;
 }
 
-function splitSummaryAndFull(rawExtract, summaryMax = 185, fullMax = 720) {
+const DOT_PLACEHOLDER = "\uE000";
+
+export function splitSummaryAndFull(rawExtract, summaryMax = 185, fullMax = 720) {
     const cleaned = String(rawExtract || "")
         .replace(/={2,}\s*([^=]+?)\s*={2,}/g, "\n")
         .replace(/\.{3}\s*$/g, "")
@@ -672,13 +815,18 @@ function splitSummaryAndFull(rawExtract, summaryMax = 185, fullMax = 720) {
         .trim();
     if (!cleaned) return { summary: "", fullText: "" };
 
-    const flat = cleaned.replace(/\n+/g, " ").trim();
-    const sentences = flat.match(/[^.!?]+(?:다\.|니다\.|[.!?])/g) || [flat];
+    // Protect musical abbreviations & single-letter initials from sentence splitting
+    const flat = cleaned
+        .replace(/\n+/g, " ")
+        .replace(/\b(op|no|nr|kv|k|bwv|rv|hwv|hob|sz|twv|trv|wq|fp|woo|posth|st|mr|mrs|dr|prof|jr|sr|ca|cf|approx|trans|arr|ed|vol|etc)\./gi, `$1${DOT_PLACEHOLDER}`)
+        .replace(/\b([A-ZÀ-Ý])\./g, `$1${DOT_PLACEHOLDER}`)
+        .trim();
+
+    const rawSentences = flat.match(/[^.!?]+(?:다\.|니다\.|[.!?])/g) || [flat];
+    const sentences = rawSentences.map((s) => s.replaceAll(DOT_PLACEHOLDER, ".").trim()).filter(Boolean);
 
     let summary = "";
-    for (const rawS of sentences) {
-        const s = rawS.trim();
-        if (!s) continue;
+    for (const s of sentences) {
         const next = (summary + " " + s).trim();
         if (next.length <= summaryMax || !summary) {
             summary = next;
@@ -686,14 +834,12 @@ function splitSummaryAndFull(rawExtract, summaryMax = 185, fullMax = 720) {
             break;
         }
     }
-    if (summary.length > summaryMax + 40) {
+    if (summary.length > summaryMax + 55) {
         summary = summary.slice(0, summaryMax).trim() + "…";
     }
 
     let fullText = "";
-    for (const rawS of sentences) {
-        const s = rawS.trim();
-        if (!s) continue;
+    for (const s of sentences) {
         const next = (fullText + " " + s).trim();
         if (next.length <= fullMax || !fullText) {
             fullText = next;
@@ -701,7 +847,7 @@ function splitSummaryAndFull(rawExtract, summaryMax = 185, fullMax = 720) {
             break;
         }
     }
-    if (fullText.length > fullMax + 40) {
+    if (fullText.length > fullMax + 55) {
         fullText = fullText.slice(0, fullMax).trim() + "…";
     }
 
@@ -710,6 +856,8 @@ function splitSummaryAndFull(rawExtract, summaryMax = 185, fullMax = 720) {
 
 function isComposerBioTitle(title, composer) {
     const t = String(title || "").trim();
+    if (!t) return false;
+    if (ALL_COMPOSER_BIO_TITLES.has(t)) return true;
     if (!composer) return false;
     if (t === composer.ko || t === composer.fullKo) return true;
     if (!t.includes("(") && !/(교향곡|협주곡|소나타|사중주|오중주|삼중주|변주곡|모음곡|서곡|오페라|야상곡|연습곡|전주곡|즉흥곡|레퀴엠|미사|수난곡|칸타타|오라토리오|환상곡|광시곡|무곡|행진곡|왈츠|아리아)/.test(t)) {
@@ -718,26 +866,50 @@ function isComposerBioTitle(title, composer) {
     return false;
 }
 
+function doesWorkMatchComposer(rawArticle, composer) {
+    if (!composer || !rawArticle) return true;
+    const hay = `${rawArticle.title || ""} ${rawArticle.extract || ""}`;
+    const hayFold = foldAccents(hay).toLowerCase();
+    const candidates = [
+        composer.ko,
+        composer.fullKo,
+        composer.en,
+        ...(COMPOSER_KO_ALIASES[composer.ko] || [])
+    ].filter(Boolean);
+    for (const c of candidates) {
+        if (/[가-힣]/.test(c)) {
+            if (hay.includes(c)) return true;
+            const lastKo = c.split(/\s+/).slice(-1)[0];
+            if (lastKo && lastKo.length >= 2 && hay.includes(lastKo)) return true;
+        } else if (hayFold.includes(foldAccents(c).toLowerCase())) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function scoreWorkResult(item, { composer, work, num, catalogue }) {
-    const title = String(item.title || "");
+    const title = String(item.title || "").trim();
     const snippet = String(item.snippet || "").replace(/<[^>]+>/g, "");
     const combined = `${title} ${snippet}`;
     let score = 0;
 
     if (/동음이의|목록|분류|음반 목록|작품 목록|디스코그래피/.test(title)) score -= 60;
-    if (isComposerBioTitle(title, composer)) score -= 35;
+    if (BARE_GENERIC_WORK_TITLES.has(title) || BARE_INSTRUMENT_TITLES.has(title) || /(?:형식|\(음악\)|\(악곡\))$/.test(title)) score -= 60;
+    if (isComposerBioTitle(title, composer)) score -= 55;
 
     for (const kw of MUSIC_KEYWORDS) {
         if (combined.includes(kw)) score += 2;
     }
     if (composer) {
-        if (title.includes(`(${composer.ko})`) || title.includes(composer.ko)) score += 12;
-        else if (snippet.includes(composer.ko)) score += 7;
+        const aliases = [composer.ko, ...(COMPOSER_KO_ALIASES[composer.ko] || [])];
+        if (aliases.some((a) => title.includes(`(${a})`) || title.includes(a))) score += 16;
+        else if (aliases.some((a) => snippet.includes(a))) score += 9;
+        else score -= 18;
     }
     if (work) {
         if (title.includes(work)) score += 20;
         else if (snippet.includes(work)) score += 9;
-        // Penalize genre mismatch (e.g. returning a symphony article for an overture query)
         const majorGenres = ["교향곡", "협주곡", "소나타", "서곡", "사중주", "오페라", "발레"];
         for (const g of majorGenres) {
             if (g !== work && title.includes(g) && !work.includes(g)) {
@@ -754,8 +926,8 @@ function scoreWorkResult(item, { composer, work, num, catalogue }) {
     if (num) {
         if (title.includes(`${num}번`)) score += 18;
         else if (snippet.includes(`${num}번`)) score += 5;
-        const otherNum = title.match(/(\d{1,2})번/);
-        if (work && otherNum && otherNum[1] !== num) score -= 24;
+        const otherNum = title.match(/(\d{1,3})번/);
+        if (work && otherNum && otherNum[1] !== num) score -= 26;
     }
     return score;
 }
@@ -789,7 +961,6 @@ async function wikiFullIntro(title) {
     };
 }
 
-// Live-verified canonical Korean Wikipedia titles for catalog performers & orchestras
 const CANONICAL_PERFORMER_WIKI = {
     "조성진": "조성진 (피아니스트)",
     "이차크 펄만": "이츠하크 펄먼",
@@ -832,7 +1003,7 @@ const CANONICAL_ORCHESTRA_WIKI = {
     "KBS 교향악단": "KBS교향악단"
 };
 
-// Performers known not to have Korean Wikipedia articles yet — avoid false search hits (e.g. UNICEF/unrelated bands)
+// Performers known not to have Korean Wikipedia articles yet — fall through cleanly to EN Wikipedia + Korean auto-translation
 const NO_KO_WIKI_PERFORMERS = new Set(["레이 첸", "막심 벤게로프", "루제로 리치", "크로노스 콰르텟"]);
 
 const EXTRA_PERFORMERS = [
@@ -842,20 +1013,48 @@ const EXTRA_PERFORMERS = [
     { re: /karl b[oö]hm|칼 뵘|카를 뵘/i, wiki: "카를 뵘", role: "지휘자" },
     { re: /georg solti|\bsolti\b|솔티/i, wiki: "게오르그 솔티", role: "지휘자" },
     { re: /gardiner|가디너/i, wiki: "존 엘리엇 가디너", role: "지휘자" },
-    { re: /maria callas|마리아 칼라스/i, wiki: "마리아 칼라스", role: "소프라노" },
-    { re: /menuhin|메뉴인/i, wiki: "예후디 메뉴인", role: "바이올린" },
-    { re: /jordi savall|조르디 사발/i, wiki: "조르디 사발", role: "지휘자·연주자" },
     { re: /klemperer|클렘페러|클렘퍼러/i, wiki: "오토 클렘퍼러", role: "지휘자" },
     { re: /ormandy|오르만디/i, wiki: "유진 오르만디", role: "지휘자" },
     { re: /zubin mehta|주빈 메타/i, wiki: "주빈 메타", role: "지휘자" },
-    { re: /reiner|라이너/i, wiki: "프리츠 라이너", role: "지휘자" },
+    { re: /fritz reiner|\breiner\b|프리츠 라이너/i, wiki: "프리츠 라이너", role: "지휘자" },
     { re: /\bszell\b|조지\s*셀/i, wiki: "조지 셀", role: "지휘자" },
-    { re: /kempff|켐프/i, wiki: "빌헬름 켐프", role: "피아노" },
-    { re: /brendel|브렌델/i, wiki: "알프레트 브렌델", role: "피아노" },
-    { re: /ashkenazy|아슈케나지|아시케나지/i, wiki: "블라디미르 아시케나지", role: "피아노·지휘" },
-    { re: /kissin|키신/i, wiki: "예브게니 키신", role: "피아노" },
-    { re: /kremer|크레머/i, wiki: "기돈 크레머", role: "바이올린" },
-    { re: /tebaldi|테발디/i, wiki: "레나타 테발디", role: "소프라노" }
+    { re: /celibidache|첼리비다케/i, wiki: "세르지우 첼리비다케", role: "지휘자" },
+    { re: /antal dor[aá]ti|안탈 도라티/i, wiki: "안탈 도라티", role: "지휘자" },
+    { re: /g[uü]nter wand|귄터 반트/i, wiki: "귄터 반트", role: "지휘자" },
+    { re: /koussevitzky|쿠세비츠키/i, wiki: "세르게이 쿠세비츠키", role: "지휘자" },
+    { re: /christopher hogwood|호그우드/i, wiki: "크리스토퍼 호그우드", role: "지휘자" },
+    { re: /harnoncourt|아르농쿠르/i, wiki: "니콜라우스 아르농쿠르", role: "지휘자" },
+    { re: /haitink|하이팅크/i, wiki: "베르나르트 하이팅크", role: "지휘자" },
+    { re: /seiji ozawa|오자와 세이지/i, wiki: "오자와 세이지", role: "지휘자" },
+    { re: /lorin maazel|로린 마젤/i, wiki: "로린 마젤", role: "지휘자" },
+    { re: /mariss jansons|마리스 얀손스/i, wiki: "마리스 얀손스", role: "지휘자" },
+    { re: /paavo j[aä]rvi|파보 예르비/i, wiki: "파보 예르비", role: "지휘자" },
+    { re: /yannick n[eé]zet-s[eé]guin|네제세갱/i, wiki: "야닉 네제세갱", role: "지휘자" },
+    { re: /antonio pappano|안토니오 파파노/i, wiki: "안토니오 파파노", role: "지휘자" },
+    { re: /maria callas|마리아 칼라스/i, wiki: "마리아 칼라스", role: "연주자" },
+    { re: /menuhin|메뉴인/i, wiki: "예후디 메뉴인", role: "연주자" },
+    { re: /jordi savall|조르디 사발/i, wiki: "조르디 사발", role: "연주자" },
+    { re: /kempff|빌헬름 켐프/i, wiki: "빌헬름 켐프", role: "연주자" },
+    { re: /brendel|브렌델/i, wiki: "알프레트 브렌델", role: "연주자" },
+    { re: /ashkenazy|아슈케나지|아시케나지/i, wiki: "블라디미르 아시케나지", role: "연주자" },
+    { re: /kissin|키신/i, wiki: "예브게니 키신", role: "연주자" },
+    { re: /kremer|기돈 크레머/i, wiki: "기돈 크레머", role: "연주자" },
+    { re: /tebaldi|테발디/i, wiki: "레나타 테발디", role: "연주자" },
+    { re: /fischer-dieskau|피셔-디스카우|피셔디스카우/i, wiki: "디트리히 피셔디스카우", role: "연주자" },
+    { re: /jacqueline du pr[eé]|재클린 뒤 프레|뒤 프레/i, wiki: "재클린 뒤 프레", role: "연주자" },
+    { re: /pavarotti|파바로티/i, wiki: "루치아노 파바로티", role: "연주자" },
+    { re: /pl[aá]cido domingo|플라시도 도밍고/i, wiki: "플라시도 도밍고", role: "연주자" },
+    { re: /maurizio pollini|폴리니/i, wiki: "마우리치오 폴리니", role: "연주자" },
+    { re: /michelangeli|미켈란젤리/i, wiki: "아르투로 베네데티 미켈란젤리", role: "연주자" },
+    { re: /andr[aá]s schiff|안드라스 쉬프/i, wiki: "안드라스 쉬프", role: "연주자" },
+    { re: /mitsuko uchida|미츠코 우치다|우치다 미쓰코/i, wiki: "우치다 미쓰코", role: "연주자" },
+    { re: /grigory sokolov|소콜로프/i, wiki: "그리고리 소콜로프", role: "연주자" },
+    { re: /mischa maisky|미샤 마이스키/i, wiki: "미샤 마이스키", role: "연주자" },
+    { re: /sunwook kim|김선욱/i, wiki: "김선욱", role: "연주자" },
+    { re: /dong-hyek lim|임동혁/i, wiki: "임동혁", role: "연주자" },
+    { re: /kun-woo paik|백건우/i, wiki: "백건우", role: "연주자" },
+    { re: /inmo yang|양인모/i, wiki: "양인모", role: "연주자" },
+    { re: /han-na chang|장한나/i, wiki: "장한나", role: "연주자" }
 ];
 
 const EXTRA_ORCHESTRAS = [
@@ -864,20 +1063,23 @@ const EXTRA_ORCHESTRAS = [
     { re: /wiener symphoniker|vienna symphony|빈 교향악단/i, wiki: "빈 교향악단" },
     { re: /concertgebouw|콘세르트허바우|콘세르트헤바우|\bRCO\b/i, wiki: "콘세르트헤바우 관현악단" },
     { re: /london symphony|\bLSO\b|런던 심포니|런던 교향악단/i, wiki: "런던 교향악단" },
+    { re: /london philharmonic|\bLPO\b|런던 필하모닉/i, wiki: "런던 필하모닉 오케스트라" },
     { re: /chicago symphony|\bCSO\b|시카고 심포니|시카고 교향악단/i, wiki: "시카고 교향악단" },
     { re: /new york philharmonic|뉴욕 필/i, wiki: "뉴욕 필하모닉" },
     { re: /staatskapelle dresden|드레스덴 슈타츠카펠레|드레스덴 국립/i, wiki: "드레스덴 국립 관현악단" },
-    { re: /bavarian radio|\bBRSO\b|바이에른 방송/i, wiki: "바이에른 방송 교향악단" },
+    { re: /staatskapelle berlin|베를린 슈타츠카펠레/i, wiki: "베를린 국립 관현악단" },
+    { re: /bavarian radio|\bBRSO\b|symphonieorchester des bayerischen rundfunks|바이에른 방송/i, wiki: "바이에른 방송 교향악단" },
     { re: /hr-sinfonieorchester|frankfurt radio|프랑크푸르트 방송/i, wiki: "프랑크푸르트 방송 교향악단" },
     { re: /m[uü]nchner philharmoniker|munich philharmonic|뮌헨 필/i, wiki: "뮌헨 필하모니 관현악단" },
     { re: /royal philharmonic orchestra|로열 필/i, wiki: "로열 필하모니 관현악단" },
     { re: /boston symphony|보스턴 심포니|보스턴 교향악단/i, wiki: "보스턴 교향악단" },
     { re: /philadelphia orchestra|필라델피아 오케스트라|필라델피아 관현악단/i, wiki: "필라델피아 관현악단" },
-    { re: /cleveland orchestra|클리블랜드 오케스트라|클리블랜드 관현악단/i, wiki: "클리블랜드 관현악단" },
+    { re: /cleveland orchestra|클리블랜드 오케스트라|클리블랜드 관현악단|조지 셀 · 클리블랜드/i, wiki: "클리블랜드 관현악단" },
     { re: /los angeles philharmonic|\bla phil\b|la 필|로스앤젤레스 필/i, wiki: "로스앤젤레스 필하모닉" },
     { re: /san francisco symphony|샌프란시스코 심포니|샌프란시스코 교향악단/i, wiki: "샌프란시스코 교향악단" },
     { re: /gewandhaus|게반트하우스/i, wiki: "라이프치히 게반트하우스 관현악단" },
     { re: /orchestre de paris|파리 오케스트라|파리 관현악단/i, wiki: "파리 관현악단" },
+    { re: /orchestre national de france|프랑스 국립 관현악단/i, wiki: "프랑스 국립 관현악단" },
     { re: /santa cecilia|산타 체칠리아/i, wiki: "산타 체칠리아 국립음악원 관현악단" },
     { re: /czech philharmonic|[čc]esk[aá] filharmonie|체코 필/i, wiki: "체코 필하모니 관현악단" },
     { re: /czech national symphony/i, wiki: "체코 국립 교향악단" },
@@ -886,14 +1088,15 @@ const EXTRA_ORCHESTRAS = [
     { re: /israel philharmonic|이스라엘 필/i, wiki: "이스라엘 필하모니 관현악단" },
     { re: /seoul philharmonic|서울시향|서울시립교향악단/i, wiki: "서울시립교향악단" },
     { re: /kbs symphony|kbs 교향악단|kbs교향악단/i, wiki: "KBS교향악단" },
+    { re: /korean national symphony|코리안심포니|국립심포니/i, wiki: "국립심포니오케스트라" },
     { re: /nhk symphony|nhk 심포니|nhk 교향악단/i, wiki: "NHK 교향악단" },
-    { re: /nbc symphony|nbc 교향악단/i, wiki: "NBC 교향악단" }
+    { re: /nbc symphony|nbc 교향악단|토스카니니 · nbc/i, wiki: "NBC 교향악단" },
 ];
 
 const BARE_INSTRUMENT_TITLES = new Set([
     "피아노", "바이올린", "첼로", "비올라", "콘트라베이스", "플루트", "클라리넷",
     "오보에", "바순", "호른", "트럼펫", "트롬본", "튜바", "하프", "오르간", "기타",
-    "하프시코드", "팀파니", "오케스트라", "관현악단", "교향악단"
+    "하프시코드", "포르테피아노", "팀파니", "오케스트라", "관현악단", "교향악단"
 ]);
 
 export function isValidMusicWikiExtract(raw, kind) {
@@ -903,44 +1106,63 @@ export function isValidMusicWikiExtract(raw, kind) {
     if (/동음이의/.test(title) || /가리킨다|가리킬 수 있다|다음과 같은 뜻/.test(extract)) {
         return false;
     }
-    if (kind === "work" && BARE_INSTRUMENT_TITLES.has(title)) {
+    if (kind === "work" && (BARE_INSTRUMENT_TITLES.has(title) || BARE_GENERIC_WORK_TITLES.has(title) || /(?:형식|\(음악\)|\(악곡\))$/.test(title))) {
         return false;
     }
     if (kind === "orchestra") {
-        return /(관현악단|교향악단|오케스트라|필하모닉|필하모니|슈타츠카펠레|앙상블|합주단)/.test(`${title} ${extract}`);
+        if (/(작품상|시상식|영화|배우|아카데미상|대학교|학교)/.test(title)) return false;
+        return /(관현악단|교향악단|오케스트라|필하모닉|필하모니|슈타츠카펠레|앙상블|합주단|사중주단|삼중주단|합창단|카펠레|고음악|바로크 음악)/.test(`${title} ${extract}`);
     }
-    if (kind === "performer") {
-        return /(피아니스트|바이올리니스트|첼리스트|비올리스트|플루티스트|클라리네티스트|지휘자|성악가|소프라노|메조소프라노|테너|바리톤|베이스|음악가|연주자|기타리스트|오르가니스트|하프시코디스트|하피스트|클래식|실내악|관현악|교향악단)/.test(`${title} ${extract}`);
+    if (kind === "performer" || kind === "soloist" || kind === "conductor") {
+        return /(피아니스트|바이올리니스트|첼리스트|비올리스트|플루티스트|클라리네티스트|오보이스트|지휘자|성악가|소프라노|메조소프라노|카운터테너|테너|바리톤|베이스|음악가|연주자|기타리스트|오르가니스트|하프시코디스트|하피스트|클래식|실내악|관현악|교향악단)/.test(`${title} ${extract}`);
     }
     return true;
 }
 
-export function detectPerformer(text) {
+export function detectPerformer(text, rolePreference = "any") {
     const raw = String(text || "");
-    if (!raw) return null;
-    // 1) Check catalog soloists & conductors first with canonical Korean Wikipedia titles
-    for (const p of [...soloists, ...conductors]) {
+    if (!raw.trim()) return null;
+    const folded = foldAccents(raw);
+
+    const catalogPool = rolePreference === "soloist"
+        ? soloists
+        : rolePreference === "conductor"
+            ? conductors
+            : [...soloists, ...conductors];
+
+    for (const p of catalogPool) {
         const ko = p.nameKo || "";
-        const en = (p.nameEn || "").toLowerCase();
-        const qt = (p.queryTerm || "").toLowerCase();
+        const en = foldAccents(p.nameEn || "").toLowerCase();
+        const qt = foldAccents(p.queryTerm || "").toLowerCase();
         const lastEn = qt.split(/\s+/).slice(-1)[0];
         const hitKo = ko && raw.includes(ko);
-        const hitFull = en && new RegExp(`(?<![a-z])${en.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z])`, "i").test(raw);
-        const hitQt = qt && new RegExp(`(?<![a-z])${qt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z])`, "i").test(raw);
-        const hitLast = lastEn && lastEn.length >= 6 && new RegExp(`(?<![a-z])${lastEn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z])`, "i").test(raw);
+        const hitFull = en && new RegExp(`(?<![a-z])${en.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z])`, "i").test(folded);
+        const hitQt = qt && new RegExp(`(?<![a-z])${qt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z])`, "i").test(folded);
+        const hitLast = lastEn && lastEn.length >= 6 && new RegExp(`(?<![a-z])${lastEn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z])`, "i").test(folded);
         if (hitKo || hitFull || hitQt || hitLast) {
             if (NO_KO_WIKI_PERFORMERS.has(ko)) continue;
+            const role = rolePreference === "conductor"
+                ? "지휘자"
+                : rolePreference === "soloist"
+                    ? "연주자"
+                    : (p.category === "CONDUCTOR" ? "지휘자" : "연주자");
             return {
                 wiki: CANONICAL_PERFORMER_WIKI[ko] || ko,
                 label: ko,
-                role: p.category === "CONDUCTOR" ? "지휘자" : "연주자"
+                role
             };
         }
     }
-    // 2) Check extra legends
+
     for (const p of EXTRA_PERFORMERS) {
-        if (p.re.test(raw)) {
-            return { wiki: p.wiki, label: p.wiki, role: p.role };
+        if (rolePreference === "conductor" && p.role !== "지휘자") continue;
+        if (rolePreference === "soloist" && p.role === "지휘자") continue;
+        if (p.re.test(raw) || p.re.test(folded)) {
+            return {
+                wiki: p.wiki,
+                label: p.wiki,
+                role: rolePreference === "conductor" ? "지휘자" : (p.role === "지휘자" ? "지휘자" : "연주자")
+            };
         }
     }
     return null;
@@ -948,19 +1170,35 @@ export function detectPerformer(text) {
 
 export function detectOrchestra(text) {
     const raw = String(text || "");
-    if (!raw) return null;
+    if (!raw.trim()) return null;
+    const folded = foldAccents(raw);
     for (const o of EXTRA_ORCHESTRAS) {
-        if (o.re.test(raw)) {
+        if (o.re.test(raw) || o.re.test(folded)) {
             return { wiki: o.wiki, label: o.wiki };
         }
     }
-    const lower = raw.toLowerCase();
+    const lower = folded.toLowerCase();
     for (const o of orchestras) {
-        if ((o.nameKo && raw.includes(o.nameKo)) || (o.queryTerm && lower.includes(o.queryTerm.toLowerCase()))) {
+        if ((o.nameKo && raw.includes(o.nameKo)) || (o.queryTerm && lower.includes(foldAccents(o.queryTerm).toLowerCase()))) {
             return { wiki: CANONICAL_ORCHESTRA_WIKI[o.nameKo] || o.nameKo, label: o.nameKo };
         }
     }
     return null;
+}
+
+function isPlaceholderOrNonComposerCreator(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return true;
+    if (/^(?:archive\s*classic|classic\s*archive|internet\s*archive|musopen.*|various\s*artists?|unknown|public\s*domain|uso\s*live.*|dso\s*live.*)$/i.test(s)) {
+        return true;
+    }
+    if (detectOrchestra(s) && !detectComposer(s, { allowWorkInference: false })) {
+        return true;
+    }
+    if (detectPerformer(s) && !detectComposer(s, { allowWorkInference: false })) {
+        return true;
+    }
+    return false;
 }
 
 function formatWikiSection(raw, kind, roleLabel = "") {
@@ -981,13 +1219,17 @@ function formatWikiSection(raw, kind, roleLabel = "") {
 
 function extractCleanPerformerCandidate(rawPerformer) {
     const first = String(rawPerformer || "")
-        .split(/\s*[,;/·]\s*/)[0]
+        .split(/\s*[,;/·|]\s*|\s+[-–]\s+/)[0]
         .replace(/\([^)]*\)/g, "")
+        .replace(/\b(?:지휘|협연|피아노|바이올린|첼로|소프라노|테너|바리톤)\b/g, "")
         .replace(/\s+/g, " ")
         .trim();
-    if (!first || first.length < 4 || first.length > 42) return "";
-    if (/(orchestra|symphony|philharmonic|quartet|quintet|ensemble|choir|chorus|studio|records|classics|official|channel|live|concert|medici|warner|decca|grammophon)/i.test(first)) {
+    if (!first || first.length < 2 || first.length > 44) return "";
+    if (/(orchestra|symphony|philharmonic|quartet|quintet|ensemble|choir|chorus|studio|records|classics|official|channel|live|concert|medici|warner|decca|grammophon|archive|musopen|various)/i.test(first)) {
         return "";
+    }
+    if (/[가-힣]/.test(first)) {
+        return first.split(/\s+/).length <= 3 ? first : "";
     }
     const words = first.split(/\s+/);
     if (words.length < 2 || words.length > 4) return "";
@@ -995,53 +1237,63 @@ function extractCleanPerformerCandidate(rawPerformer) {
 }
 
 function extractCleanOrchestraCandidate(rawChannel) {
-    const first = String(rawChannel || "")
-        .split(/\s*[,;/·]\s*/)[0]
-        .replace(/\s+/g, " ")
-        .trim();
-    if (!first || first.length < 6 || first.length > 70) return "";
-    if (!/(orchestra|symphony|philharmonic|philharmoniker|quartet|quintet|ensemble|consort|staatskapelle|concertgebouw|orchester|orchestre|academy of)/i.test(first)) {
-        return "";
+    const segments = String(rawChannel || "")
+        .split(/\s*[,;/·|]\s*|\s+[–—-]\s+/)
+        .map((s) => s.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim())
+        .filter(Boolean);
+
+    for (const seg of segments) {
+        if (seg.length < 5 || seg.length > 74) continue;
+        if (/(orchestra|symphony|philharmonic|philharmoniker|symphoniker|quartet|quintet|trio|ensemble|consort|staatskapelle|concertgebouw|orchester|orchestre|academy of|accademia|kammerphilharmonie|kammerorchester|sinfonieorchester|symphonieorchester|barockorchester|sinfonietta|sinfonia|camerata|capella|cappella|collegium|tonhalle|filarmonica|filharmonia|choir|chorus|virtuosi|solisti|soloists|solisten|tafelmusik|concentus|giardino|florissants)/i.test(seg)) {
+            return seg;
+        }
     }
-    return first;
+    return "";
 }
 
-async function fetchPerformerWiki(detected, rawPerformer = "") {
+async function fetchPerformerWiki(detected, rawPerformer = "", defaultRole = "연주자", sectionKind = "performer") {
     let res = null;
-    let role = detected?.role || "연주자";
+    const role = detected?.role || defaultRole;
     if (detected) {
         res = await wikiFullIntro(detected.wiki);
-        if (res && !isValidMusicWikiExtract(res, "performer")) res = null;
+        if (res && !isValidMusicWikiExtract(res, sectionKind)) res = null;
         if (!res) {
-            const hits = await wikiSearch(`${detected.wiki} ${detected.role || "음악가"}`);
+            const hits = await wikiSearch(`${detected.wiki} ${role}`);
             for (const h of hits.slice(0, 3)) {
                 const candidate = await wikiFullIntro(h.title);
-                if (isValidMusicWikiExtract(candidate, "performer") && h.title.includes(detected.label.split(" ").slice(-1)[0])) {
+                if (isValidMusicWikiExtract(candidate, sectionKind) && h.title.includes(detected.label.split(" ").slice(-1)[0])) {
                     res = candidate;
                     break;
                 }
             }
         }
     }
-    // Dynamic EN Wikipedia -> KO langlink (or auto-translated EN fallback) for ANY classical soloist/conductor
     if (!res) {
         const candidateName = extractCleanPerformerCandidate(rawPerformer);
         if (candidateName) {
-            const enRes = await resolveEntityViaEnglishWiki(candidateName, "performer");
-            if (enRes.koTitle) {
-                const koRaw = await wikiFullIntro(enRes.koTitle);
-                if (koRaw && isValidMusicWikiExtract(koRaw, "performer")) res = koRaw;
-            } else if (enRes.enFallback) {
-                const tr = await translateEnToKo(enRes.enFallback.extract);
-                res = {
-                    ...enRes.enFallback,
-                    extract: tr.text,
-                    sourceName: tr.translated ? "영어 위키백과 · 자동번역" : "영어 위키백과"
-                };
+            if (/[가-힣]/.test(candidateName)) {
+                const directKo = await wikiFullIntro(candidateName);
+                if (directKo && isValidMusicWikiExtract(directKo, sectionKind)) {
+                    res = directKo;
+                }
+            }
+            if (!res) {
+                const enRes = await resolveEntityViaEnglishWiki(candidateName, "performer");
+                if (enRes.koTitle) {
+                    const koRaw = await wikiFullIntro(enRes.koTitle);
+                    if (koRaw && isValidMusicWikiExtract(koRaw, sectionKind)) res = koRaw;
+                } else if (enRes.enFallback) {
+                    const tr = await translateEnToKo(enRes.enFallback.extract);
+                    res = {
+                        ...enRes.enFallback,
+                        extract: tr.text,
+                        sourceName: tr.translated ? "영어 위키백과 · 자동번역" : "영어 위키백과"
+                    };
+                }
             }
         }
     }
-    return formatWikiSection(res, "performer", role);
+    return formatWikiSection(res, sectionKind, role);
 }
 
 async function fetchOrchestraWiki(detected, rawChannel = "") {
@@ -1052,7 +1304,7 @@ async function fetchOrchestraWiki(detected, rawChannel = "") {
         if (!res) {
             const hits = await wikiSearch(detected.wiki);
             for (const h of hits.slice(0, 3)) {
-                if (/(교향악단|관현악단|필하모닉|필하모니|슈타츠카펠레)/.test(h.title)) {
+                if (/(교향악단|관현악단|필하모닉|필하모니|슈타츠카펠레|앙상블|합주단|사중주단|오케스트라)/.test(h.title)) {
                     const candidate = await wikiFullIntro(h.title);
                     if (isValidMusicWikiExtract(candidate, "orchestra")) {
                         res = candidate;
@@ -1062,7 +1314,6 @@ async function fetchOrchestraWiki(detected, rawChannel = "") {
             }
         }
     }
-    // Dynamic EN Wikipedia -> KO langlink (or auto-translated EN fallback) for ANY orchestra in the world
     if (!res) {
         const orchName = extractCleanOrchestraCandidate(rawChannel);
         if (orchName) {
@@ -1119,25 +1370,58 @@ export default async function handler(req, res) {
     }
 
     const rawQ = String(req.query?.q || "").trim();
-    const rawComposer = cleanComposerYears(String(req.query?.composer || "").trim());
+    const rawComposerInput = cleanComposerYears(String(req.query?.composer || "").trim());
+    const rawComposer = isPlaceholderOrNonComposerCreator(rawComposerInput) ? "" : rawComposerInput;
     const rawWork = String(req.query?.work || "").trim();
+    let rawSoloist = String(req.query?.soloist || "").trim();
+    let rawConductor = String(req.query?.conductor || "").trim();
     const rawPerformer = String(req.query?.performer || "").trim();
-    const rawChannel = String(req.query?.channel || "").trim();
+    let rawChannel = String(req.query?.channel || "").trim();
+
+    // Fallback credit extraction for cached/saved YouTube/Archive tracks that didn't pass separate soloist/conductor
+    if (!rawSoloist && !rawConductor && (rawQ || rawPerformer)) {
+        const fallbackCredits = extractYouTubeCredits(rawQ, `${rawChannel} ${rawPerformer}`.trim(), "");
+        if (fallbackCredits.soloist) rawSoloist = fallbackCredits.soloist;
+        if (fallbackCredits.conductor) rawConductor = fallbackCredits.conductor;
+        if (!rawChannel && fallbackCredits.orchestra) rawChannel = fallbackCredits.orchestra;
+    }
+    // If legacy `performer` param was passed without soloist/conductor split, classify it according to detected role
+    if (rawPerformer && !rawSoloist && !rawConductor) {
+        const pHit = detectPerformer(rawPerformer);
+        if (pHit?.role === "지휘자") rawConductor = rawPerformer;
+        else rawSoloist = rawPerformer;
+    }
+
     const combinedRaw = [rawComposer, rawWork, rawQ].filter(Boolean).join(" ").trim();
-    const entityText = [rawPerformer, rawChannel, rawComposer, rawWork, rawQ].filter(Boolean).join(" ").trim();
+    const entityText = [rawSoloist, rawConductor, rawPerformer, rawChannel, rawComposerInput, rawWork, rawQ].filter(Boolean).join(" ").trim();
 
     if (!combinedRaw && !entityText) {
         return res.status(400).json({ found: false, error: "Missing query" });
     }
 
     const cleaned = cleanNoise(combinedRaw);
-    const composer = detectComposer(`${rawComposer} ${combinedRaw}`);
-    const canonicalTitle = detectCanonicalWork(combinedRaw, composer);
-    const work = detectWork(`${rawWork} ${cleaned}`);
-    const num = detectNumber(`${rawWork} ${cleaned}`);
-    const catalogue = detectCatalogue(`${rawWork} ${cleaned}`);
-    const performerHit = detectPerformer(rawPerformer) || detectPerformer(entityText);
-    const orchestraHit = detectOrchestra(rawChannel) || detectOrchestra(entityText);
+    const workSourceText = stripMovementFromWorkTitle(`${rawWork} ${cleaned}`.trim());
+
+    // Respect explicit unlisted composers (e.g. Carulli, Farrenc, van Maldere) without hallucinating a catalog composer
+    const explicitCatalogComposer = rawComposer ? detectComposer(rawComposer, { allowWorkInference: false }) : null;
+    const hasExplicitUnlistedComposer = Boolean(rawComposer && !explicitCatalogComposer);
+    const composer = explicitCatalogComposer || (hasExplicitUnlistedComposer ? null : detectComposer(combinedRaw, { allowWorkInference: true }));
+
+    const canonicalTitle = detectCanonicalWork(combinedRaw, composer, hasExplicitUnlistedComposer);
+    const work = detectWork(workSourceText);
+    const num = detectNumber(`${rawWork} ${rawQ}`);
+    const catalogue = detectCatalogue(`${rawWork} ${rawQ}`);
+
+    const soloistHit = rawSoloist
+        ? detectPerformer(rawSoloist, "soloist")
+        : detectPerformer(`${rawPerformer} ${rawQ}`, "soloist");
+    const conductorHit = rawConductor
+        ? detectPerformer(rawConductor, "conductor")
+        : detectPerformer(`${rawPerformer} ${rawQ}`, "conductor");
+    // Ensure composer of the piece is not mistakenly matched as soloist/conductor from rawQ unless explicitly passed
+    const safeSoloistHit = (!rawSoloist && composer && soloistHit && soloistHit.label === composer.ko) ? null : soloistHit;
+    const safeConductorHit = (!rawConductor && composer && conductorHit && conductorHit.label === composer.ko) ? null : conductorHit;
+    const orchestraHit = detectOrchestra(rawChannel) || detectOrchestra(`${rawComposerInput} ${rawPerformer} ${rawQ}`);
 
     try {
         const fetchPrimary = async () => {
@@ -1150,15 +1434,17 @@ export default async function handler(req, res) {
                 if (best) kind = "work";
             }
 
-            if (!best && work && composer) {
+            if (!best && work && composer && !hasExplicitUnlistedComposer) {
                 best = num
                     ? await wikiFullIntro(`${work} ${num}번 (${composer.ko})`)
                     : await wikiFullIntro(`${work} (${composer.ko})`);
-                if (best && !isValidMusicWikiExtract(best, "work")) best = null;
+                if (best && (!isValidMusicWikiExtract(best, "work") || !doesWorkMatchComposer(best, composer))) {
+                    best = null;
+                }
                 if (best) kind = "work";
             }
 
-            if (!best) {
+            if (!best && !hasExplicitUnlistedComposer) {
                 const workQueries = [];
                 if (canonicalTitle && composer) workQueries.push(`${canonicalTitle.replace(/\([^)]*\)/g, "").trim()} ${composer.ko}`);
                 if (catalogue && composer) workQueries.push(`${composer.ko} ${catalogue}`);
@@ -1176,34 +1462,54 @@ export default async function handler(req, res) {
                     const ranked = hits
                         .map((h) => ({ h, s: scoreWorkResult(h, { composer, work, num, catalogue }) }))
                         .sort((a, b) => b.s - a.s);
-                    if (ranked[0].s >= 14) {
-                        const candidate = await wikiFullIntro(ranked[0].h.title);
-                        if (candidate && !isComposerBioTitle(candidate.title, composer)) {
+                    for (const entry of ranked.slice(0, 2)) {
+                        if (entry.s < 18) break;
+                        const candidate = await wikiFullIntro(entry.h.title);
+                        if (
+                            candidate &&
+                            isValidMusicWikiExtract(candidate, "work") &&
+                            !isComposerBioTitle(candidate.title, composer) &&
+                            doesWorkMatchComposer(candidate, composer)
+                        ) {
                             best = candidate;
                             kind = "work";
                             break;
                         }
                     }
+                    if (best) break;
                 }
             }
 
-            // 1번: 한국어 위키백과 직접 매칭 실패 시 영어 위키백과 → langlinks(ko) 교차 연결 (또는 영어 요약 폴백)
+            // 한국어 위키백과 직접 매칭 실패 시 영어 위키백과 → langlinks(ko) 교차 연결 (또는 한국어 자동번역 폴백)
             let enFallback = null;
             if (!best) {
                 const enRes = await resolveViaEnglishWiki({
-                    rawComposer,
-                    rawWork,
+                    rawComposer: rawComposer || composer?.en || "",
+                    rawWork: rawWork || rawQ,
                     rawQuery: rawQ
                 });
                 if (enRes.koTitle) {
                     const koFromEn = await wikiFullIntro(enRes.koTitle);
                     if (koFromEn && isValidMusicWikiExtract(koFromEn, enRes.kind)) {
-                        best = koFromEn;
-                        kind = enRes.kind;
+                        if (enRes.kind !== "work" || !composer || doesWorkMatchComposer(koFromEn, composer)) {
+                            best = koFromEn;
+                            kind = enRes.kind;
+                        }
                     }
                 } else if (enRes.enFallback) {
                     enFallback = enRes.enFallback;
                 }
+            }
+
+            // 영어 위키에서 구체적인 작품(work) 해설을 찾았다면 작곡가 전기 폴백보다 작품 해설(자동번역)을 우선!
+            if (!best && enFallback && enFallback.kind === "work") {
+                const tr = await translateEnToKo(enFallback.extract);
+                best = {
+                    ...enFallback,
+                    extract: tr.text,
+                    sourceName: tr.translated ? "영어 위키백과 · 자동번역" : "영어 위키백과"
+                };
+                kind = "work";
             }
 
             if (!best && composer) {
@@ -1250,25 +1556,47 @@ export default async function handler(req, res) {
             return null;
         };
 
-        const [primary, composerSection, performer, orchestra, musicbrainz] = await Promise.all([
+        const [primary, composerSection, soloistSection, conductorSection, orchestraSection, musicbrainz] = await Promise.all([
             fetchPrimary(),
             fetchComposerSection(),
-            fetchPerformerWiki(performerHit, rawPerformer),
-            fetchOrchestraWiki(orchestraHit, rawChannel),
-            lookupMusicBrainzWork({ composer: rawComposer || composer?.en || "", work: rawWork || rawQ, catalogue: catalogue || "" })
+            (safeSoloistHit || rawSoloist)
+                ? fetchPerformerWiki(safeSoloistHit, rawSoloist, "연주자", "soloist")
+                : Promise.resolve(null),
+            (safeConductorHit || rawConductor)
+                ? fetchPerformerWiki(safeConductorHit, rawConductor, "지휘자", "conductor")
+                : Promise.resolve(null),
+            (orchestraHit || rawChannel)
+                ? fetchOrchestraWiki(orchestraHit, rawChannel)
+                : Promise.resolve(null),
+            lookupMusicBrainzWork({
+                composer: rawComposer || composer?.en || "",
+                work: rawWork || rawQ,
+                catalogue: catalogue || ""
+            })
         ]);
 
-        // Avoid showing duplicate biography if primary already fell back to the exact same page
-        const dedupedComposer = (composerSection && primary && composerSection.title === primary.title) ? null : composerSection;
-        const dedupedPerformer = (performer && ((primary && performer.title === primary.title) || (dedupedComposer && performer.title === dedupedComposer.title))) ? null : performer;
-        const dedupedOrchestra = (orchestra && primary && orchestra.title === primary.title) ? null : orchestra;
+        // Strict deduplication by article title across all 5 tabs
+        const seenTitles = new Set();
+        const claim = (sec) => {
+            if (!sec || !sec.title || !sec.summary) return null;
+            if (seenTitles.has(sec.title)) return null;
+            seenTitles.add(sec.title);
+            return sec;
+        };
 
-        if (!primary && !dedupedComposer && !dedupedPerformer && !dedupedOrchestra && !musicbrainz) {
+        const dedupedPrimary = claim(primary);
+        const dedupedComposer = claim(composerSection);
+        const dedupedSoloist = claim(soloistSection);
+        const dedupedConductor = claim(conductorSection);
+        const dedupedOrchestra = claim(orchestraSection);
+        const legacyPerformer = dedupedSoloist || dedupedConductor || null;
+
+        if (!dedupedPrimary && !dedupedComposer && !dedupedSoloist && !dedupedConductor && !dedupedOrchestra && !musicbrainz) {
             res.setHeader("Cache-Control", "public, s-maxage=3600");
             return res.status(200).json({ found: false });
         }
 
-        const lead = primary || dedupedComposer || dedupedPerformer || dedupedOrchestra;
+        const lead = dedupedPrimary || dedupedComposer || dedupedSoloist || dedupedConductor || dedupedOrchestra;
         res.setHeader("Cache-Control", "public, s-maxage=604800, stale-while-revalidate=2592000");
         return res.status(200).json({
             found: Boolean(lead),
@@ -1279,10 +1607,12 @@ export default async function handler(req, res) {
             thumbnailUrl: lead?.thumbnailUrl || "",
             sourceName: lead?.sourceName || "한국어 위키백과",
             sourceUrl: lead?.sourceUrl || musicbrainz?.sourceUrl || "",
-            primary: primary || null,
-            composer: dedupedComposer || null,
-            performer: dedupedPerformer || null,
-            orchestra: dedupedOrchestra || null,
+            primary: dedupedPrimary,
+            composer: dedupedComposer,
+            soloist: dedupedSoloist,
+            conductor: dedupedConductor,
+            performer: legacyPerformer,
+            orchestra: dedupedOrchestra,
             musicbrainz: musicbrainz || null
         });
     } catch (err) {

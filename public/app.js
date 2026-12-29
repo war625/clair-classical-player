@@ -3,7 +3,7 @@ import {
     ARCHIVE_COMPOSER_GROUPS,
     FEATURED_ARCHIVE_ALBUMS,
     COMPOSER_BIRTHDAYS
-} from "./audioSources.js?v=4";
+} from "./audioSources.js?v=5";
 import {
     MOOD_CURATIONS,
     getDefaultMoodIdByKstHour,
@@ -2959,8 +2959,9 @@ function playTrack(track, index) {
 
     loadPlayingWikiInfo({
         q: track.title,
-        performer: [ytSolo, ytCond].filter(Boolean).join(" "),
-        channel: [ytOrch, track.channelTitle].filter(Boolean).join(" ")
+        soloist: ytSolo,
+        conductor: ytCond,
+        channel: [ytOrch, track.channelTitle].filter(Boolean).join(" | ")
     });
     renderChaptersCard(els.chaptersCard, els.chaptersList, track, (sec) => seekYouTubeTo(sec));
 
@@ -3170,15 +3171,17 @@ async function fetchRadioNowPlaying(stationId) {
                 els.miniChannel.textContent = miniLabel;
                 updateMediaSession(miniLabel, data.stationName || "Clair 라디오", "");
             }
-            const radioWikiKey = `${data.composer || ""}|${data.work || ""}|${data.performer || ""}|${data.orchestra || ""}|${data.raw || ""}`;
+            const radioWikiKey = `${data.composer || ""}|${data.work || ""}|${data.soloists || ""}|${data.conductor || ""}|${data.orchestra || ""}|${data.raw || ""}`;
             if (radioWikiKey !== lastRadioWikiKey) {
                 lastRadioWikiKey = radioWikiKey;
                 loadPlayingWikiInfo({
                     composer: data.composer || "",
                     work: data.work || "",
-                    performer: [data.soloists, data.conductor].filter(Boolean).join(", ") || data.performer || "",
+                    soloist: data.soloists || "",
+                    conductor: data.conductor || "",
+                    performer: (!data.soloists && !data.conductor) ? (data.performer || "") : "",
                     channel: data.orchestra || "",
-                    q: [data.raw, data.orchestra].filter(Boolean).join(" ")
+                    q: data.raw || ""
                 });
             }
         } else {
@@ -3215,22 +3218,34 @@ function renderArchiveProgramNote(track) {
     const q = [meta?.creator || track.channelTitle, track.title].filter(Boolean).join(" ").trim();
     state.currentLiveQuery = q.slice(0, 60);
     els.infoCardActions.hidden = !state.currentLiveQuery;
+
     const featured = FEATURED_ARCHIVE_ALBUMS.find((a) => a.identifier === track.albumId);
-    const composerHint = (featured && featured.group && featured.group !== "명곡 모음")
-        ? featured.group
-        : (meta?.creator || track.channelTitle || "");
-    const workHint = featured?.title || meta?.title || track.title || "";
+    const trackTitle = String(track.title || "").trim();
+    const albumTitle = String(meta?.title || featured?.title || "").trim();
+    const isBareMovementTrack = /^(?:(?:track|side|part|cd|disc)\s*\d+|\d{1,2}[.)]?|[ivx]{1,4}[.)]|\s)*(?:allegro|adagio|andante|presto|largo|larghetto|moderato|vivace|lento|scherzo|finale|rondo|menuet|minuet|intermezzo|variation|aria|act\s+[ivx\d]+|scene\s+[ivx\d]+)\b/i.test(trackTitle) && trackTitle.length < 48;
+    const isMultiComposerAlbum = !featured || featured.group === "명곡 모음" || /[·&/]|명곡\s*\d+|모음|명반\s*\(/.test(`${featured.title || ""} ${featured.creator || ""}`);
+    const isMultiWorkAlbum = isMultiComposerAlbum || Boolean(featured && /[·&~]|전집|명곡선|명곡집|음악집|대모음/.test(featured.title || ""));
+
+    const composerHint = (!isMultiComposerAlbum && featured?.group) ? featured.group : "";
+    const workHint = (!isBareMovementTrack && (isMultiWorkAlbum || trackTitle.length >= 12))
+        ? trackTitle
+        : (featured?.title || albumTitle || trackTitle);
+    const creditText = [featured?.creator, meta?.creator, track.channelTitle].filter(Boolean).join(" | ");
+    const queryHint = isMultiWorkAlbum && !isBareMovementTrack
+        ? `${trackTitle} ${composerHint}`.trim()
+        : `${featured?.title || ""} ${albumTitle} ${trackTitle}`.trim();
+
     loadPlayingWikiInfo({
         composer: composerHint,
         work: workHint,
-        performer: featured?.creator || meta?.creator || "",
-        channel: track.channelTitle || "",
-        q: `${featured?.title || ""} ${meta?.title || ""} ${track.title || ""}`.trim()
+        performer: creditText,
+        channel: creditText,
+        q: queryHint
     });
 }
 
-// === 재생 곡 한국어 위키백과 해설 카드 (작품 · 연주자 · 오케스트라 탭) ===
-const WIKI_CACHE_PREFIX = "clair_wiki_cache_v10:";
+// === 재생 곡 한국어 위키백과 해설 카드 (작품 · 작곡가 · 연주자 · 지휘자 · 오케스트라 탭) ===
+const WIKI_CACHE_PREFIX = "clair_wiki_cache_v11:";
 const WIKI_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 let wikiRequestSeq = 0;
 let lastRadioWikiKey = "";
@@ -3249,9 +3264,11 @@ function resetWikiCard() {
 }
 
 function getWikiBadgeMeta(section) {
-    if (section.kind === "performer") {
-        const role = section.role || "연주자";
-        return { badge: `🎻 ${role} 정보`, tab: `👤 ${role}`, kindAttr: "performer" };
+    if (section.kind === "conductor" || section.role === "지휘자") {
+        return { badge: "🪄 지휘자 정보", tab: "🪄 지휘자", kindAttr: "conductor" };
+    }
+    if (section.kind === "soloist" || section.kind === "performer") {
+        return { badge: "🎻 연주자 정보", tab: "🎻 연주자", kindAttr: "soloist" };
     }
     if (section.kind === "orchestra") {
         return { badge: "🎼 오케스트라", tab: "🎼 오케스트라", kindAttr: "orchestra" };
@@ -3539,10 +3556,19 @@ function renderWikiCardData(data) {
         return;
     }
     const sections = [];
+    const seenTitles = new Set();
+    const pushUnique = (sec) => {
+        if (!sec || !sec.summary) return;
+        const key = (sec.title || "").trim();
+        if (key && seenTitles.has(key)) return;
+        if (key) seenTitles.add(key);
+        sections.push(sec);
+    };
+
     if (data.primary && data.primary.summary) {
-        sections.push(data.primary);
+        pushUnique(data.primary);
     } else if (data.summary) {
-        sections.push({
+        pushUnique({
             kind: data.kind || "work",
             title: data.title,
             summary: data.summary,
@@ -3554,7 +3580,7 @@ function renderWikiCardData(data) {
     } else if (data.musicbrainz) {
         const mb = data.musicbrainz;
         const metaParts = [mb.type, mb.key, mb.disambiguation].filter(Boolean);
-        sections.push({
+        pushUnique({
             kind: "work",
             title: mb.title,
             summary: metaParts.length > 0 ? `MusicBrainz 작품 정보: ${metaParts.join(" · ")}` : "MusicBrainz에서 확인된 공식 클래식 작품입니다.",
@@ -3564,9 +3590,13 @@ function renderWikiCardData(data) {
             sourceUrl: mb.sourceUrl || ""
         });
     }
-    if (data.composer && data.composer.summary) sections.push(data.composer);
-    if (data.performer && data.performer.summary) sections.push(data.performer);
-    if (data.orchestra && data.orchestra.summary) sections.push(data.orchestra);
+    pushUnique(data.composer);
+    pushUnique(data.soloist);
+    pushUnique(data.conductor);
+    if (!data.soloist && !data.conductor) {
+        pushUnique(data.performer);
+    }
+    pushUnique(data.orchestra);
 
     if (sections.length === 0) {
         els.wikiCard.hidden = true;
@@ -3583,7 +3613,7 @@ function renderWikiCardData(data) {
                 btn.type = "button";
                 btn.role = "tab";
                 btn.className = `wiki-tab${idx === 0 ? " active" : ""}`;
-                btn.dataset.kind = sec.kind;
+                btn.dataset.kind = getWikiBadgeMeta(sec).kindAttr;
                 btn.textContent = getWikiBadgeMeta(sec).tab;
                 btn.addEventListener("click", () => {
                     els.wikiCardTabs.querySelectorAll(".wiki-tab").forEach((b) => b.classList.remove("active"));
@@ -3602,15 +3632,15 @@ function renderWikiCardData(data) {
     els.wikiCard.hidden = false;
 }
 
-async function loadPlayingWikiInfo({ q = "", composer = "", work = "", performer = "", channel = "" } = {}) {
+async function loadPlayingWikiInfo({ q = "", composer = "", work = "", soloist = "", conductor = "", performer = "", channel = "" } = {}) {
     if (!els.wikiCard) return;
-    const rawKey = `${composer}|${work}|${performer}|${channel}|${q}`.trim().toLowerCase();
-    if (!rawKey || rawKey === "||||") {
+    const rawKey = `${composer}|${work}|${soloist}|${conductor}|${performer}|${channel}|${q}`.trim().toLowerCase();
+    if (!rawKey || rawKey === "||||||") {
         resetWikiCard();
         return;
     }
     const seq = ++wikiRequestSeq;
-    const cacheKey = `${WIKI_CACHE_PREFIX}${rawKey.slice(0, 160)}`;
+    const cacheKey = `${WIKI_CACHE_PREFIX}${rawKey.slice(0, 180)}`;
     try {
         const cached = localStorage.getItem(cacheKey);
         if (cached) {
@@ -3626,8 +3656,10 @@ async function loadPlayingWikiInfo({ q = "", composer = "", work = "", performer
     if (q) params.set("q", q.slice(0, 140));
     if (composer) params.set("composer", composer.slice(0, 80));
     if (work) params.set("work", work.slice(0, 100));
+    if (soloist) params.set("soloist", soloist.slice(0, 80));
+    if (conductor) params.set("conductor", conductor.slice(0, 80));
     if (performer) params.set("performer", performer.slice(0, 80));
-    if (channel) params.set("channel", channel.slice(0, 80));
+    if (channel) params.set("channel", channel.slice(0, 100));
 
     try {
         const res = await fetch(`/api/wiki?${params.toString()}`);
