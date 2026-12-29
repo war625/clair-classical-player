@@ -7091,3 +7091,59 @@ body[data-source="learn"] .playlist-card {
         font-size: 12.5px;
     }
 }
+
+
+/* === v89: 모바일 하단 탭 활성 상태 뚜렷하게 강조 === */
+@media (max-width: 768px) {
+    .mobile-nav {
+        gap: 4px;
+    }
+
+    .mobile-nav-btn {
+        position: relative;
+        border: 1px solid transparent;
+        transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+    }
+
+    .mobile-nav-btn.active {
+        background: var(--accent-soft);
+        border-color: rgba(110, 31, 46, 0.28);
+        color: var(--accent);
+    }
+
+    .mobile-nav-btn.active::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 28px;
+        height: 3px;
+        border-radius: 0 0 999px 999px;
+        background: var(--accent);
+    }
+
+    .mobile-nav-btn.active .mnav-label {
+        font-weight: 800;
+    }
+
+    .mobile-nav-btn[data-mobile-tab="learn"].active {
+        background: rgba(91, 58, 99, 0.13);
+        border-color: rgba(91, 58, 99, 0.34);
+        color: #5b3a63;
+    }
+
+    .mobile-nav-btn[data-mobile-tab="learn"].active::before {
+        background: #5b3a63;
+    }
+
+    .mobile-nav-btn[data-mobile-tab="favorites"].active {
+        background: rgba(122, 83, 21, 0.13);
+        border-color: rgba(122, 83, 21, 0.32);
+        color: #7a5315;
+    }
+
+    .mobile-nav-btn[data-mobile-tab="favorites"].active::before {
+        background: #7a5315;
+    }
+}
