@@ -6836,3 +6836,121 @@ body[data-audio-mode="archive"] .audio-mode-badge {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
+
+
+/* === v84: 모바일 유튜브 탐색 + 연주목록 1화면 통합 === */
+.mobile-catalog-bar {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    /* 하단 내비 3탭 (탐색·목록 / 보관함 / 재생 중) */
+    .mobile-nav {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    /* YouTube 탐색 화면에서 연주 목록(.playlist-card)을 같은 화면에 바로 표시! */
+    body[data-mobile-view="browse"][data-source="youtube"] .stage-panel .playlist-card {
+        display: block;
+    }
+
+    /* 단, 최신 명연주 탭에서는 이미 인라인 목록이 있으므로 중복 숨김 */
+    body[data-mobile-view="browse"][data-source="youtube"][data-tab="latest"] .stage-panel .playlist-card {
+        display: none;
+    }
+
+    /* 초기 상태(아직 검색 전): 2열 콤팩트 카탈로그로 한눈에 많이 보기 */
+    body[data-mobile-view="browse"][data-source="youtube"]:not(.mobile-yt-compact) #catalogGrid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+    }
+
+    body[data-mobile-view="browse"][data-source="youtube"]:not(.mobile-yt-compact) #catalogGrid .artist-sig {
+        display: none;
+    }
+
+    /* 검색/선택 후: 카탈로그 펼치기·접기 바 표시 */
+    body[data-mobile-view="browse"][data-source="youtube"] .mobile-catalog-bar:not([hidden]) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 2px 0 6px;
+    }
+
+    .mobile-catalog-bar-label {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--text-muted);
+    }
+
+    .mobile-catalog-expand-btn {
+        border: 1px solid var(--border-strong);
+        background: var(--bg-elevated);
+        color: var(--accent);
+        border-radius: 999px;
+        padding: 4px 10px;
+        font-size: 11.5px;
+        font-weight: 800;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    /* 컴팩트 모드: 툴바 숨기고 아티스트를 가로 1줄 스와이프 스트립으로 압축! */
+    body.mobile-yt-compact[data-mobile-view="browse"][data-source="youtube"] .catalog-toolbar {
+        display: none;
+    }
+
+    body.mobile-yt-compact[data-mobile-view="browse"][data-source="youtube"] #catalogGrid {
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        gap: 6px;
+        padding-bottom: 4px;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+    }
+
+    body.mobile-yt-compact[data-mobile-view="browse"][data-source="youtube"] #catalogGrid::-webkit-scrollbar {
+        display: none;
+    }
+
+    body.mobile-yt-compact[data-mobile-view="browse"][data-source="youtube"] #catalogGrid .artist-card {
+        flex: 0 0 auto;
+        width: auto;
+        min-width: 0;
+        padding: 6px 11px;
+        border-radius: 999px;
+        flex-direction: row;
+        align-items: center;
+    }
+
+    body.mobile-yt-compact[data-mobile-view="browse"][data-source="youtube"] #catalogGrid .artist-card .monogram,
+    body.mobile-yt-compact[data-mobile-view="browse"][data-source="youtube"] #catalogGrid .artist-card .artist-name-en,
+    body.mobile-yt-compact[data-mobile-view="browse"][data-source="youtube"] #catalogGrid .artist-card .artist-sub,
+    body.mobile-yt-compact[data-mobile-view="browse"][data-source="youtube"] #catalogGrid .artist-card .artist-sig,
+    body.mobile-yt-compact[data-mobile-view="browse"][data-source="youtube"] #catalogGrid .artist-card .card-delete-btn,
+    body.mobile-yt-compact[data-mobile-view="browse"][data-source="youtube"] #catalogGrid .artist-card.selected::after {
+        display: none !important;
+    }
+
+    body.mobile-yt-compact[data-mobile-view="browse"][data-source="youtube"] #catalogGrid .artist-card .artist-name-ko {
+        font-size: 13px;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
+    body.mobile-yt-compact[data-mobile-view="browse"][data-source="youtube"] #catalogGrid .artist-card.selected {
+        background: var(--accent);
+        border-color: var(--accent);
+    }
+
+    body.mobile-yt-compact[data-mobile-view="browse"][data-source="youtube"] #catalogGrid .artist-card.selected .artist-name-ko {
+        color: var(--accent-contrast);
+    }
+
+    /* 통합 화면에서 플레이리스트 카드 상단 여백 최소화 */
+    body[data-mobile-view="browse"][data-source="youtube"] .workspace {
+        gap: 10px;
+    }
+}
