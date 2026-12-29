@@ -7147,3 +7147,39 @@ body[data-source="learn"] .playlist-card {
         background: #7a5315;
     }
 }
+
+
+/* === v90: 보관함(즐겨찾기·최근) 개별 삭제 버튼 === */
+.lib-item-card {
+    cursor: pointer;
+    text-align: left;
+}
+
+.lib-card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 7px;
+    padding-top: 7px;
+    border-top: 1px solid var(--border);
+}
+
+.btn-lib-delete {
+    border: 1px solid rgba(155, 28, 44, 0.34);
+    background: rgba(155, 28, 44, 0.06);
+    color: #9b1c2c;
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.btn-lib-delete:hover {
+    background: #9b1c2c;
+    color: #ffffff;
+    border-color: #9b1c2c;
+}

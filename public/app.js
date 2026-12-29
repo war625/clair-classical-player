@@ -2583,28 +2583,51 @@ function renderCatalog() {
 
         els.favoritesEmpty.hidden = true;
         list.forEach((item) => {
-            const card = document.createElement("button");
-            card.type = "button";
-            card.className = "artist-card";
+            const card = document.createElement("div");
+            card.className = "artist-card lib-item-card";
+            card.setAttribute("role", "button");
+            card.tabIndex = 0;
             const timeLabel = isHistory && item.playedAt ? formatRelativeTime(item.playedAt) : "";
             const srcPill = sourceMiniPillHtml(item.source || "youtube");
+            const footMeta = [escapeHtml(item.viewCountFormatted || ""), timeLabel ? `최근 재생: ${timeLabel}` : "눌러서 바로 재생"].filter(Boolean).join(" · ");
             card.innerHTML = `
                 <div class="card-head">
                     <div class="thumb-wrap" style="width:82px;">
                         <img src="${escapeAttr(item.thumbnailUrl)}" alt="">
                         ${item.durationFormatted ? `<span class="duration-pill">${escapeHtml(item.durationFormatted)}</span>` : ""}
                     </div>
-                    <div style="min-width:0;">
+                    <div style="min-width:0; flex:1;">
                         <div class="artist-name-ko" style="font-size:13.5px; white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${escapeHtml(item.title)}</div>
                         <div class="artist-sub" style="margin-top:3px;">${srcPill} ${escapeHtml(item.channelTitle)}</div>
                     </div>
                 </div>
-                <div class="artist-sig">${[escapeHtml(item.viewCountFormatted || ""), timeLabel ? `최근 재생: ${timeLabel}` : "클릭하여 바로 재생"].filter(Boolean).join(" · ")}</div>
+                <div class="lib-card-foot">
+                    <span class="artist-sig" style="margin:0; padding-left:0;">${footMeta}</span>
+                    <button type="button" class="btn-lib-delete" aria-label="${escapeAttr(item.title)} 삭제">삭제</button>
+                </div>
             `;
-            card.addEventListener("click", () => {
+            const openItem = () => {
                 const targetSource = item.source === "radio" || item.source === "archive" ? item.source : "youtube";
                 syncSourceSelection(targetSource);
                 playTrack(item, -1);
+            };
+            card.addEventListener("click", openItem);
+            card.addEventListener("keydown", (e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    openItem();
+                }
+            });
+            card.querySelector(".btn-lib-delete").addEventListener("click", (e) => {
+                e.stopPropagation();
+                if (isHistory) {
+                    state.history = state.history.filter((h) => h.videoId !== item.videoId);
+                    writeStorageJson(HISTORY_KEY, state.history);
+                    updateLibraryCounts();
+                    renderCatalog();
+                } else {
+                    toggleFavorite(item);
+                }
             });
             els.catalogGrid.appendChild(card);
         });
