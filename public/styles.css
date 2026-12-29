@@ -6984,3 +6984,104 @@ body[data-audio-mode="archive"] .audio-mode-badge {
         white-space: nowrap;
     }
 }
+
+
+/* === v86: 📚 배움 독립 상단 탭 & 모바일 하단 4탭 === */
+.source-switcher {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+body[data-source="learn"] .preset-strip,
+body[data-source="learn"] .filter-bar,
+body[data-source="learn"] .search-form,
+body[data-source="learn"] .category-tabs,
+body[data-source="learn"] .catalog-toolbar,
+body[data-source="learn"] .suggested-works,
+body[data-source="learn"] .playlist-card {
+    display: none !important;
+}
+
+/* 클래식 배움 — Deep Plum */
+.source-btn[data-source-btn="learn"]::before {
+    background: #5b3a63;
+}
+.source-btn[data-source-btn="learn"]:hover:not(.active) {
+    background: rgba(91, 58, 99, 0.08);
+    color: #4f2f57;
+}
+.source-btn[data-source-btn="learn"].active {
+    background: #5b3a63;
+    color: #ffffff;
+    box-shadow: 0 3px 10px rgba(20, 17, 14, 0.20), 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+.source-btn[data-source-btn="learn"].active::before {
+    background: #ffffff;
+}
+
+/* 내 보관함 — Warm Walnut Bronze */
+.source-btn[data-source-btn="library"]::before {
+    background: #7a5315;
+}
+.source-btn[data-source-btn="library"]:hover:not(.active) {
+    background: rgba(122, 83, 21, 0.08);
+    color: #63420e;
+}
+.source-btn[data-source-btn="library"].active {
+    background: #7a5315;
+    color: #ffffff;
+}
+.source-btn[data-source-btn="library"] .src-count {
+    background: rgba(122, 83, 21, 0.14);
+    color: #7a5315;
+}
+
+.learn-dict-btn {
+    margin-left: auto;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--accent);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 12.5px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.learn-dict-btn:hover {
+    background: var(--accent-soft);
+}
+
+@media (max-width: 768px) {
+    .mobile-nav {
+        grid-template-columns: repeat(4, 1fr);
+    }
+
+    body[data-mobile-view="learn"] .stage-panel .playlist-card,
+    body[data-mobile-view="learn"] .preset-strip,
+    body[data-mobile-view="learn"] .filter-bar,
+    body[data-mobile-view="learn"] .category-tabs,
+    body[data-mobile-view="learn"] .suggested-works,
+    body[data-mobile-view="learn"] .daily-banner,
+    body[data-mobile-view="learn"] .source-switcher {
+        display: none !important;
+    }
+
+    body[data-mobile-view="learn"] .catalog-panel {
+        display: block;
+    }
+
+    .source-switcher {
+        gap: 3px;
+        padding: 4px;
+    }
+
+    .source-btn {
+        padding: 8px 2px;
+        gap: 3px;
+    }
+
+    .src-text strong {
+        font-size: 11.5px;
+    }
+}

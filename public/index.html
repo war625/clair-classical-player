@@ -16,7 +16,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/styles.css?v=30">
+    <link rel="stylesheet" href="/styles.css?v=31">
 </head>
 <body data-mobile-view="browse" data-source="youtube">
 <div class="ambient-glow"></div>
@@ -76,11 +76,18 @@
             <small>무제한 MP3 · 백그라운드</small>
         </span>
     </button>
+    <button type="button" class="source-btn" data-source-btn="learn">
+        <span class="src-icon">📚</span>
+        <span class="src-text">
+            <strong><span class="src-label-full">클래식 배움</span><span class="src-label-short">배움</span></strong>
+            <small>입문 · 시대 · 퀴즈 · 정복</small>
+        </span>
+    </button>
     <button type="button" class="source-btn" data-source-btn="library">
         <span class="src-icon">♥</span>
         <span class="src-text">
             <strong><span class="src-label-full">내 보관함</span><span class="src-label-short">보관함</span> <span class="src-count" id="countFavorites">0</span></strong>
-            <small>즐겨찾기 · 최근 · 정복</small>
+            <small>즐겨찾기 · 최근 · 숨김</small>
         </span>
     </button>
 </nav>
@@ -161,17 +168,15 @@
             <button type="button" id="refreshLatestBtn" class="btn-ghost btn-xs">↻ 최신 갱신</button>
         </div>
 
-        <!-- 보관함 서브 탭: 즐겨찾기 / 최근 / 숨김 / 클래식 배움 허브 -->
+        <!-- 보관함 서브 탭: 즐겨찾기 / 최근 / 숨김 -->
         <div id="librarySubTabs" class="library-subtabs" hidden>
             <div class="segmented-control">
                 <button type="button" class="seg-btn active" data-library-tab="favorites">♥ 즐겨찾기 <span id="subCountFav">0</span></button>
                 <button type="button" class="seg-btn" data-library-tab="history">◷ 최근 <span id="subCountHistory">0</span></button>
                 <button type="button" class="seg-btn" data-library-tab="hidden">🚫 숨김 <span id="subCountHidden">0</span></button>
-                <button type="button" class="seg-btn" data-library-tab="checklist">📚 배움 <span id="subCountChecklist">0</span></button>
             </div>
             <button type="button" id="clearHistoryBtn" class="btn-ghost btn-xs" hidden>기록 비우기</button>
             <button type="button" id="clearHiddenBtn" class="btn-ghost btn-xs" hidden>전체 복원</button>
-            <button type="button" id="openGlossaryFromLibBtn" class="btn-ghost btn-xs" hidden>📚 용어 사전</button>
             <button type="button" id="syncStatusBtn" class="sync-status-btn" title="별명별 보관함 서버 동기화">👤 별명 설정</button>
         </div>
 
@@ -391,11 +396,15 @@
     </aside>
 </main>
 
-<!-- 모바일 전용 하단 탭 내비게이션 (3탭 통합: 탐색+목록 / 보관함 / 재생 중) -->
+<!-- 모바일 전용 하단 탭 내비게이션 (4탭: 탐색·목록 / 배움 / 보관함 / 재생 중) -->
 <nav class="mobile-nav" aria-label="모바일 메뉴">
     <button type="button" class="mobile-nav-btn active" data-mobile-tab="browse">
         <span class="mnav-icon">♪</span>
         <span class="mnav-label">탐색 · 목록</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-mobile-tab="learn">
+        <span class="mnav-icon">📚</span>
+        <span class="mnav-label">배움</span>
     </button>
     <button type="button" class="mobile-nav-btn" data-mobile-tab="favorites">
         <span class="mnav-icon">♥</span>
@@ -563,6 +572,6 @@
 
 <audio id="directAudio" preload="none"></audio>
 <script src="https://www.youtube.com/iframe_api"></script>
-<script type="module" src="/app.js?v=65"></script>
+<script type="module" src="/app.js?v=66"></script>
 </body>
 </html>

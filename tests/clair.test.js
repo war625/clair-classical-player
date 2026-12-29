@@ -260,13 +260,13 @@ test("studyData references valid radio/archive IDs and uses 연주자 wording", 
     }
 
     assert.equal(BEGINNER_ROADMAP.length, 3);
-    assert.ok(BEGINNER_FAQS.length >= 5);
-    assert.ok(TITLE_DECODER_EXAMPLES.length >= 3);
-    assert.ok(LEARN_QUIZ_QUESTIONS.length >= 8);
+    assert.ok(BEGINNER_FAQS.length >= 8);
+    assert.ok(TITLE_DECODER_EXAMPLES.length >= 5);
+    assert.ok(LEARN_QUIZ_QUESTIONS.length >= 15);
     assert.equal(HISTORY_ERAS.length, 5);
-    assert.equal(BASICS_CARDS.length, 6);
+    assert.equal(BASICS_CARDS.length, 8);
     assert.ok(ORCHESTRA_SECTIONS.length >= 10);
-    assert.equal(COMPOSER_LINEAGES.length, 3);
+    assert.equal(COMPOSER_LINEAGES.length, 4);
     for (const faq of BEGINNER_FAQS) {
         if (faq.listening?.archiveId) assert.ok(albumIds.has(faq.listening.archiveId), `Missing FAQ archive: ${faq.listening.archiveId}`);
     }

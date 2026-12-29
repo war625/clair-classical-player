@@ -10,7 +10,7 @@ import {
     ORCHESTRA_FAMILIES,
     ORCHESTRA_SECTIONS,
     COMPOSER_LINEAGES
-} from "../learnData.js?v=2";
+} from "../learnData.js?v=3";
 import { escapeHtml, escapeAttr } from "./utils.js?v=1";
 import { renderGlossaryHighlightedHtml } from "./glossary.js?v=1";
 
@@ -56,6 +56,14 @@ export function renderLearnHub(container, state, callbacks) {
         btn.addEventListener("click", () => callbacks.onChangeLearnTab(tab.id));
         nav.appendChild(btn);
     });
+    if (callbacks.onOpenGlossaryModal) {
+        const dictBtn = document.createElement("button");
+        dictBtn.type = "button";
+        dictBtn.className = "learn-dict-btn";
+        dictBtn.textContent = "📚 용어 사전";
+        dictBtn.addEventListener("click", () => callbacks.onOpenGlossaryModal());
+        nav.appendChild(dictBtn);
+    }
     container.appendChild(nav);
 
     const body = document.createElement("div");

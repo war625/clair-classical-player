@@ -32,7 +32,7 @@ import {
     restoreSyncPatchSnapshot,
     postSyncPatch
 } from "./modules/sync.js?v=1";
-import { renderLearnHub } from "./modules/learn.js?v=2";
+import { renderLearnHub } from "./modules/learn.js?v=3";
 
 const PRESETS = [
     { label: "베토벤 × 카라얀 × 베를린 필", composer: "beethoven", orchestra: "berlin-phil", conductor: "karajan", q: "Symphony 9" },
@@ -973,7 +973,7 @@ function getLearnTabLabel(tabId) {
 
 function updateLearnBackBar() {
     if (!els.learnBackBar) return;
-    const isInsideLearn = state.activeTab === "FAVORITES" && state.libraryTab === "checklist" && (!isMobileViewport() || state.mobileView === "favorites");
+    const isInsideLearn = state.activeTab === "LEARN" && (!isMobileViewport() || state.mobileView === "learn");
     if (isInsideLearn || !state.returnToLearn) {
         els.learnBackBar.hidden = true;
         return;
@@ -984,7 +984,7 @@ function updateLearnBackBar() {
 
 function rememberReturnToLearn() {
     state.returnToLearn = {
-        learnTab: state.learnTab || "history",
+        learnTab: state.learnTab || "start",
         selectedOrchSectionId: state.selectedOrchSectionId || "violin1",
         label: getLearnTabLabel(state.learnTab)
     };
@@ -998,22 +998,12 @@ function returnToLearnHub() {
         state.learnTab = target.learnTab;
         state.selectedOrchSectionId = target.selectedOrchSectionId;
     }
-    state.libraryTab = "checklist";
-    document.querySelectorAll(".seg-btn").forEach((b) => {
-        b.classList.toggle("active", b.dataset.libraryTab === "checklist");
-    });
-    syncSourceSelection("library");
-    state.activeTab = "FAVORITES";
-    if (isMobileViewport()) {
-        setMobileView("favorites");
-    } else {
-        renderCatalog();
-    }
+    setSource("learn");
     updateLearnBackBar();
 }
 
 function syncSourceSelection(source) {
-    const target = ["youtube", "radio", "archive", "library"].includes(source) ? source : "youtube";
+    const target = ["youtube", "radio", "archive", "learn", "library"].includes(source) ? source : "youtube";
     state.activeSource = target;
     document.body.dataset.source = target;
     updateApplyComboButton();
@@ -1025,8 +1015,18 @@ function syncSourceSelection(source) {
 function setSource(source) {
     syncSourceSelection(source);
 
+    if (source === "learn") {
+        state.activeTab = "LEARN";
+        renderCatalog();
+        if (isMobileViewport() && state.mobileView !== "learn") {
+            setMobileView("learn");
+        }
+        return;
+    }
+
     if (source === "library") {
         state.activeTab = "FAVORITES";
+        if (state.libraryTab === "checklist") state.libraryTab = "favorites";
         renderCatalog();
         if (isMobileViewport() && state.mobileView !== "favorites") {
             setMobileView("favorites");
@@ -1134,17 +1134,22 @@ function setMobileView(view) {
     });
     updateLearnBackBar();
 
-    if (normalized === "favorites") {
+    if (normalized === "learn") {
+        syncSourceSelection("learn");
+        state.activeTab = "LEARN";
+        renderCatalog();
+    } else if (normalized === "favorites") {
         syncSourceSelection("library");
         state.activeTab = "FAVORITES";
+        if (state.libraryTab === "checklist") state.libraryTab = "favorites";
         renderCatalog();
     } else if (normalized === "browse") {
         if (state.activeSource === "radio") {
             state.activeTab = "RADIO";
         } else if (state.activeSource === "archive") {
             state.activeTab = "ARCHIVE";
-        } else if (state.activeTab === "FAVORITES") {
-            if (state.activeSource === "library") syncSourceSelection("youtube");
+        } else if (state.activeTab === "FAVORITES" || state.activeTab === "LEARN") {
+            if (state.activeSource === "library" || state.activeSource === "learn") syncSourceSelection("youtube");
             state.activeTab = state.lastBrowseTab || "COMPOSER";
             document.querySelectorAll(".tab-btn").forEach((b) => {
                 b.classList.toggle("active", b.dataset.tab === state.activeTab);
@@ -2454,10 +2459,11 @@ function renderCatalog() {
     els.catalogGrid.innerHTML = "";
     const isLatest = state.activeTab === "LATEST";
     const isFavorites = state.activeTab === "FAVORITES";
+    const isLearn = state.activeTab === "LEARN";
     const isRadio = state.activeTab === "RADIO";
     const isArchive = state.activeTab === "ARCHIVE";
 
-    els.catalogToolbar.hidden = isLatest || isFavorites || isRadio || isArchive;
+    els.catalogToolbar.hidden = isLatest || isFavorites || isLearn || isRadio || isArchive;
     els.latestChannelBar.hidden = !isLatest;
     els.latestFeedInline.hidden = !isLatest;
     els.librarySubTabs.hidden = !isFavorites;
@@ -2468,54 +2474,63 @@ function renderCatalog() {
     if (isLatest || isRadio || isArchive) {
         els.suggestedWorksBar.hidden = true;
         els.favoritesEmpty.hidden = true;
+        updateLearnBackBar();
+        updateMobileYouTubeCompact();
         if (isRadio) renderRadioGrid();
         return;
     }
 
-    els.catalogGrid.classList.toggle("is-checklist", isFavorites && state.libraryTab === "checklist");
+    els.catalogGrid.classList.toggle("is-checklist", isLearn);
+    if (isLearn) {
+        els.suggestedWorksBar.hidden = true;
+        els.favoritesEmpty.hidden = true;
+        updateLearnBackBar();
+        updateMobileYouTubeCompact();
+        renderLearnHub(els.catalogGrid, state, {
+            onChangeLearnTab: (tabId) => {
+                state.learnTab = tabId;
+                renderCatalog();
+            },
+            onSelectOrchSection: (secId) => {
+                state.selectedOrchSectionId = secId;
+                renderCatalog();
+            },
+            onOpenGlossaryTerm: (term) => {
+                state.glossaryCategory = "전체";
+                if (els.glossarySearchInput) els.glossarySearchInput.value = term;
+                openGlossaryModal();
+            },
+            onOpenGlossaryModal: () => {
+                state.glossaryCategory = "전체";
+                if (els.glossarySearchInput) els.glossarySearchInput.value = "";
+                openGlossaryModal();
+            },
+            onPlayArchive: (archiveId) => {
+                const album = FEATURED_ARCHIVE_ALBUMS.find((a) => a.identifier === archiveId);
+                if (!album) return;
+                rememberReturnToLearn();
+                setSource("archive");
+                updateLearnBackBar();
+                fetchArchiveTracks(album);
+            },
+            onPlaySearch: ({ composer, q }) => {
+                rememberReturnToLearn();
+                playChecklistItem({ composer: composer || "", q: q || "", title: q || "" });
+                updateLearnBackBar();
+            },
+            renderChecklist: (target) => renderStudyChecklist(target)
+        });
+        return;
+    }
+
     if (isFavorites) {
         els.suggestedWorksBar.hidden = true;
         const isHistory = state.libraryTab === "history";
         const isHidden = state.libraryTab === "hidden";
-        const isChecklist = state.libraryTab === "checklist";
         els.clearHistoryBtn.hidden = !isHistory || state.history.length === 0;
         els.clearHiddenBtn.hidden = !isHidden || state.hiddenVideos.length === 0;
-    if (els.openGlossaryFromLibBtn) els.openGlossaryFromLibBtn.hidden = !isChecklist;
-    updateLearnBackBar();
-
-        if (isChecklist) {
-            els.favoritesEmpty.hidden = true;
-            renderLearnHub(els.catalogGrid, state, {
-                onChangeLearnTab: (tabId) => {
-                    state.learnTab = tabId;
-                    renderCatalog();
-                },
-                onSelectOrchSection: (secId) => {
-                    state.selectedOrchSectionId = secId;
-                    renderCatalog();
-                },
-                onOpenGlossaryTerm: (term) => {
-                    state.glossaryCategory = "전체";
-                    if (els.glossarySearchInput) els.glossarySearchInput.value = term;
-                    openGlossaryModal();
-                },
-                onPlayArchive: (archiveId) => {
-                    const album = FEATURED_ARCHIVE_ALBUMS.find((a) => a.identifier === archiveId);
-                    if (!album) return;
-                    rememberReturnToLearn();
-                    setSource("archive");
-                    updateLearnBackBar();
-                    fetchArchiveTracks(album);
-                },
-                onPlaySearch: ({ composer, q }) => {
-                    rememberReturnToLearn();
-                    playChecklistItem({ composer: composer || "", q: q || "", title: q || "" });
-                    updateLearnBackBar();
-                },
-                renderChecklist: (target) => renderStudyChecklist(target)
-            });
-            return;
-        }
+        updateLearnBackBar();
+        updateMobileYouTubeCompact();
 
         if (isHidden) {
             if (state.hiddenVideos.length === 0) {
@@ -3427,14 +3442,14 @@ function toggleChecklistItem(itemId) {
             pushSyncPatch({ checklist: [itemId] }, snap);
         }
         updateLibraryCounts();
-        if (state.activeTab === "FAVORITES" && state.libraryTab === "checklist") {
+        if (state.activeTab === "LEARN") {
             renderCatalog();
         }
     });
 }
 
 function playChecklistItem(item) {
-    if (state.activeTab === "FAVORITES" && state.libraryTab === "checklist") {
+    if (state.activeTab === "LEARN") {
         rememberReturnToLearn();
     }
     if (item.archiveId) {
