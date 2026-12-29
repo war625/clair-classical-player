@@ -115,6 +115,7 @@ test("wiki entity detection resolves canonical titles and blocks false matches",
     assert.equal(detectOrchestra("KBS 교향악단")?.wiki, "KBS교향악단");
 
     assert.equal(isValidMusicWikiExtract({ title: "조성진", extract: "조성진은 다음을 가리킨다." }, "performer"), false);
+    assert.equal(isValidMusicWikiExtract({ title: "피아노", extract: "피아노는 건반 악기이다." }, "work"), false);
     assert.equal(isValidMusicWikiExtract({ title: "조성진 (피아니스트)", extract: "대한민국의 피아니스트이다." }, "performer"), true);
     assert.equal(isValidMusicWikiExtract({ title: "체코 필하모니 관현악단", extract: "체코의 대표적인 관현악단이다." }, "orchestra"), true);
 });

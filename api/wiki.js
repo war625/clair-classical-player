@@ -491,33 +491,33 @@ const CANONICAL_WORK_MAP = [
 ];
 
 const WORK_MAP = [
-    [/piano concerto/i, "피아노 협주곡"],
-    [/violin concerto/i, "바이올린 협주곡"],
-    [/cello concerto/i, "첼로 협주곡"],
-    [/viola concerto/i, "비올라 협주곡"],
-    [/clarinet concerto/i, "클라리넷 협주곡"],
-    [/oboe concerto/i, "오보에 협주곡"],
-    [/bassoon concerto/i, "바순 협주곡"],
-    [/horn concerto/i, "호른 협주곡"],
-    [/trumpet concerto/i, "트럼펫 협주곡"],
-    [/flute concerto/i, "플루트 협주곡"],
+    [/piano concerto|pianoconcert|klavierkonzert|concerto pour piano/i, "피아노 협주곡"],
+    [/violin concerto|vioolconcert|violinkonzert|concerto pour violon/i, "바이올린 협주곡"],
+    [/cello concerto|celloconcert|cellokonzert|concerto pour violoncelle/i, "첼로 협주곡"],
+    [/viola concerto|altvioolconcert|bratschenkonzert/i, "비올라 협주곡"],
+    [/clarinet concerto|klarinetconcert|klarinettenkonzert/i, "클라리넷 협주곡"],
+    [/oboe concerto|hoboconcert|oboenkonzert/i, "오보에 협주곡"],
+    [/bassoon concerto|fagotconcert|fagottkonzert/i, "바순 협주곡"],
+    [/horn concerto|hoornconcert|hornkonzert/i, "호른 협주곡"],
+    [/trumpet concerto|trompetconcert|trompetenkonzert/i, "트럼펫 협주곡"],
+    [/flute concerto|fluitconcert|fl[oö]tenkonzert/i, "플루트 협주곡"],
     [/harp concerto/i, "하프 협주곡"],
     [/guitar concerto/i, "기타 협주곡"],
     [/organ concerto/i, "오르간 협주곡"],
     [/concerto grosso/i, "합주 협주곡"],
-    [/concerto/i, "협주곡"],
-    [/symphony|symphonie|sinfonie/i, "교향곡"],
-    [/piano sonata/i, "피아노 소나타"],
-    [/violin sonata/i, "바이올린 소나타"],
-    [/cello sonata/i, "첼로 소나타"],
-    [/flute sonata/i, "플루트 소나타"],
-    [/clarinet sonata/i, "클라리넷 소나타"],
-    [/sonata/i, "소나타"],
-    [/string quartet/i, "현악 사중주"],
-    [/string quintet/i, "현악 오중주"],
-    [/piano quartet/i, "피아노 사중주"],
-    [/piano quintet/i, "피아노 오중주"],
-    [/piano trio/i, "피아노 삼중주"],
+    [/concerto|concert|konzert/i, "협주곡"],
+    [/symphony|symphonie|sinfonie|symfonie/i, "교향곡"],
+    [/piano sonata|pianosonate|klaviersonate/i, "피아노 소나타"],
+    [/violin sonata|vioolsonate|violinsonate/i, "바이올린 소나타"],
+    [/cello sonata|cellosonate|cellosonate/i, "첼로 소나타"],
+    [/flute sonata|fluitsonate|fl[oö]tensonate/i, "플루트 소나타"],
+    [/clarinet sonata|klarinetsonate|klarinettensonate/i, "클라리넷 소나타"],
+    [/sonata|sonate/i, "소나타"],
+    [/string quartet|strijkkwartet|streichquartett|quatuor [àa] cordes/i, "현악 사중주"],
+    [/string quintet|strijkkwintet|streichquintett/i, "현악 오중주"],
+    [/piano quartet|pianokwartet|klavierquartett|quatuor avec piano/i, "피아노 사중주"],
+    [/piano quintet|pianokwintet|klavierquintett/i, "피아노 오중주"],
+    [/piano trio|pianotrio|klaviertrio/i, "피아노 삼중주"],
     [/cello suite/i, "무반주 첼로 모음곡"],
     [/requiem/i, "레퀴엠"],
     [/nocturne/i, "야상곡"],
@@ -882,11 +882,20 @@ const EXTRA_ORCHESTRAS = [
     { re: /nbc symphony|nbc 교향악단/i, wiki: "NBC 교향악단" }
 ];
 
+const BARE_INSTRUMENT_TITLES = new Set([
+    "피아노", "바이올린", "첼로", "비올라", "콘트라베이스", "플루트", "클라리넷",
+    "오보에", "바순", "호른", "트럼펫", "트롬본", "튜바", "하프", "오르간", "기타",
+    "하프시코드", "팀파니", "오케스트라", "관현악단", "교향악단"
+]);
+
 export function isValidMusicWikiExtract(raw, kind) {
     if (!raw || !raw.extract) return false;
-    const title = String(raw.title || "");
+    const title = String(raw.title || "").trim();
     const extract = String(raw.extract || "");
     if (/동음이의/.test(title) || /가리킨다|가리킬 수 있다|다음과 같은 뜻/.test(extract)) {
+        return false;
+    }
+    if (kind === "work" && BARE_INSTRUMENT_TITLES.has(title)) {
         return false;
     }
     if (kind === "orchestra") {
