@@ -7072,16 +7072,22 @@ body[data-source="learn"] .playlist-card {
     }
 
     .source-switcher {
-        gap: 3px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 4px;
         padding: 4px;
     }
 
+    .source-btn[data-source-btn="learn"],
+    .source-btn[data-source-btn="library"] {
+        display: none !important;
+    }
+
     .source-btn {
-        padding: 8px 2px;
-        gap: 3px;
+        padding: 9px 4px;
+        gap: 5px;
     }
 
     .src-text strong {
-        font-size: 11.5px;
+        font-size: 12.5px;
     }
 }
