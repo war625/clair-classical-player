@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { extractYouTubeChapters, formatChapterTime } from "../api/_chapters.js";
 import { extractYouTubeCredits } from "../api/_credits.js";
 import { splitClassicalTitle } from "../api/nowplaying.js";
-import { cleanComposerYears, cleanForeignWorkTitle } from "../api/_enWiki.js";
+import { cleanComposerYears, cleanForeignWorkTitle, isClassicalEnCandidate } from "../api/_enWiki.js";
 import { buildMusicBrainzQuery, formatMusicBrainzWork, lookupMusicBrainzWork } from "../api/_musicbrainz.js";
 import {
     detectComposer,
@@ -173,11 +173,19 @@ test("sync snapshot rollback restores state cleanly on failed push", async () =>
     assert.deepEqual(state.checklist, ["beet-3"]);
 });
 
-test("enWiki cleaners strip Venice birth-death years and Italian instrumentation", () => {
+test("enWiki cleaners strip Venice birth-death years and reject tangential work hits", () => {
     assert.equal(cleanComposerYears("Ferdinando Carulli (1770-1841)"), "Ferdinando Carulli");
     assert.equal(
         cleanForeignWorkTitle("'Trois divertissements' per chitarra in mi maggiore op.223"),
         "Trois divertissements"
+    );
+    assert.equal(
+        isClassicalEnCandidate({ title: "Jean-Maurice Mourat", snippet: "edited Carulli Trois divertissements" }, "Ferdinando Carulli", "Trois divertissements", "work"),
+        false
+    );
+    assert.equal(
+        isClassicalEnCandidate({ title: "Ferdinando Carulli", snippet: "Italian composer and guitarist" }, "Ferdinando Carulli", "Trois divertissements", "composer"),
+        true
     );
 });
 

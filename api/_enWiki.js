@@ -76,10 +76,27 @@ export async function enWikiFullIntro(title) {
     };
 }
 
-function isClassicalEnCandidate(hit, composerName = "") {
-    const text = `${hit?.title || ""} ${String(hit?.snippet || "").replace(/<[^>]+>/g, "")}`.toLowerCase();
-    if (/\blist of compositions\b|\bdisambiguation\b|\balbum\b|\bfilm\b|\bvideo game\b/i.test(hit?.title || "")) {
+export function isClassicalEnCandidate(hit, composerName = "", workTitle = "", kind = "work") {
+    const titleStr = String(hit?.title || "");
+    const titleLower = titleStr.toLowerCase();
+    const text = `${titleStr} ${String(hit?.snippet || "").replace(/<[^>]+>/g, "")}`.toLowerCase();
+    if (/\blist of compositions\b|\bdisambiguation\b|\balbum\b|\bfilm\b|\bvideo game\b/i.test(titleStr)) {
         return false;
+    }
+    if (kind === "work" && workTitle) {
+        const words = cleanForeignWorkTitle(workTitle)
+            .toLowerCase()
+            .split(/\s+/)
+            .filter((w) => w.length >= 4 && !/^(?:with|from|that|this|into|over|under|pour|avec|dans|della|degli|alla|dalla)$/.test(w));
+        if (words.length > 0 && !words.some((w) => titleLower.includes(w))) {
+            return false;
+        }
+    }
+    if (kind === "composer" && composerName) {
+        const last = composerName.trim().split(/\s+/).slice(-1)[0]?.toLowerCase() || "";
+        if (last.length >= 4 && !titleLower.includes(last)) {
+            return false;
+        }
     }
     const lastComposer = composerName.trim().split(/\s+/).slice(-1)[0]?.toLowerCase() || "";
     const hasMusicWord = /(composer|symphony|concerto|sonata|opera|quartet|quintet|prelude|nocturne|etude|ballet|oratorio|cantata|mass|requiem|overture|guitarist|pianist|violinist|cellist|conductor|orchestra|classical music|work by|composition|divertiment|serenade|suite|variations|rhapsody|ballade|waltz)/i.test(text);
@@ -113,17 +130,10 @@ export async function resolveViaEnglishWiki({ rawComposer = "", rawWork = "", ra
 
     for (const item of queries.slice(0, 3)) {
         const hits = await enWikiSearch(item.q, 3);
-        const filtered = hits.filter((h) => isClassicalEnCandidate(h, composer));
+        const filtered = hits.filter((h) => isClassicalEnCandidate(h, composer, cleanWork || rawQuery, item.kind));
         if (!filtered.length) continue;
 
         const top = filtered[0];
-        // For composer queries, ensure the title reasonably matches the composer surname
-        if (item.kind === "composer" && composer) {
-            const last = composer.split(/\s+/).slice(-1)[0].toLowerCase();
-            if (last.length >= 4 && !String(top.title || "").toLowerCase().includes(last)) {
-                continue;
-            }
-        }
 
         const koTitle = await enWikiLanglinkToKo(top.title);
         if (koTitle) {
