@@ -127,6 +127,7 @@ const state = {
     openCourseId: STUDY_COURSES[0]?.id || "beethoven-sym",
     learnTab: "history", // "history" | "basics" | "orchestra" | "lineage" | "checklist"
     selectedOrchSectionId: "violin1",
+    returnToLearn: null, // { learnTab, selectedOrchSectionId, label }
     glossaryCategory: "전체",
     syncConfigured: false,
     syncStatus: "checking", // "checking" | "unconfigured" | "profile-needed" | "synced" | "error"
@@ -211,6 +212,9 @@ const els = {
     glossaryWikiResult: document.getElementById("glossaryWikiResult"),
     chaptersCard: document.getElementById("chaptersCard"),
     chaptersList: document.getElementById("chaptersList"),
+    learnBackBar: document.getElementById("learnBackBar"),
+    learnBackBtn: document.getElementById("learnBackBtn"),
+    learnBackDismissBtn: document.getElementById("learnBackDismissBtn"),
     workspace: document.querySelector(".workspace"),
     workspaceSplitter: document.getElementById("workspaceSplitter"),
     playerExpandBtn: document.getElementById("playerExpandBtn"),
@@ -552,6 +556,16 @@ function bindEvents() {
             const termBtn = e.target.closest(".glossary-term");
             if (!termBtn) return;
             showGlossaryPopover(termBtn.dataset.term || "");
+        });
+    }
+
+    if (els.learnBackBtn) {
+        els.learnBackBtn.addEventListener("click", returnToLearnHub);
+    }
+    if (els.learnBackDismissBtn) {
+        els.learnBackDismissBtn.addEventListener("click", () => {
+            state.returnToLearn = null;
+            updateLearnBackBar();
         });
     }
 
@@ -911,6 +925,58 @@ function bindEvents() {
     });
 }
 
+function getLearnTabLabel(tabId) {
+    const map = {
+        history: "역사",
+        basics: "기초",
+        orchestra: "악기 배치",
+        lineage: "계보도",
+        checklist: "명곡 정복"
+    };
+    return map[tabId] || "배움";
+}
+
+function updateLearnBackBar() {
+    if (!els.learnBackBar) return;
+    const isInsideLearn = state.activeTab === "FAVORITES" && state.libraryTab === "checklist" && (!isMobileViewport() || state.mobileView === "favorites");
+    if (isInsideLearn || !state.returnToLearn) {
+        els.learnBackBar.hidden = true;
+        return;
+    }
+    els.learnBackBtn.textContent = `← 배움 · ${state.returnToLearn.label}(으)로 돌아가기`;
+    els.learnBackBar.hidden = false;
+}
+
+function rememberReturnToLearn() {
+    state.returnToLearn = {
+        learnTab: state.learnTab || "history",
+        selectedOrchSectionId: state.selectedOrchSectionId || "violin1",
+        label: getLearnTabLabel(state.learnTab)
+    };
+    updateLearnBackBar();
+}
+
+function returnToLearnHub() {
+    const target = state.returnToLearn;
+    state.returnToLearn = null;
+    if (target) {
+        state.learnTab = target.learnTab;
+        state.selectedOrchSectionId = target.selectedOrchSectionId;
+    }
+    state.libraryTab = "checklist";
+    document.querySelectorAll(".seg-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.libraryTab === "checklist");
+    });
+    syncSourceSelection("library");
+    state.activeTab = "FAVORITES";
+    if (isMobileViewport()) {
+        setMobileView("favorites");
+    } else {
+        renderCatalog();
+    }
+    updateLearnBackBar();
+}
+
 function syncSourceSelection(source) {
     const target = ["youtube", "radio", "archive", "library"].includes(source) ? source : "youtube";
     state.activeSource = target;
@@ -992,6 +1058,7 @@ function setMobileView(view) {
     document.querySelectorAll(".mobile-nav-btn").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.mobileTab === view);
     });
+    updateLearnBackBar();
 
     if (view === "favorites") {
         syncSourceSelection("library");
@@ -1421,6 +1488,16 @@ function clearLocalProfile(toastMsg = "") {
 
 function updateSyncStatusUI() {
     const label = state.profileName ? `👤 ${state.profileName}` : "👤 별명 설정";
+    if (els.learnBackBtn) {
+        els.learnBackBtn.addEventListener("click", returnToLearnHub);
+    }
+    if (els.learnBackDismissBtn) {
+        els.learnBackDismissBtn.addEventListener("click", () => {
+            state.returnToLearn = null;
+            updateLearnBackBar();
+        });
+    }
+
     if (els.topbarProfileBtn) {
         els.topbarProfileBtn.textContent = label;
         els.topbarProfileBtn.classList.toggle("is-active", Boolean(state.profileName && state.syncStatus === "synced"));
@@ -2304,7 +2381,8 @@ function renderCatalog() {
         const isChecklist = state.libraryTab === "checklist";
         els.clearHistoryBtn.hidden = !isHistory || state.history.length === 0;
         els.clearHiddenBtn.hidden = !isHidden || state.hiddenVideos.length === 0;
-        if (els.openGlossaryFromLibBtn) els.openGlossaryFromLibBtn.hidden = !isChecklist;
+    if (els.openGlossaryFromLibBtn) els.openGlossaryFromLibBtn.hidden = !isChecklist;
+    updateLearnBackBar();
 
         if (isChecklist) {
             els.favoritesEmpty.hidden = true;
@@ -2325,11 +2403,15 @@ function renderCatalog() {
                 onPlayArchive: (archiveId) => {
                     const album = FEATURED_ARCHIVE_ALBUMS.find((a) => a.identifier === archiveId);
                     if (!album) return;
+                    rememberReturnToLearn();
                     setSource("archive");
+                    updateLearnBackBar();
                     fetchArchiveTracks(album);
                 },
                 onPlaySearch: ({ composer, q }) => {
+                    rememberReturnToLearn();
                     playChecklistItem({ composer: composer || "", q: q || "", title: q || "" });
+                    updateLearnBackBar();
                 },
                 renderChecklist: (target) => renderStudyChecklist(target)
             });
@@ -3200,10 +3282,14 @@ function toggleChecklistItem(itemId) {
 }
 
 function playChecklistItem(item) {
+    if (state.activeTab === "FAVORITES" && state.libraryTab === "checklist") {
+        rememberReturnToLearn();
+    }
     if (item.archiveId) {
         const album = FEATURED_ARCHIVE_ALBUMS.find((a) => a.identifier === item.archiveId);
         if (album) {
             setSource("archive");
+            updateLearnBackBar();
             fetchArchiveTracks(album);
             return;
         }
@@ -3221,6 +3307,7 @@ function playChecklistItem(item) {
     renderSelectedChips();
     fetchTracks(false);
     if (isMobileViewport()) setMobileView("tracks");
+    updateLearnBackBar();
 }
 
 function renderStudyChecklist(targetEl = els.catalogGrid) {

@@ -6200,3 +6200,67 @@ body[data-audio-mode="archive"] .audio-mode-badge {
         max-width: none;
     }
 }
+
+/* === ← 배움으로 돌아가기 바 === */
+.learn-back-bar {
+    max-width: 1360px;
+    width: calc(100% - 40px);
+    margin: 4px auto 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px 6px 10px;
+    border-radius: 12px;
+    background: rgba(91, 58, 99, 0.1);
+    border: 1px solid rgba(91, 58, 99, 0.3);
+}
+
+.learn-back-bar[hidden] {
+    display: none !important;
+}
+
+.learn-back-btn {
+    border: none;
+    background: #5b3a63;
+    color: #ffffff;
+    border-radius: 999px;
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.learn-back-btn:hover {
+    background: #492d50;
+}
+
+.learn-back-dismiss {
+    border: none;
+    background: transparent;
+    color: #5b3a63;
+    font-size: 20px;
+    line-height: 1;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.learn-back-dismiss:hover {
+    background: rgba(91, 58, 99, 0.12);
+}
+
+@media (max-width: 768px) {
+    .learn-back-bar {
+        width: calc(100% - 24px);
+        margin: 4px auto 6px;
+    }
+
+    .learn-back-btn {
+        font-size: 12.5px;
+        padding: 7px 12px;
+    }
+}
