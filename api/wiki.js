@@ -902,6 +902,37 @@ export default async function handler(req, res) {
     res.setHeader("Access-Control-Allow-Origin", "*");
     if (req.method === "OPTIONS") return res.status(204).end();
 
+    // 하이브리드 클래식 용어 사전 모드: GET /api/wiki?mode=glossary&term=...
+    if (String(req.query?.mode || "") === "glossary") {
+        const term = String(req.query?.term || "").trim().slice(0, 48);
+        if (!term) {
+            return res.status(400).json({ found: false, error: "용어를 입력해 주세요." });
+        }
+        try {
+            let entry = await wikiFullIntro(term);
+            if (!entry) {
+                const hits = await wikiSearch(`${term} 음악`);
+                if (hits.length > 0) {
+                    entry = await wikiFullIntro(hits[0].title);
+                }
+            }
+            if (!entry || !entry.extract) {
+                return res.status(200).json({ found: false, term });
+            }
+            const { summary } = splitSummaryAndFull(entry.extract, 190, 420);
+            res.setHeader("Cache-Control", "s-maxage=604800, stale-while-revalidate=86400");
+            return res.status(200).json({
+                found: true,
+                term,
+                title: entry.title,
+                summary,
+                sourceUrl: entry.sourceUrl || ""
+            });
+        } catch (err) {
+            return res.status(502).json({ found: false, error: err?.message || "위키백과 조회 실패" });
+        }
+    }
+
     const rawQ = String(req.query?.q || "").trim();
     const rawComposer = String(req.query?.composer || "").trim();
     const rawWork = String(req.query?.work || "").trim();

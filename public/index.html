@@ -16,8 +16,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/styles.css?v=21">
-    <link rel="stylesheet" href="/theme-redesign.css?v=48">
+    <link rel="stylesheet" href="/styles.css?v=22">
 </head>
 <body data-mobile-view="browse" data-source="youtube">
 <div class="ambient-glow"></div>
@@ -297,6 +296,14 @@
                     </div>
                 </div>
 
+                <!-- YouTube 악장 챕터 바로 이동 (설명란 자동 파싱 · 할당량 0) -->
+                <div id="chaptersCard" class="chapters-card" hidden>
+                    <div class="chapters-head">
+                        <span class="chapters-label">🎼 악장 · 구간 이동</span>
+                    </div>
+                    <div id="chaptersList" class="chapters-list"></div>
+                </div>
+
                 <!-- 재생 곡 한국어 위키백과 작품·연주자·오케스트라 해설 카드 -->
                 <div id="wikiCard" class="wiki-card" hidden>
                     <div class="wiki-card-head">
@@ -533,8 +540,9 @@
             <button type="button" class="sheet-close" data-close-modal="glossaryModal" aria-label="닫기">×</button>
         </div>
         <div class="sheet-body">
-            <input id="glossarySearchInput" type="search" class="glossary-search-input" placeholder="용어 검색 (예: 소나타, 카덴차, 아다지오)" autocomplete="off">
+            <input id="glossarySearchInput" type="search" class="glossary-search-input" placeholder="용어 검색 (사전에 없으면 위키백과에서 바로 찾습니다)" autocomplete="off">
             <div id="glossaryCatChips" class="latest-channel-chips glossary-cat-chips"></div>
+            <div id="glossaryWikiResult" class="glossary-wiki-result" hidden></div>
             <div id="glossaryList" class="glossary-list"></div>
         </div>
     </div>
@@ -548,6 +556,6 @@
 
 <audio id="directAudio" preload="none"></audio>
 <script src="https://www.youtube.com/iframe_api"></script>
-<script type="module" src="/app.js?v=53"></script>
+<script type="module" src="/app.js?v=54"></script>
 </body>
 </html>

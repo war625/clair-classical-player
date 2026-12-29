@@ -1,4 +1,5 @@
 import { extractYouTubeCredits } from "./_credits.js";
+import { extractYouTubeChapters } from "./_chapters.js";
 
 const YOUTUBE_BASE = "https://www.googleapis.com/youtube/v3";
 
@@ -164,6 +165,7 @@ export default async function handler(req, res) {
         const ytTitle = decodeHtml(snippet.title || "");
         const ytChannel = decodeHtml(snippet.channelTitle || "");
         const credits = extractYouTubeCredits(ytTitle, ytChannel, snippet.description || "");
+        const chapters = extractYouTubeChapters(snippet.description || "", durationSeconds);
         return {
           videoId: item.id,
           title: ytTitle,
@@ -181,6 +183,7 @@ export default async function handler(req, res) {
           orchestra: credits.orchestra,
           conductor: credits.conductor,
           soloist: credits.soloist,
+          chapters,
           sourceId: meta?.sourceId || "",
           embeddable: status.embeddable !== false
         };

@@ -10,7 +10,28 @@ import {
     CLASSICAL_GLOSSARY,
     STUDY_COURSES,
     TOTAL_CHECKLIST_ITEMS
-} from "./studyData.js?v=1";
+} from "./studyData.js?v=2";
+import {
+    escapeHtml,
+    escapeAttr,
+    formatRelativeTime,
+    isMobileViewport,
+    readStorageJson,
+    writeStorageJson,
+    readTimedCache,
+    writeTimedCache
+} from "./modules/utils.js?v=1";
+import {
+    GLOSSARY_MAP,
+    renderGlossaryHighlightedHtml,
+    lookupGlossaryFromWiki
+} from "./modules/glossary.js?v=1";
+import { renderChaptersCard } from "./modules/chapters.js?v=1";
+import {
+    createSyncPatchSnapshot,
+    restoreSyncPatchSnapshot,
+    postSyncPatch
+} from "./modules/sync.js?v=1";
 
 const PRESETS = [
     { label: "베토벤 × 카라얀 × 베를린 필", composer: "beethoven", orchestra: "berlin-phil", conductor: "karajan", q: "Symphony 9" },
@@ -184,6 +205,9 @@ const els = {
     glossarySearchInput: document.getElementById("glossarySearchInput"),
     glossaryCatChips: document.getElementById("glossaryCatChips"),
     glossaryList: document.getElementById("glossaryList"),
+    glossaryWikiResult: document.getElementById("glossaryWikiResult"),
+    chaptersCard: document.getElementById("chaptersCard"),
+    chaptersList: document.getElementById("chaptersList"),
     workspace: document.querySelector(".workspace"),
     workspaceSplitter: document.getElementById("workspaceSplitter"),
     playerExpandBtn: document.getElementById("playerExpandBtn"),
@@ -487,16 +511,18 @@ function bindEvents() {
     els.clearHiddenBtn.addEventListener("click", () => {
         if (state.hiddenVideos.length === 0) return;
         ensureSyncAuthOrPrompt("숨긴 영상 전체 복원", () => {
+            const snap = createSyncPatchSnapshot(state);
             const backup = [...state.hiddenVideos];
             state.hiddenVideos = [];
             updateLibraryCounts();
             renderCatalog();
-            pushSyncPatch({ clearHidden: true, hiddenVideos: [] });
+            pushSyncPatch({ clearHidden: true, hiddenVideos: [] }, snap);
             showUndoToast(`숨긴 영상 ${backup.length}개를 모두 복원했습니다.`, () => {
+                const undoSnap = createSyncPatchSnapshot(state);
                 state.hiddenVideos = backup;
                 updateLibraryCounts();
                 renderCatalog();
-                pushSyncPatch({ hiddenVideos: backup });
+                pushSyncPatch({ hiddenVideos: backup }, undoSnap);
             });
         });
     });
@@ -529,6 +555,34 @@ function bindEvents() {
     if (els.topbarProfileBtn) {
         els.topbarProfileBtn.addEventListener("click", () => openSyncModal(""));
     }
+
+    // 데스크톱 키보드 단축키: Space(재생/정지), ←/→(15초 이동), [ / ](이전/다음 곡)
+    document.addEventListener("keydown", (e) => {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        const tag = (e.target?.tagName || "").toUpperCase();
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target?.isContentEditable) return;
+        if (e.code === "Space") {
+            if (!state.currentTrack) return;
+            e.preventDefault();
+            togglePlayPause();
+        } else if (e.key === "ArrowLeft") {
+            if (!state.currentTrack || state.audioMode === "radio") return;
+            e.preventDefault();
+            seekRelative(-15);
+        } else if (e.key === "ArrowRight") {
+            if (!state.currentTrack || state.audioMode === "radio") return;
+            e.preventDefault();
+            seekRelative(15);
+        } else if (e.key === "[") {
+            if (state.tracks.length <= 1) return;
+            e.preventDefault();
+            playRelative(-1);
+        } else if (e.key === "]") {
+            if (state.tracks.length <= 1) return;
+            e.preventDefault();
+            playRelative(1);
+        }
+    });
     if (els.syncStatusBtn) {
         els.syncStatusBtn.addEventListener("click", () => openSyncModal(""));
     }
@@ -923,9 +977,7 @@ function sourceMiniPillHtml(source) {
     return `<span class="source-pill src-youtube">YT</span>`;
 }
 
-function isMobileViewport() {
-    return window.matchMedia("(max-width: 768px)").matches;
-}
+// isMobileViewport moved to ./modules/utils.js
 
 function setMobileView(view) {
     if (isMobileViewport() && state.mobileView === "tracks" && view !== "tracks") {
@@ -963,6 +1015,14 @@ function setMobileView(view) {
         } else {
             window.scrollTo({ top: 0, behavior: "smooth" });
         }
+    }
+}
+
+function seekYouTubeTo(seconds) {
+    if (state.audioMode !== "youtube" || !state.ytReady || !state.ytPlayer || !state.ytPlayer.seekTo) return;
+    state.ytPlayer.seekTo(Math.max(0, Number(seconds) || 0), true);
+    if (state.ytPlayer.playVideo) {
+        try { state.ytPlayer.playVideo(); } catch {}
     }
 }
 
@@ -1114,23 +1174,7 @@ function findCatalogItem(category, id) {
     return getCategoryItems(category).find((item) => item.id === id) || null;
 }
 
-// === Storage helpers ===
-function readStorageJson(key, fallback) {
-    try {
-        const raw = localStorage.getItem(key);
-        return raw ? JSON.parse(raw) : fallback;
-    } catch {
-        return fallback;
-    }
-}
-
-function writeStorageJson(key, value) {
-    try {
-        localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-        // ignore quota errors
-    }
-}
+// Storage helpers moved to ./modules/utils.js
 
 function cleanupLegacyUserStorage() {
     // 즐겨찾기·숨김·나만의 음악가 및 구 암호 키 정리 (별명 기반 서버 전용)
@@ -1205,6 +1249,7 @@ function stopCurrentYouTubeDisplay() {
     els.npFavBtn.textContent = "♡ 보관";
     els.npFavBtn.classList.remove("active");
     els.infoCard.hidden = true;
+    if (els.chaptersCard) els.chaptersCard.hidden = true;
     resetWikiCard();
     els.miniTitle.textContent = "재생 중인 곡 없음";
     els.miniChannel.textContent = "Clair 클래식 감상실";
@@ -1243,8 +1288,9 @@ function applyHideYouTubeVideo(track) {
     const prevTracksIndex = state.tracks.findIndex((t) => t.videoId === vid);
     const prevLatestIndex = state.latestTracks.findIndex((t) => t.videoId === vid);
 
+    const snap = createSyncPatchSnapshot(state);
     state.hiddenVideos = [entry, ...state.hiddenVideos.filter((h) => h.videoId !== vid)];
-    pushSyncPatch({ hiddenVideos: [entry] });
+    pushSyncPatch({ hiddenVideos: [entry] }, snap);
 
     state.tracks = state.tracks.filter((t) => t.videoId !== vid);
     state.latestTracks = state.latestTracks.filter((t) => t.videoId !== vid);
@@ -1268,8 +1314,9 @@ function applyHideYouTubeVideo(track) {
     if (state.activeTab === "FAVORITES") renderCatalog();
 
     showUndoToast("이 영상을 숨겼습니다. 다음부터 나오지 않습니다.", () => {
+        const undoSnap = createSyncPatchSnapshot(state);
         state.hiddenVideos = state.hiddenVideos.filter((h) => h.videoId !== vid);
-        pushSyncPatch({ removedHiddenIds: [vid] });
+        pushSyncPatch({ removedHiddenIds: [vid] }, undoSnap);
         if (prevTracksIndex >= 0 && !state.tracks.some((t) => t.videoId === vid)) {
             const insertAt = Math.min(prevTracksIndex, state.tracks.length);
             state.tracks.splice(insertAt, 0, prevTrack);
@@ -1296,14 +1343,16 @@ function unhideYouTubeVideo(videoId) {
     ensureSyncAuthOrPrompt("영상 복원", () => {
         const current = state.hiddenVideos.find((h) => h.videoId === videoId);
         if (!current) return;
+        const snap = createSyncPatchSnapshot(state);
         state.hiddenVideos = state.hiddenVideos.filter((h) => h.videoId !== videoId);
-        pushSyncPatch({ removedHiddenIds: [videoId] });
+        pushSyncPatch({ removedHiddenIds: [videoId] }, snap);
         updateLibraryCounts();
         if (state.activeTab === "FAVORITES") renderCatalog();
         showUndoToast("영상을 복원했습니다. 다음 검색부터 다시 표시됩니다.", () => {
             if (!getHiddenVideoIdSet().has(videoId)) {
+                const undoSnap = createSyncPatchSnapshot(state);
                 state.hiddenVideos = [current, ...state.hiddenVideos];
-                pushSyncPatch({ hiddenVideos: [current] });
+                pushSyncPatch({ hiddenVideos: [current] }, undoSnap);
                 updateLibraryCounts();
                 if (state.activeTab === "FAVORITES") renderCatalog();
             }
@@ -1578,27 +1627,39 @@ async function pullServerSync({ silent = true, promptIfNoProfile = false } = {})
     }
 }
 
-async function pushSyncPatch(patch) {
+async function pushSyncPatch(patch, rollbackSnapshot = null) {
     if (!state.syncConfigured || !state.profileName || state.syncStatus === "profile-needed" || state.syncStatus === "unconfigured") {
         return;
     }
     try {
-        const res = await fetch("/api/sync", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ...patch, nickname: state.profileName })
-        });
-        const payload = await res.json().catch(() => ({}));
-        if (res.ok && payload.data) {
-            applyServerSyncDoc(payload.data);
+        const result = await postSyncPatch({ nickname: state.profileName, patch });
+        if (result.ok) {
+            applyServerSyncDoc(result.data);
             state.syncStatus = "synced";
             updateSyncStatusUI();
         } else {
-            showUndoToast(payload.error || "⚠️ 서버 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.", null);
+            if (rollbackSnapshot) {
+                restoreSyncPatchSnapshot(state, rollbackSnapshot);
+                refreshAfterRollback();
+            }
+            showUndoToast(result.error, null);
         }
     } catch {
-        showUndoToast("⚠️ 네트워크 오류로 서버에 저장하지 못했습니다.", null);
+        if (rollbackSnapshot) {
+            restoreSyncPatchSnapshot(state, rollbackSnapshot);
+            refreshAfterRollback();
+        }
+        showUndoToast("⚠️ 네트워크 오류로 서버 저장이 취소되었습니다.", null);
     }
+}
+
+function refreshAfterRollback() {
+    updateLibraryCounts();
+    updateCategoryCounts();
+    updateNowPlayingFavButton();
+    renderTrackList();
+    if (state.activeTab === "LATEST") renderLatestTrackList();
+    if (state.activeTab === "FAVORITES") renderCatalog();
 }
 
 function recordHistory(track) {
@@ -1637,18 +1698,7 @@ function getLocalCacheCount() {
     }
 }
 
-function readTimedCache(key, ttlMs) {
-    const entry = readStorageJson(key, null);
-    if (!entry || !entry.savedAt || Date.now() - entry.savedAt > ttlMs) {
-        try { localStorage.removeItem(key); } catch {}
-        return null;
-    }
-    return entry.data;
-}
-
-function writeTimedCache(key, data) {
-    writeStorageJson(key, { savedAt: Date.now(), data });
-}
+// readTimedCache / writeTimedCache moved to ./modules/utils.js
 
 async function loadCatalog() {
     const res = await fetch("/api/catalog");
@@ -1752,8 +1802,9 @@ function handleAddCustomArtist(e) {
     };
 
     const commit = () => {
+        const snap = createSyncPatchSnapshot(state);
         state.customArtists.unshift(item);
-        pushSyncPatch({ customArtists: [item] });
+        pushSyncPatch({ customArtists: [item] }, snap);
         updateCategoryCounts();
 
         // 해당 탭으로 이동해 바로 선택 & 검색!
@@ -1777,8 +1828,9 @@ function handleAddCustomArtist(e) {
 
 function deleteCustomArtist(id) {
     ensureSyncAuthOrPrompt("나만의 음악가 삭제", () => {
+        const snap = createSyncPatchSnapshot(state);
         state.customArtists = state.customArtists.filter((a) => a.id !== id);
-        pushSyncPatch({ removedCustomIds: [id] });
+        pushSyncPatch({ removedCustomIds: [id] }, snap);
         for (const key of ["composer", "soloist", "orchestra", "conductor"]) {
             if (state.selected[key] && state.selected[key].id === id) {
                 state.selected[key] = null;
@@ -2000,7 +2052,7 @@ function renderTimeRecommendation() {
 // === 🎲 오늘의 랜덤 명반 (할당량 0!) ===
 async function playRandomMasterpiece() {
     if (FEATURED_ARCHIVE_ALBUMS.length === 0) return;
-    // 전체 55장 중 1장 랜덤 선택 (연속 중복 방지)
+    // 전체 엄선 명반 중 1장 랜덤 선택 (연속 중복 방지)
     const pool = FEATURED_ARCHIVE_ALBUMS.filter(
         (a) => a.identifier !== state.currentTrack?.albumId
     );
@@ -2730,6 +2782,7 @@ function playTrack(track, index) {
     stopDirectAudio();
     stopRadioPolling();
     els.infoCard.hidden = true;
+    if (els.chaptersCard) els.chaptersCard.hidden = true;
     resetWikiCard();
     state.audioMode = "youtube";
     document.body.dataset.audioMode = "youtube";
@@ -2800,6 +2853,7 @@ function playTrack(track, index) {
         performer: [ytSolo, ytCond].filter(Boolean).join(" "),
         channel: [ytOrch, track.channelTitle].filter(Boolean).join(" ")
     });
+    renderChaptersCard(els.chaptersCard, els.chaptersList, track, (sec) => seekYouTubeTo(sec));
 
     if (state.ytReady && state.ytPlayer) {
         state.ytPlayer.loadVideoById(track.videoId);
@@ -2838,6 +2892,7 @@ function playDirectAudio(track, index) {
     state.audioMode = track.source; // "radio" | "archive"
     document.body.dataset.audioMode = track.source;
     state.activeRadioId = track.source === "radio" ? track.radioId : null;
+    if (els.chaptersCard) els.chaptersCard.hidden = true;
     state.currentTrack = track;
     state.currentIndex = index;
     state.isPlaying = true;
@@ -3101,13 +3156,14 @@ function getWikiBadgeMeta(section) {
 // === 8번: 명곡 정복 체크리스트 (별명 계정에 서버 동기화) ===
 function toggleChecklistItem(itemId) {
     ensureSyncAuthOrPrompt("명곡 정복 체크", () => {
+        const snap = createSyncPatchSnapshot(state);
         const has = state.checklist.includes(itemId);
         if (has) {
             state.checklist = state.checklist.filter((id) => id !== itemId);
-            pushSyncPatch({ removedChecklistIds: [itemId] });
+            pushSyncPatch({ removedChecklistIds: [itemId] }, snap);
         } else {
             state.checklist = [...state.checklist, itemId];
-            pushSyncPatch({ checklist: [itemId] });
+            pushSyncPatch({ checklist: [itemId] }, snap);
         }
         updateLibraryCounts();
         if (state.activeTab === "FAVORITES" && state.libraryTab === "checklist") {
@@ -3210,33 +3266,7 @@ function renderStudyChecklist() {
     });
 }
 
-// === 6번: 클래식 용어 미니 사전 (위키 본문 자동 하이라이트 + 모달) ===
-const GLOSSARY_MAP = new Map(CLASSICAL_GLOSSARY.map((g) => [g.term, g]));
-const GLOSSARY_REGEX = new RegExp(
-    `(${CLASSICAL_GLOSSARY.map((g) => g.term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`,
-    "g"
-);
-
-function renderGlossaryHighlightedHtml(text) {
-    const raw = String(text || "");
-    if (!raw) return "";
-    const seen = new Set();
-    let out = "";
-    let lastIndex = 0;
-    GLOSSARY_REGEX.lastIndex = 0;
-    let m;
-    while ((m = GLOSSARY_REGEX.exec(raw)) !== null) {
-        const term = m[1];
-        if (seen.has(term)) continue;
-        seen.add(term);
-        out += escapeHtml(raw.slice(lastIndex, m.index));
-        out += `<button type="button" class="glossary-term" data-term="${escapeAttr(term)}" title="${escapeAttr(term)} 풀이 보기">${escapeHtml(term)}</button>`;
-        lastIndex = m.index + term.length;
-    }
-    out += escapeHtml(raw.slice(lastIndex));
-    return out;
-}
-
+// === 6번: 클래식 용어 미니 사전 (모듈: ./modules/glossary.js + 위키백과 하이브리드 조회) ===
 function showGlossaryPopover(term) {
     const entry = GLOSSARY_MAP.get(term);
     if (!entry || !els.glossaryPopover) return;
@@ -3248,6 +3278,7 @@ function showGlossaryPopover(term) {
 
 function openGlossaryModal() {
     if (!els.glossaryModal) return;
+    if (els.glossaryWikiResult) els.glossaryWikiResult.hidden = true;
     renderGlossaryCategoryChips();
     renderGlossaryModalList();
     els.glossaryModal.hidden = false;
@@ -3271,17 +3302,54 @@ function renderGlossaryCategoryChips() {
     });
 }
 
+async function searchGlossaryWikiTerm(term) {
+    if (!els.glossaryWikiResult || !term) return;
+    els.glossaryWikiResult.hidden = false;
+    els.glossaryWikiResult.innerHTML = `<div class="glossary-item-head"><span class="glossary-cat-badge">위키백과</span><strong>${escapeHtml(term)}</strong></div><p>한국어 위키백과에서 찾는 중…</p>`;
+    try {
+        const data = await lookupGlossaryFromWiki(term);
+        if (data && data.found && data.summary) {
+            const linkHtml = data.sourceUrl
+                ? `<a class="wiki-card-link" href="${escapeAttr(data.sourceUrl)}" target="_blank" rel="noopener noreferrer">위키백과 전체 보기 ↗</a>`
+                : "";
+            els.glossaryWikiResult.innerHTML = `
+                <div class="glossary-item-head">
+                    <span class="glossary-cat-badge">위키백과</span>
+                    <strong>${escapeHtml(data.title || term)}</strong>
+                    ${linkHtml}
+                </div>
+                <p>${escapeHtml(data.summary)}</p>
+            `;
+        } else {
+            els.glossaryWikiResult.innerHTML = `<p>'${escapeHtml(term)}'에 대한 위키백과 설명을 찾지 못했습니다.</p>`;
+        }
+    } catch {
+        els.glossaryWikiResult.innerHTML = `<p>위키백과 조회 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.</p>`;
+    }
+}
+
 function renderGlossaryModalList() {
     if (!els.glossaryList) return;
-    const q = (els.glossarySearchInput?.value || "").trim().toLowerCase();
+    const rawQ = (els.glossarySearchInput?.value || "").trim();
+    const q = rawQ.toLowerCase();
     const list = CLASSICAL_GLOSSARY
         .filter((g) => state.glossaryCategory === "전체" || g.category === state.glossaryCategory)
         .filter((g) => !q || g.term.toLowerCase().includes(q) || g.short.toLowerCase().includes(q))
         .sort((a, b) => a.term.localeCompare(b.term, "ko"));
 
+    if (els.glossaryWikiResult && !rawQ) {
+        els.glossaryWikiResult.hidden = true;
+    }
+
     els.glossaryList.innerHTML = "";
     if (list.length === 0) {
-        els.glossaryList.innerHTML = `<div class="empty-state"><p>일치하는 용어가 없습니다.</p></div>`;
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.innerHTML = rawQ
+            ? `<p>내장 사전에 '${escapeHtml(rawQ)}' 용어가 없습니다.</p><button type="button" id="glossaryWikiLookupBtn" class="btn-primary btn-xs" style="margin-top:8px;">📖 한국어 위키백과에서 찾기</button>`
+            : `<p>일치하는 용어가 없습니다.</p>`;
+        els.glossaryList.appendChild(empty);
+        empty.querySelector("#glossaryWikiLookupBtn")?.addEventListener("click", () => searchGlossaryWikiTerm(rawQ));
         return;
     }
     list.forEach((entry) => {
@@ -3296,6 +3364,15 @@ function renderGlossaryModalList() {
         `;
         els.glossaryList.appendChild(div);
     });
+    if (rawQ.length >= 2 && !GLOSSARY_MAP.has(rawQ)) {
+        const extraBtn = document.createElement("button");
+        extraBtn.type = "button";
+        extraBtn.className = "btn-ghost btn-xs";
+        extraBtn.style.alignSelf = "flex-start";
+        extraBtn.textContent = `📖 위키백과에서 '${rawQ}' 더 찾아보기`;
+        extraBtn.addEventListener("click", () => searchGlossaryWikiTerm(rawQ));
+        els.glossaryList.appendChild(extraBtn);
+    }
 }
 
 function showWikiSection(section) {
@@ -3846,10 +3923,11 @@ function updateNowPlayingFavButton() {
 
 function toggleFavorite(track) {
     ensureSyncAuthOrPrompt("보관함 저장", () => {
+        const snap = createSyncPatchSnapshot(state);
         const exists = state.favorites.some((f) => f.videoId === track.videoId);
         if (exists) {
             state.favorites = state.favorites.filter((f) => f.videoId !== track.videoId);
-            pushSyncPatch({ removedFavoriteIds: [track.videoId] });
+            pushSyncPatch({ removedFavoriteIds: [track.videoId] }, snap);
         } else {
             const entry = {
                 videoId: track.videoId,
@@ -3867,7 +3945,7 @@ function toggleFavorite(track) {
                 savedAt: new Date().toISOString()
             };
             state.favorites.unshift(entry);
-            pushSyncPatch({ favorites: [entry] });
+            pushSyncPatch({ favorites: [entry] }, snap);
         }
         updateLibraryCounts();
         updateNowPlayingFavButton();
@@ -3875,31 +3953,6 @@ function toggleFavorite(track) {
         if (state.activeTab === "LATEST") renderLatestTrackList();
         if (state.activeTab === "FAVORITES") renderCatalog();
     });
-}
-
-function formatRelativeTime(iso) {
-    const diffMs = Date.now() - new Date(iso).getTime();
-    const min = Math.floor(diffMs / 60000);
-    if (min < 1) return "방금 전";
-    if (min < 60) return `${min}분 전`;
-    const hr = Math.floor(min / 60);
-    if (hr < 24) return `${hr}시간 전`;
-    const day = Math.floor(hr / 24);
-    if (day === 1) return "어제";
-    return `${day}일 전`;
-}
-
-function escapeHtml(str) {
-    return String(str ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-}
-
-function escapeAttr(str) {
-    return escapeHtml(str);
 }
 
 init();

@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Clair · 클래식 감상실 (Vercel Serverless + Static PWA)",
+  "scripts": {
+    "test": "node --test"
+  },
   "engines": {
     "node": ">=18"
   }
