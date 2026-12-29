@@ -3067,9 +3067,9 @@ async function fetchRadioNowPlaying(stationId) {
                 loadPlayingWikiInfo({
                     composer: data.composer || "",
                     work: data.work || "",
-                    performer: [data.soloists, data.conductor, data.performer].filter(Boolean).join(" "),
+                    performer: [data.soloists, data.conductor].filter(Boolean).join(", ") || data.performer || "",
                     channel: data.orchestra || "",
-                    q: [data.raw, data.orchestra, data.performer].filter(Boolean).join(" ")
+                    q: [data.raw, data.orchestra].filter(Boolean).join(" ")
                 });
             }
         } else {
@@ -3121,7 +3121,7 @@ function renderArchiveProgramNote(track) {
 }
 
 // === 재생 곡 한국어 위키백과 해설 카드 (작품 · 연주자 · 오케스트라 탭) ===
-const WIKI_CACHE_PREFIX = "clair_wiki_cache_v6:";
+const WIKI_CACHE_PREFIX = "clair_wiki_cache_v7:";
 const WIKI_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 let wikiRequestSeq = 0;
 let lastRadioWikiKey = "";
@@ -3380,7 +3380,8 @@ function showWikiSection(section) {
     wikiExpanded = false;
     if (els.glossaryPopover) els.glossaryPopover.hidden = true;
     const meta = getWikiBadgeMeta(section);
-    els.wikiCardBadge.textContent = meta.badge;
+    const langTag = section.sourceName === "영어 위키백과" ? " · EN" : "";
+    els.wikiCardBadge.textContent = `${meta.badge}${langTag}`;
     els.wikiCardBadge.dataset.kind = meta.kindAttr;
     els.wikiCardTitle.textContent = section.title || "";
     els.wikiCardSummary.innerHTML = renderGlossaryHighlightedHtml(section.summary || "");
@@ -3399,6 +3400,9 @@ function showWikiSection(section) {
     }
     if (section.sourceUrl) {
         els.wikiCardLink.href = section.sourceUrl;
+        els.wikiCardLink.textContent = section.sourceName === "영어 위키백과"
+            ? "영어 위키백과 보기 ↗"
+            : "위키백과 전체 보기 ↗";
         els.wikiCardLink.hidden = false;
     } else {
         els.wikiCardLink.hidden = true;
@@ -3413,7 +3417,7 @@ function showWikiSection(section) {
 }
 
 function renderWikiCardData(data) {
-    if (!els.wikiCard || !data || !data.found) {
+    if (!els.wikiCard || !data || (!data.found && !data.musicbrainz)) {
         if (els.wikiCard) els.wikiCard.hidden = true;
         return;
     }
@@ -3427,7 +3431,20 @@ function renderWikiCardData(data) {
             summary: data.summary,
             fullText: data.fullText || "",
             thumbnailUrl: data.thumbnailUrl || "",
+            sourceName: data.sourceName || "한국어 위키백과",
             sourceUrl: data.sourceUrl || ""
+        });
+    } else if (data.musicbrainz) {
+        const mb = data.musicbrainz;
+        const metaParts = [mb.type, mb.key, mb.disambiguation].filter(Boolean);
+        sections.push({
+            kind: "work",
+            title: mb.title,
+            summary: metaParts.length > 0 ? `MusicBrainz 작품 정보: ${metaParts.join(" · ")}` : "MusicBrainz에서 확인된 공식 클래식 작품입니다.",
+            fullText: "",
+            thumbnailUrl: "",
+            sourceName: "MusicBrainz",
+            sourceUrl: mb.sourceUrl || ""
         });
     }
     if (data.performer && data.performer.summary) sections.push(data.performer);

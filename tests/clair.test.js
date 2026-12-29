@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { extractYouTubeChapters, formatChapterTime } from "../api/_chapters.js";
 import { extractYouTubeCredits } from "../api/_credits.js";
 import { splitClassicalTitle } from "../api/nowplaying.js";
+import { cleanComposerYears, cleanForeignWorkTitle } from "../api/_enWiki.js";
+import { buildMusicBrainzQuery, formatMusicBrainzWork, lookupMusicBrainzWork } from "../api/_musicbrainz.js";
 import {
     detectComposer,
     detectNumber,
@@ -169,6 +171,37 @@ test("sync snapshot rollback restores state cleanly on failed push", async () =>
     restoreSyncPatchSnapshot(state, snap);
     assert.equal(state.favorites.length, 1);
     assert.deepEqual(state.checklist, ["beet-3"]);
+});
+
+test("enWiki cleaners strip Venice birth-death years and Italian instrumentation", () => {
+    assert.equal(cleanComposerYears("Ferdinando Carulli (1770-1841)"), "Ferdinando Carulli");
+    assert.equal(
+        cleanForeignWorkTitle("'Trois divertissements' per chitarra in mi maggiore op.223"),
+        "Trois divertissements"
+    );
+});
+
+test("musicbrainz helper builds clean query and degrades gracefully on 503", async () => {
+    const q = buildMusicBrainzQuery({
+        composer: "Ferdinando Carulli (1770-1841)",
+        work: "'Trois divertissements' per chitarra in mi maggiore op.223"
+    });
+    assert.equal(q, "work:Trois divertissements AND artist:Carulli");
+
+    const formatted = formatMusicBrainzWork({
+        id: "abc-123",
+        title: "Trois divertissements, Op. 223",
+        type: "Divertimento",
+        attributes: [{ type: "Key", value: "E major" }]
+    });
+    assert.equal(formatted.key, "E major");
+    assert.match(formatted.sourceUrl, /musicbrainz\.org\/work\/abc-123/);
+
+    const fallback = await lookupMusicBrainzWork(
+        { composer: "Carulli", work: "UniqueTestWorkXYZ" },
+        async () => ({ ok: false, status: 503 })
+    );
+    assert.equal(fallback, null);
 });
 
 test("api/sync isolates nickname profiles, migrates legacy data, and merges checklist", async () => {

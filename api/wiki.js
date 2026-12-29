@@ -1,6 +1,8 @@
 // Vercel Serverless Function: GET /api/wiki?q=<title>&composer=<optional>&work=<optional>&performer=<optional>&channel=<optional>
 // Work-first Korean Wikipedia lookup + parallel Performer (soloist/conductor) & Orchestra lookup.
 import { soloists, orchestras, conductors } from "./_catalogData.js";
+import { cleanComposerYears, resolveViaEnglishWiki } from "./_enWiki.js";
+import { lookupMusicBrainzWork } from "./_musicbrainz.js";
 
 const COMPOSER_KO_MAP = [
     ["beethoven", "베토벤", "루트비히 판 베토벤"],
@@ -954,7 +956,7 @@ function formatWikiSection(raw, kind, roleLabel = "") {
         summary,
         fullText: fullText.length > summary.length + 20 ? fullText : "",
         thumbnailUrl: raw.thumbnailUrl || "",
-        sourceName: "한국어 위키백과",
+        sourceName: raw.sourceName || "한국어 위키백과",
         sourceUrl: raw.sourceUrl || ""
     };
 }
@@ -1031,7 +1033,7 @@ export default async function handler(req, res) {
     }
 
     const rawQ = String(req.query?.q || "").trim();
-    const rawComposer = String(req.query?.composer || "").trim();
+    const rawComposer = cleanComposerYears(String(req.query?.composer || "").trim());
     const rawWork = String(req.query?.work || "").trim();
     const rawPerformer = String(req.query?.performer || "").trim();
     const rawChannel = String(req.query?.channel || "").trim();
@@ -1099,43 +1101,69 @@ export default async function handler(req, res) {
                 }
             }
 
+            // 1번: 한국어 위키백과 직접 매칭 실패 시 영어 위키백과 → langlinks(ko) 교차 연결 (또는 영어 요약 폴백)
+            let enFallback = null;
+            if (!best) {
+                const enRes = await resolveViaEnglishWiki({
+                    rawComposer,
+                    rawWork,
+                    rawQuery: rawQ
+                });
+                if (enRes.koTitle) {
+                    const koFromEn = await wikiFullIntro(enRes.koTitle);
+                    if (koFromEn && isValidMusicWikiExtract(koFromEn, enRes.kind)) {
+                        best = koFromEn;
+                        kind = enRes.kind;
+                    }
+                } else if (enRes.enFallback) {
+                    enFallback = enRes.enFallback;
+                }
+            }
+
             if (!best && composer) {
                 best = await wikiFullIntro(composer.fullKo) || await wikiFullIntro(composer.ko);
                 if (best) kind = "composer";
             }
 
+            if (!best && enFallback) {
+                best = enFallback;
+                kind = enFallback.kind || "work";
+            }
+
             return formatWikiSection(best, kind);
         };
 
-        const [primary, performer, orchestra] = await Promise.all([
+        const [primary, performer, orchestra, musicbrainz] = await Promise.all([
             fetchPrimary(),
             fetchPerformerWiki(performerHit),
-            fetchOrchestraWiki(orchestraHit)
+            fetchOrchestraWiki(orchestraHit),
+            lookupMusicBrainzWork({ composer: rawComposer || composer?.en || "", work: rawWork || rawQ, catalogue: catalogue || "" })
         ]);
 
         // Avoid showing duplicate biography if primary already fell back to the exact same page
         const dedupedPerformer = (performer && primary && performer.title === primary.title) ? null : performer;
         const dedupedOrchestra = (orchestra && primary && orchestra.title === primary.title) ? null : orchestra;
 
-        if (!primary && !dedupedPerformer && !dedupedOrchestra) {
-            res.setHeader("Cache-Control", "public, s-maxage=86400");
+        if (!primary && !dedupedPerformer && !dedupedOrchestra && !musicbrainz) {
+            res.setHeader("Cache-Control", "public, s-maxage=3600");
             return res.status(200).json({ found: false });
         }
 
         const lead = primary || dedupedPerformer || dedupedOrchestra;
         res.setHeader("Cache-Control", "public, s-maxage=604800, stale-while-revalidate=2592000");
         return res.status(200).json({
-            found: true,
-            kind: lead.kind,
-            title: lead.title,
-            summary: lead.summary,
-            fullText: lead.fullText,
-            thumbnailUrl: lead.thumbnailUrl,
-            sourceName: "한국어 위키백과",
-            sourceUrl: lead.sourceUrl,
+            found: Boolean(lead),
+            kind: lead?.kind || "work",
+            title: lead?.title || musicbrainz?.title || "",
+            summary: lead?.summary || "",
+            fullText: lead?.fullText || "",
+            thumbnailUrl: lead?.thumbnailUrl || "",
+            sourceName: lead?.sourceName || "한국어 위키백과",
+            sourceUrl: lead?.sourceUrl || musicbrainz?.sourceUrl || "",
             primary: primary || null,
             performer: dedupedPerformer || null,
-            orchestra: dedupedOrchestra || null
+            orchestra: dedupedOrchestra || null,
+            musicbrainz: musicbrainz || null
         });
     } catch (err) {
         res.setHeader("Cache-Control", "no-store");
