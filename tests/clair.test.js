@@ -89,6 +89,13 @@ test("splitClassicalTitle separates radio soloists, orchestra, and conductor cle
     assert.equal(colon.composer, "Frédéric Chopin");
     assert.equal(colon.work, "Nocturne Op. 9 No. 2");
 
+    // NPO Klassiek Dutch movement-label format must NOT leak into soloists or orchestra
+    const npo = splitClassicalTitle('Johannes Brahms - Pianokwartet nr.1, op.25 in g kl.t. - deel II, "Intermezzo. Allegro ma non troppo - Trio. Animato" - Skride Piano Quartet');
+    assert.equal(npo.composer, "Johannes Brahms");
+    assert.match(npo.work, /deel II.*Trio\. Animato/);
+    assert.equal(npo.soloists, "");
+    assert.equal(npo.orchestra, "Skride Piano Quartet");
+
     const bumper = splitClassicalTitle("Radio Swiss Classic");
     assert.equal(bumper.raw, "");
 });

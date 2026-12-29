@@ -125,13 +125,30 @@ function classifyCredits(rawCredits) {
   return { performer, soloists, orchestra, conductor };
 }
 
+const MOVEMENT_SEGMENT_RE = /^(?:deel\s+[ivxlcdm\d]+|mvt\.?\s*\d+|mov\.?\s*\d+|movt\.?\s*\d+|\d+\.?\s*satz\b|satz\s*\d+|i{1,3}v?\.?\s+(?:allegro|adagio|andante|presto|largo|moderato|vivace|lento|scherzo|finale|rondo|intermezzo|minuetto|menuetto|allegretto)|["“']?(?:intermezzo|trio|allegro|adagio|andante|presto|largo|moderato|vivace|lento|scherzo|finale|rondo|menuetto|minuetto|allegretto|animato|grave|maestoso|molto|cantabile|recitativo|aria|overture|ouverture|prelude|pr[eé]lude|fuga|fugue|coda)\b)/i;
+
+function looksLikeMovementSegment(seg) {
+  const s = String(seg || "").trim();
+  if (!s) return false;
+  if (ORCHESTRA_RE.test(s) && !/^trio\.\s*animato/i.test(s)) {
+    // Wait: "Trio. Animato" is a movement marking, NOT a Trio ensemble!
+    return false;
+  }
+  if (/^trio\.\s*[a-z]/i.test(s)) return true;
+  if (MOVEMENT_SEGMENT_RE.test(s)) return true;
+  // Unmatched leading or trailing double-quote from splitting inside a quoted movement name
+  const quoteCount = (s.match(/["“”]/g) || []).length;
+  if (quoteCount === 1 && /["“”]/.test(s)) return true;
+  return false;
+}
+
 export function splitClassicalTitle(raw) {
   const cleaned = cleanRawTitle(raw);
   if (!cleaned || /^(?:yourclassical mpr-?|radio swiss classic|venice classic radio|all classical(?: radio)?|br-klassik|npo klassiek)$/i.test(cleaned)) {
     return { raw: "", composer: "", work: "", performer: "", soloists: "", orchestra: "", conductor: "" };
   }
 
-  // "Composer - Work - Performer / Orchestra" 또는 "Composer - Work" 패턴 파싱
+  // "Composer - Work - [Movement...] - Performer / Orchestra" 또는 "Composer - Work" 패턴 파싱
   const parts = cleaned.split(/\s+[-–]\s+/).map((s) => s.trim()).filter(Boolean);
   let composer = "";
   let work = cleaned;
@@ -139,8 +156,14 @@ export function splitClassicalTitle(raw) {
 
   if (parts.length >= 3) {
     composer = parts[0];
-    work = parts[1];
-    rawCredits = parts.slice(2).join(" · ");
+    const workParts = [parts[1]];
+    let creditStart = 2;
+    while (creditStart < parts.length && looksLikeMovementSegment(parts[creditStart])) {
+      workParts.push(parts[creditStart]);
+      creditStart++;
+    }
+    work = workParts.join(" - ");
+    rawCredits = parts.slice(creditStart).join(" · ");
   } else if (parts.length === 2) {
     composer = parts[0];
     work = parts[1];

@@ -3230,7 +3230,7 @@ function renderArchiveProgramNote(track) {
 }
 
 // === 재생 곡 한국어 위키백과 해설 카드 (작품 · 연주자 · 오케스트라 탭) ===
-const WIKI_CACHE_PREFIX = "clair_wiki_cache_v8:";
+const WIKI_CACHE_PREFIX = "clair_wiki_cache_v9:";
 const WIKI_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 let wikiRequestSeq = 0;
 let lastRadioWikiKey = "";
@@ -3564,6 +3564,7 @@ function renderWikiCardData(data) {
             sourceUrl: mb.sourceUrl || ""
         });
     }
+    if (data.composer && data.composer.summary) sections.push(data.composer);
     if (data.performer && data.performer.summary) sections.push(data.performer);
     if (data.orchestra && data.orchestra.summary) sections.push(data.orchestra);
 
