@@ -16,7 +16,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/styles.css?v=29">
+    <link rel="stylesheet" href="/styles.css?v=30">
 </head>
 <body data-mobile-view="browse" data-source="youtube">
 <div class="ambient-glow"></div>
@@ -373,7 +373,10 @@
                     <h3 id="resultsTitle" class="playlist-title">인기 연주 목록</h3>
                     <p id="resultsQuery" class="playlist-query">추천 조합 또는 음악가를 선택해 주세요</p>
                 </div>
-                <span id="cacheBadge" class="cache-badge" hidden></span>
+                <div class="playlist-header-actions">
+                    <button type="button" id="mobileBackToCatalogBtn" class="btn-back-catalog" hidden>← 처음 목록</button>
+                    <span id="cacheBadge" class="cache-badge" hidden></span>
+                </div>
             </div>
 
             <div id="errorBanner" class="error-banner" hidden></div>
@@ -560,6 +563,6 @@
 
 <audio id="directAudio" preload="none"></audio>
 <script src="https://www.youtube.com/iframe_api"></script>
-<script type="module" src="/app.js?v=64"></script>
+<script type="module" src="/app.js?v=65"></script>
 </body>
 </html>

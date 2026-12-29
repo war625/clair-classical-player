@@ -327,6 +327,7 @@ const els = {
     mobileCatalogBar: document.getElementById("mobileCatalogBar"),
     mobileCatalogBarLabel: document.getElementById("mobileCatalogBarLabel"),
     mobileCatalogExpandBtn: document.getElementById("mobileCatalogExpandBtn"),
+    mobileBackToCatalogBtn: document.getElementById("mobileBackToCatalogBtn"),
     mobileFavBadge: document.getElementById("mobileFavBadge"),
     autoNextToggle: document.getElementById("autoNextToggle"),
     openYouTubeBtn: document.getElementById("openYouTubeBtn"),
@@ -492,6 +493,9 @@ function bindEvents() {
             state.activeTab = btn.dataset.tab;
             if (state.activeTab !== "FAVORITES") {
                 state.lastBrowseTab = state.activeTab;
+            }
+            if (["COMPOSER", "SOLOIST", "ORCHESTRA", "CONDUCTOR"].includes(state.activeTab)) {
+                state.mobileCatalogExpanded = true;
             }
             if (state.activeTab === "LATEST") {
                 fetchLatestFeed(false);
@@ -801,6 +805,17 @@ function bindEvents() {
         els.mobileCatalogExpandBtn.addEventListener("click", () => {
             state.mobileCatalogExpanded = !state.mobileCatalogExpanded;
             updateMobileYouTubeCompact();
+            if (state.mobileCatalogExpanded) {
+                window.scrollTo({ top: 0, behavior: "smooth" });
+            }
+        });
+    }
+
+    if (els.mobileBackToCatalogBtn) {
+        els.mobileBackToCatalogBtn.addEventListener("click", () => {
+            state.mobileCatalogExpanded = true;
+            updateMobileYouTubeCompact();
+            window.scrollTo({ top: 0, behavior: "smooth" });
         });
     }
 
@@ -909,13 +924,18 @@ function bindEvents() {
         state.selected = { composer: null, soloist: null, orchestra: null, conductor: null };
         state.keyword = "";
         els.keywordInput.value = "";
+        state.tracks = [];
+        els.trackList.innerHTML = "";
+        els.cacheBadge.hidden = true;
         state.pendingSearch = false;
-        state.mobileCatalogExpanded = false;
+        state.mobileCatalogExpanded = true;
         updateApplyComboButton();
         renderSelectedChips();
         renderCatalog();
         renderSuggestedWorks();
-        updateMobileYouTubeCompact();
+        updateMobileBadges();
+        requestTracksOrPrompt(false, false);
+        window.scrollTo({ top: 0, behavior: "smooth" });
     });
 
     els.prevBtn.addEventListener("click", () => playRelative(-1));
@@ -1077,8 +1097,11 @@ function updateMobileYouTubeCompact() {
     if (els.mobileCatalogBar) {
         els.mobileCatalogBar.hidden = !(isYtCatalog && hasTracksOrSearch);
     }
+    if (els.mobileBackToCatalogBtn) {
+        els.mobileBackToCatalogBtn.hidden = !compact;
+    }
     if (els.mobileCatalogExpandBtn) {
-        els.mobileCatalogExpandBtn.textContent = state.mobileCatalogExpanded ? "간단히 접기 ▴" : "전체 보기 · 필터 ▾";
+        els.mobileCatalogExpandBtn.textContent = state.mobileCatalogExpanded ? "연주 목록 보기 ▾" : "← 처음 목록 전체 보기";
         els.mobileCatalogExpandBtn.setAttribute("aria-expanded", String(state.mobileCatalogExpanded));
     }
     if (els.mobileCatalogBarLabel) {
@@ -1102,6 +1125,7 @@ function setMobileView(view) {
     // 모바일에서 'tracks'는 이제 'browse'(탐색·목록 통합 화면)로 일원화!
     const wantsTracksFocus = view === "tracks";
     const normalized = wantsTracksFocus ? "browse" : view;
+    const tappedBrowseAgain = !wantsTracksFocus && normalized === "browse" && state.mobileView === "browse";
 
     state.mobileView = normalized;
     document.body.dataset.mobileView = normalized;
@@ -1128,6 +1152,9 @@ function setMobileView(view) {
         }
         if (wantsTracksFocus) {
             state.mobileCatalogExpanded = false;
+        } else if (tappedBrowseAgain) {
+            // 하단 '탐색 · 목록' 탭을 다시 누르면 처음 전체 목록으로 즉시 복귀!
+            state.mobileCatalogExpanded = true;
         }
         renderCatalog();
     }
