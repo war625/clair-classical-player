@@ -1380,8 +1380,7 @@ a.btn-outline {
     body[data-mobile-view="favorites"] .preset-strip,
     body[data-mobile-view="favorites"] .filter-bar,
     body[data-mobile-view="favorites"] .category-tabs,
-    body[data-mobile-view="favorites"] .suggested-works,
-    body[data-mobile-view="player"] .filter-bar {
+    body[data-mobile-view="favorites"] .suggested-works {
         display: none;
     }
 
@@ -4646,51 +4645,6 @@ body[data-audio-mode="archive"] .audio-mode-badge {
 }
 
 @media (max-width: 768px) {
-    .filter-toggle-row {
-        display: block;
-        width: 100%;
-    }
-
-    .btn-filter-toggle {
-        width: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        background: var(--bg-elevated);
-        border: 1px solid var(--border);
-        color: var(--text-muted);
-        padding: 7px 12px;
-        border-radius: 10px;
-        font-size: 12px;
-        font-weight: 500;
-        min-height: 36px;
-    }
-
-    .btn-filter-toggle.open {
-        border-color: var(--accent);
-        color: var(--accent);
-        background: var(--accent-soft);
-    }
-
-    .filter-chevron {
-        transition: transform 0.2s ease;
-        font-size: 13px;
-    }
-
-    .btn-filter-toggle.open .filter-chevron {
-        transform: rotate(180deg);
-    }
-
-    #filterControlsPanel {
-        display: none !important;
-    }
-
-    #filterControlsPanel.open {
-        display: grid;
-        margin-top: 2px;
-    }
-
     .filter-bar {
         padding-top: 5px;
         padding-bottom: 6px;
