@@ -32,7 +32,7 @@ import {
     restoreSyncPatchSnapshot,
     postSyncPatch
 } from "./modules/sync.js?v=1";
-import { renderLearnHub } from "./modules/learn.js?v=1";
+import { renderLearnHub } from "./modules/learn.js?v=2";
 
 const PRESETS = [
     { label: "베토벤 × 카라얀 × 베를린 필", composer: "beethoven", orchestra: "berlin-phil", conductor: "karajan", q: "Symphony 9" },
@@ -125,7 +125,7 @@ const state = {
     checklist: [],
     activeMoodId: getDefaultMoodIdByKstHour(),
     openCourseId: STUDY_COURSES[0]?.id || "beethoven-sym",
-    learnTab: "history", // "history" | "basics" | "orchestra" | "lineage" | "checklist"
+    learnTab: "start", // "start" | "history" | "basics" | "orchestra" | "lineage" | "checklist"
     selectedOrchSectionId: "violin1",
     returnToLearn: null, // { learnTab, selectedOrchSectionId, label }
     glossaryCategory: "전체",
@@ -927,8 +927,9 @@ function bindEvents() {
 
 function getLearnTabLabel(tabId) {
     const map = {
-        history: "역사",
-        basics: "기초",
+        start: "입문",
+        history: "시대 흐름",
+        basics: "제목·기초",
         orchestra: "악기 배치",
         lineage: "계보도",
         checklist: "명곡 정복"

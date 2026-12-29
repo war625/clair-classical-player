@@ -27,7 +27,16 @@ import {
 import syncHandler from "../api/sync.js";
 import { RADIO_STATIONS, FEATURED_ARCHIVE_ALBUMS } from "../public/audioSources.js";
 import { MOOD_CURATIONS, CLASSICAL_GLOSSARY, STUDY_COURSES } from "../public/studyData.js";
-import { HISTORY_ERAS, BASICS_CARDS, ORCHESTRA_SECTIONS, COMPOSER_LINEAGES } from "../public/learnData.js";
+import {
+    BEGINNER_ROADMAP,
+    BEGINNER_FAQS,
+    TITLE_DECODER_EXAMPLES,
+    LEARN_QUIZ_QUESTIONS,
+    HISTORY_ERAS,
+    BASICS_CARDS,
+    ORCHESTRA_SECTIONS,
+    COMPOSER_LINEAGES
+} from "../public/learnData.js";
 import { renderGlossaryHighlightedHtml } from "../public/modules/glossary.js";
 import {
     createSyncPatchSnapshot,
@@ -239,10 +248,27 @@ test("studyData references valid radio/archive IDs and uses 연주자 wording", 
         assert.ok(!g.short.includes("독주자"), `Glossary term ${g.term} should use 연주자 instead of 독주자`);
     }
 
+    assert.equal(BEGINNER_ROADMAP.length, 3);
+    assert.ok(BEGINNER_FAQS.length >= 5);
+    assert.ok(TITLE_DECODER_EXAMPLES.length >= 3);
+    assert.ok(LEARN_QUIZ_QUESTIONS.length >= 8);
     assert.equal(HISTORY_ERAS.length, 5);
     assert.equal(BASICS_CARDS.length, 6);
     assert.ok(ORCHESTRA_SECTIONS.length >= 10);
     assert.equal(COMPOSER_LINEAGES.length, 3);
+    for (const faq of BEGINNER_FAQS) {
+        if (faq.listening?.archiveId) assert.ok(albumIds.has(faq.listening.archiveId), `Missing FAQ archive: ${faq.listening.archiveId}`);
+    }
+    for (const ex of TITLE_DECODER_EXAMPLES) {
+        if (ex.listening?.archiveId) assert.ok(albumIds.has(ex.listening.archiveId), `Missing decoder archive: ${ex.listening.archiveId}`);
+    }
+    for (const q of LEARN_QUIZ_QUESTIONS) {
+        assert.ok(q.answer >= 0 && q.answer < q.options.length, `Invalid quiz answer index: ${q.id}`);
+        if (q.listening?.archiveId) assert.ok(albumIds.has(q.listening.archiveId), `Missing quiz archive: ${q.listening.archiveId}`);
+    }
+    for (const card of BASICS_CARDS) {
+        if (card.listening?.archiveId) assert.ok(albumIds.has(card.listening.archiveId), `Missing basics archive: ${card.listening.archiveId}`);
+    }
     for (const era of HISTORY_ERAS) {
         for (const l of era.listenings) {
             if (l.archiveId) assert.ok(albumIds.has(l.archiveId), `Missing era archive: ${l.archiveId}`);
