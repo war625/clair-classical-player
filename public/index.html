@@ -16,7 +16,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/styles.css?v=22">
+    <link rel="stylesheet" href="/styles.css?v=23">
 </head>
 <body data-mobile-view="browse" data-source="youtube">
 <div class="ambient-glow"></div>
@@ -152,13 +152,13 @@
             <button type="button" id="refreshLatestBtn" class="btn-ghost btn-xs">↻ 최신 갱신</button>
         </div>
 
-        <!-- 보관함 서브 탭: 즐겨찾기 / 최근 / 숨김 / 정복 체크리스트 -->
+        <!-- 보관함 서브 탭: 즐겨찾기 / 최근 / 숨김 / 클래식 배움 허브 -->
         <div id="librarySubTabs" class="library-subtabs" hidden>
             <div class="segmented-control">
                 <button type="button" class="seg-btn active" data-library-tab="favorites">♥ 즐겨찾기 <span id="subCountFav">0</span></button>
                 <button type="button" class="seg-btn" data-library-tab="history">◷ 최근 <span id="subCountHistory">0</span></button>
                 <button type="button" class="seg-btn" data-library-tab="hidden">🚫 숨김 <span id="subCountHidden">0</span></button>
-                <button type="button" class="seg-btn" data-library-tab="checklist">✅ 정복 <span id="subCountChecklist">0</span></button>
+                <button type="button" class="seg-btn" data-library-tab="checklist">📚 배움 <span id="subCountChecklist">0</span></button>
             </div>
             <button type="button" id="clearHistoryBtn" class="btn-ghost btn-xs" hidden>기록 비우기</button>
             <button type="button" id="clearHiddenBtn" class="btn-ghost btn-xs" hidden>전체 복원</button>
@@ -556,6 +556,6 @@
 
 <audio id="directAudio" preload="none"></audio>
 <script src="https://www.youtube.com/iframe_api"></script>
-<script type="module" src="/app.js?v=56"></script>
+<script type="module" src="/app.js?v=57"></script>
 </body>
 </html>

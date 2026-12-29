@@ -32,6 +32,7 @@ import {
     restoreSyncPatchSnapshot,
     postSyncPatch
 } from "./modules/sync.js?v=1";
+import { renderLearnHub } from "./modules/learn.js?v=1";
 
 const PRESETS = [
     { label: "베토벤 × 카라얀 × 베를린 필", composer: "beethoven", orchestra: "berlin-phil", conductor: "karajan", q: "Symphony 9" },
@@ -124,6 +125,8 @@ const state = {
     checklist: [],
     activeMoodId: getDefaultMoodIdByKstHour(),
     openCourseId: STUDY_COURSES[0]?.id || "beethoven-sym",
+    learnTab: "history", // "history" | "basics" | "orchestra" | "lineage" | "checklist"
+    selectedOrchSectionId: "violin1",
     glossaryCategory: "전체",
     syncConfigured: false,
     syncStatus: "checking", // "checking" | "unconfigured" | "profile-needed" | "synced" | "error"
@@ -2305,7 +2308,31 @@ function renderCatalog() {
 
         if (isChecklist) {
             els.favoritesEmpty.hidden = true;
-            renderStudyChecklist();
+            renderLearnHub(els.catalogGrid, state, {
+                onChangeLearnTab: (tabId) => {
+                    state.learnTab = tabId;
+                    renderCatalog();
+                },
+                onSelectOrchSection: (secId) => {
+                    state.selectedOrchSectionId = secId;
+                    renderCatalog();
+                },
+                onOpenGlossaryTerm: (term) => {
+                    state.glossaryCategory = "전체";
+                    if (els.glossarySearchInput) els.glossarySearchInput.value = term;
+                    openGlossaryModal();
+                },
+                onPlayArchive: (archiveId) => {
+                    const album = FEATURED_ARCHIVE_ALBUMS.find((a) => a.identifier === archiveId);
+                    if (!album) return;
+                    setSource("archive");
+                    fetchArchiveTracks(album);
+                },
+                onPlaySearch: ({ composer, q }) => {
+                    playChecklistItem({ composer: composer || "", q: q || "", title: q || "" });
+                },
+                renderChecklist: (target) => renderStudyChecklist(target)
+            });
             return;
         }
 
@@ -3167,7 +3194,7 @@ function toggleChecklistItem(itemId) {
         }
         updateLibraryCounts();
         if (state.activeTab === "FAVORITES" && state.libraryTab === "checklist") {
-            renderStudyChecklist();
+            renderCatalog();
         }
     });
 }
@@ -3196,8 +3223,9 @@ function playChecklistItem(item) {
     if (isMobileViewport()) setMobileView("tracks");
 }
 
-function renderStudyChecklist() {
-    els.catalogGrid.innerHTML = "";
+function renderStudyChecklist(targetEl = els.catalogGrid) {
+    if (!targetEl) return;
+    targetEl.innerHTML = "";
     const checkedSet = new Set(state.checklist);
     const totalDone = STUDY_COURSES.reduce(
         (sum, c) => sum + c.items.filter((i) => checkedSet.has(i.id)).length,
@@ -3216,7 +3244,7 @@ function renderStudyChecklist() {
             <div class="checklist-progress-fill" style="width:${totalPct}%"></div>
         </div>
     `;
-    els.catalogGrid.appendChild(summary);
+    targetEl.appendChild(summary);
 
     STUDY_COURSES.forEach((course) => {
         const doneCount = course.items.filter((i) => checkedSet.has(i.id)).length;
@@ -3238,7 +3266,7 @@ function renderStudyChecklist() {
         `;
         card.querySelector(".course-head").addEventListener("click", () => {
             state.openCourseId = isOpen ? "" : course.id;
-            renderStudyChecklist();
+            renderStudyChecklist(targetEl);
         });
 
         const itemsWrap = card.querySelector(".course-items");
@@ -3262,7 +3290,7 @@ function renderStudyChecklist() {
             row.querySelector(".course-play-btn").addEventListener("click", () => playChecklistItem(item));
             itemsWrap.appendChild(row);
         });
-        els.catalogGrid.appendChild(card);
+        targetEl.appendChild(card);
     });
 }
 

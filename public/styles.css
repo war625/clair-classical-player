@@ -5827,3 +5827,376 @@ body[data-audio-mode="archive"] .audio-mode-badge {
     margin-left: auto;
     font-size: 11.5px;
 }
+
+/* === 📚 배움 허브 (역사 타임라인 · 기초 · 오케스트라 배치도 · 작곡가 계보도) === */
+.learn-subnav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 4px 0 8px;
+}
+
+.learn-subtab-btn {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--text-muted);
+    border-radius: 999px;
+    padding: 7px 13px;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.learn-subtab-btn.active {
+    background: #5b3a63;
+    border-color: #5b3a63;
+    color: #ffffff;
+}
+
+.learn-body,
+.learn-timeline,
+.learn-basics-list,
+.orch-map-wrap,
+.lineage-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.learn-card {
+    padding: 14px 16px;
+    border-radius: 13px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+}
+
+.learn-card-title {
+    margin: 0 0 5px;
+    font-size: 15.5px;
+    font-weight: 800;
+    color: var(--text);
+}
+
+.learn-card-summary {
+    margin: 0 0 10px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--text-muted);
+}
+
+.era-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    margin-bottom: 10px;
+}
+
+.era-index {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: #5b3a63;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+.era-head-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.era-period {
+    display: inline-block;
+    font-size: 11.5px;
+    font-weight: 800;
+    color: #5b3a63;
+    letter-spacing: 0.02em;
+}
+
+.era-title {
+    margin: 1px 0 2px;
+    font-size: 16.5px;
+    font-weight: 800;
+    color: var(--text);
+}
+
+.era-subtitle {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-muted);
+    font-weight: 600;
+}
+
+.era-change {
+    padding: 8px 11px;
+    margin-bottom: 9px;
+    border-radius: 9px;
+    background: rgba(91, 58, 99, 0.07);
+    border: 1px solid rgba(91, 58, 99, 0.18);
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--text);
+}
+
+.era-change strong {
+    color: #5b3a63;
+    margin-right: 4px;
+}
+
+.learn-points {
+    margin: 0 0 10px;
+    padding-left: 18px;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--text);
+}
+
+.learn-points li {
+    margin-bottom: 4px;
+}
+
+.era-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 7px;
+    flex-wrap: wrap;
+}
+
+.era-row-label {
+    font-size: 11.5px;
+    font-weight: 800;
+    color: var(--text-muted);
+    min-width: 64px;
+}
+
+.era-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.learn-chip {
+    border: 1px solid var(--border-strong);
+    background: var(--surface-soft);
+    color: var(--text);
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.learn-chip:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.learn-chip.is-archive {
+    border-color: rgba(30, 62, 102, 0.32);
+    background: rgba(30, 62, 102, 0.07);
+    color: #1e3e66;
+}
+
+.learn-table-wrap {
+    overflow-x: auto;
+    margin-bottom: 9px;
+}
+
+.learn-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.learn-table th,
+.learn-table td {
+    text-align: left;
+    padding: 8px 9px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+}
+
+.learn-table th {
+    background: var(--surface-soft);
+    font-weight: 800;
+    color: var(--text);
+    white-space: nowrap;
+}
+
+.learn-tip {
+    margin-top: 6px;
+    padding: 9px 11px;
+    border-radius: 9px;
+    background: #fffaf0;
+    border: 1px solid rgba(176, 130, 52, 0.32);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text);
+}
+
+/* 오케스트라 SVG 배치도 */
+.orch-stage-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.orch-stage-head h4 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 800;
+}
+
+.orch-hint {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 600;
+}
+
+.orch-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.orch-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-muted);
+}
+
+.orch-legend-item i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+}
+
+.orch-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+}
+
+.orch-zone {
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+}
+
+.orch-zone:hover path {
+    filter: brightness(0.94);
+}
+
+.orch-detail-head {
+    margin-bottom: 8px;
+}
+
+.orch-detail-head h4 {
+    margin: 5px 0 0;
+    font-size: 16.5px;
+    font-weight: 800;
+}
+
+.orch-family-pill {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    font-size: 11.5px;
+    font-weight: 800;
+}
+
+.orch-detail-text {
+    margin: 0 0 6px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--text);
+}
+
+.orch-detail-actions {
+    margin-top: 10px;
+}
+
+/* 작곡가 계보도 */
+.lineage-chain {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 7px;
+}
+
+.lineage-node {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 118px;
+    max-width: 165px;
+    flex: 1 1 124px;
+    padding: 9px 11px;
+    border-radius: 10px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-soft);
+    text-align: left;
+    cursor: pointer;
+}
+
+.lineage-node:hover {
+    border-color: #5b3a63;
+    background: rgba(91, 58, 99, 0.08);
+}
+
+.lineage-era {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #5b3a63;
+}
+
+.lineage-name {
+    font-size: 14.5px;
+    font-weight: 800;
+    color: var(--text);
+}
+
+.lineage-note {
+    font-size: 11.5px;
+    line-height: 1.38;
+    color: var(--text-muted);
+}
+
+.lineage-arrow {
+    align-self: center;
+    font-size: 16px;
+    font-weight: 800;
+    color: #8b7d6d;
+}
+
+@media (max-width: 768px) {
+    .learn-subtab-btn {
+        padding: 6px 10px;
+        font-size: 12px;
+    }
+
+    .lineage-arrow {
+        display: none;
+    }
+
+    .lineage-node {
+        flex: 1 1 calc(50% - 6px);
+        max-width: none;
+    }
+}

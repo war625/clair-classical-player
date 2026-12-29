@@ -17,6 +17,7 @@ import {
 import syncHandler from "../api/sync.js";
 import { RADIO_STATIONS, FEATURED_ARCHIVE_ALBUMS } from "../public/audioSources.js";
 import { MOOD_CURATIONS, CLASSICAL_GLOSSARY, STUDY_COURSES } from "../public/studyData.js";
+import { HISTORY_ERAS, BASICS_CARDS, ORCHESTRA_SECTIONS, COMPOSER_LINEAGES } from "../public/learnData.js";
 import { renderGlossaryHighlightedHtml } from "../public/modules/glossary.js";
 import {
     createSyncPatchSnapshot,
@@ -146,6 +147,19 @@ test("studyData references valid radio/archive IDs and uses 연주자 wording", 
 
     for (const g of CLASSICAL_GLOSSARY) {
         assert.ok(!g.short.includes("독주자"), `Glossary term ${g.term} should use 연주자 instead of 독주자`);
+    }
+
+    assert.equal(HISTORY_ERAS.length, 5);
+    assert.equal(BASICS_CARDS.length, 6);
+    assert.ok(ORCHESTRA_SECTIONS.length >= 10);
+    assert.equal(COMPOSER_LINEAGES.length, 3);
+    for (const era of HISTORY_ERAS) {
+        for (const l of era.listenings) {
+            if (l.archiveId) assert.ok(albumIds.has(l.archiveId), `Missing era archive: ${l.archiveId}`);
+        }
+    }
+    for (const sec of ORCHESTRA_SECTIONS) {
+        if (sec.listening?.archiveId) assert.ok(albumIds.has(sec.listening.archiveId), `Missing orchestra archive: ${sec.listening.archiveId}`);
     }
 });
 
