@@ -1,4 +1,4 @@
-import { findById } from "./_catalogData.js";
+import { composers as CATALOG_COMPOSERS, findById } from "./_catalogData.js";
 import { extractYouTubeCredits } from "./_credits.js";
 import { extractYouTubeChapters } from "./_chapters.js";
 
@@ -290,6 +290,33 @@ function applyProFilter(allTracks, filterMode, order) {
   };
 }
 
+function foldAscii(str) {
+  return String(str || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+function isWrongComposerTitle(title, selectedComposerItem) {
+  if (!selectedComposerItem || !title) return false;
+  const tFold = foldAscii(title);
+  const selLast = foldAscii(selectedComposerItem.queryTerm || "").split(/\s+/).slice(-1)[0];
+  const selKo = selectedComposerItem.nameKo || "";
+  // Selected composer appears in title (including common spelling variants like Chaikovski / Tschaikowsky)
+  if ((selKo && title.includes(selKo)) || (selLast && tFold.includes(selLast))) return false;
+  if (selectedComposerItem.id === "tchaikovsky" && /(?:chaikov|tschaik|swan lake|nutcracker|1812|flowers|백조|호두까기)/i.test(tFold)) return false;
+  if (selectedComposerItem.id === "rachmaninoff" && /rachmanin/i.test(tFold)) return false;
+
+  // Check if title explicitly leads with a DIFFERENT catalog composer (e.g. "Dvořák: Symphony No. 9")
+  const head = title.split(/[:|\-–—]/)[0] || "";
+  const headFold = foldAscii(head);
+  for (const c of CATALOG_COMPOSERS) {
+    if (c.id === selectedComposerItem.id) continue;
+    const otherLast = foldAscii(c.queryTerm || "").split(/\s+/).slice(-1)[0];
+    if ((c.nameKo && head.includes(c.nameKo)) || (otherLast && otherLast.length >= 4 && new RegExp(`(?<![a-z])${otherLast}(?![a-z])`).test(headFold))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export default async function handler(req, res) {
   const apiKey = (process.env.YOUTUBE_API_KEY || "").trim();
   if (!apiKey) {
@@ -386,6 +413,7 @@ export default async function handler(req, res) {
     }
 
     const videosJson = await videosResp.json();
+    const selectedComposerItem = composer ? findById(composer) : null;
     const enriched = (videosJson.items || [])
       .map((item) => {
         const snippet = item.snippet || {};
@@ -400,7 +428,8 @@ export default async function handler(req, res) {
         const tagsText = Array.isArray(snippet.tags) ? snippet.tags.slice(0, 15).join(" ") : "";
         const contextText = `${String(snippet.description || "").slice(0, 500)} ${tagsText}`;
         const pro = classifyChannel(channelTitle, title, contextText);
-        const excluded = isAmateurOrNoise(title, durationSeconds, duration, pro, contextText);
+        const excluded = isAmateurOrNoise(title, durationSeconds, duration, pro, contextText)
+          || isWrongComposerTitle(title, selectedComposerItem);
         const credits = extractYouTubeCredits(title, channelTitle, snippet.description || "");
         const chapters = extractYouTubeChapters(snippet.description || "", durationSeconds);
 

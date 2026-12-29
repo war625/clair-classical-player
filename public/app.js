@@ -921,6 +921,7 @@ function bindEvents() {
     els.refreshBtn.addEventListener("click", () => fetchTracks(true));
 
     els.clearAllBtn.addEventListener("click", () => {
+        tracksRequestSeq++;
         state.selected = { composer: null, soloist: null, orchestra: null, conductor: null };
         state.keyword = "";
         els.keywordInput.value = "";
@@ -2918,7 +2919,10 @@ function renderSelectedChips() {
     updateApplyComboButton();
 }
 
+let tracksRequestSeq = 0;
+
 async function fetchTracks(refresh) {
+    const seq = ++tracksRequestSeq;
     const { queryString, cacheKey } = buildCurrentSearchParams(refresh);
 
     state.pendingSearch = false;
@@ -2931,6 +2935,7 @@ async function fetchTracks(refresh) {
     if (!refresh) {
         const localHit = readTimedCache(cacheKey, CACHE_TTL_MS);
         if (localHit) {
+            if (seq !== tracksRequestSeq) return;
             applyTrackResults(localHit, true);
             els.loadingList.hidden = true;
             return;
@@ -2940,6 +2945,7 @@ async function fetchTracks(refresh) {
     try {
         const res = await fetch(`/api/tracks?${queryString}`);
         const data = await res.json();
+        if (seq !== tracksRequestSeq) return;
         if (!res.ok) {
             throw new Error(data.error || "연주 목록을 불러오지 못했습니다.");
         }
@@ -2947,10 +2953,13 @@ async function fetchTracks(refresh) {
         writeTimedCache(cacheKey, data);
         applyTrackResults(data, Boolean(data.cached));
     } catch (err) {
+        if (seq !== tracksRequestSeq) return;
         els.errorBanner.hidden = false;
         els.errorBanner.textContent = err.message;
     } finally {
-        els.loadingList.hidden = true;
+        if (seq === tracksRequestSeq) {
+            els.loadingList.hidden = true;
+        }
     }
 }
 
