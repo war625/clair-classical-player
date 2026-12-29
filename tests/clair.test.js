@@ -6,6 +6,7 @@ import { extractYouTubeCredits } from "../api/_credits.js";
 import { splitClassicalTitle } from "../api/nowplaying.js";
 import { cleanComposerYears, cleanForeignWorkTitle, isClassicalEnCandidate } from "../api/_enWiki.js";
 import { buildMusicBrainzQuery, formatMusicBrainzWork, lookupMusicBrainzWork } from "../api/_musicbrainz.js";
+import { translateEnToKo } from "../api/_translate.js";
 import {
     detectComposer,
     detectNumber,
@@ -210,6 +211,28 @@ test("musicbrainz helper builds clean query and degrades gracefully on 503", asy
         async () => ({ ok: false, status: 503 })
     );
     assert.equal(fallback, null);
+});
+
+test("translateEnToKo supports primary gtx, MyMemory fallback, and Korean skip", async () => {
+    const koSkip = await translateEnToKo("베토벤의 대표적인 교향곡입니다.", async () => {
+        throw new Error("should not call fetch");
+    });
+    assert.equal(koSkip.translated, false);
+
+    const gtx = await translateEnToKo("Flemish violinist and composer.", async () => ([
+        [["플랑드르의 바이올리니스트이자 작곡가입니다.", "Flemish violinist and composer."]]
+    ]));
+    assert.equal(gtx.translated, true);
+    assert.match(gtx.text, /플랑드르/);
+
+    let callIdx = 0;
+    const mymem = await translateEnToKo("Unique fallback sentence for testing.", async () => {
+        callIdx++;
+        if (callIdx === 1) return null;
+        return { responseData: { translatedText: "테스트용 대체 번역 문장입니다." } };
+    });
+    assert.equal(mymem.translated, true);
+    assert.match(mymem.text, /대체 번역/);
 });
 
 test("api/sync isolates nickname profiles, migrates legacy data, and merges checklist", async () => {

@@ -3,6 +3,7 @@
 import { soloists, orchestras, conductors } from "./_catalogData.js";
 import { cleanComposerYears, resolveViaEnglishWiki } from "./_enWiki.js";
 import { lookupMusicBrainzWork } from "./_musicbrainz.js";
+import { translateEnToKo } from "./_translate.js";
 
 const COMPOSER_KO_MAP = [
     ["beethoven", "베토벤", "루트비히 판 베토벤"],
@@ -1126,7 +1127,12 @@ export default async function handler(req, res) {
             }
 
             if (!best && enFallback) {
-                best = enFallback;
+                const tr = await translateEnToKo(enFallback.extract);
+                best = {
+                    ...enFallback,
+                    extract: tr.text,
+                    sourceName: tr.translated ? "영어 위키백과 · 자동번역" : "영어 위키백과"
+                };
                 kind = enFallback.kind || "work";
             }
 

@@ -1,0 +1,83 @@
+// Free EN -> KO translation helper for English Wikipedia fallback summaries.
+// Primary: Google Translate gtx endpoint, Fallback: MyMemory API.
+
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_CACHE = 200;
+const translateCache = new Map();
+
+function getCached(key) {
+    const entry = translateCache.get(key);
+    if (!entry) return null;
+    if (Date.now() - entry.savedAt > CACHE_TTL_MS) {
+        translateCache.delete(key);
+        return null;
+    }
+    return entry.value;
+}
+
+function setCached(key, value) {
+    if (translateCache.size >= MAX_CACHE) {
+        const oldest = translateCache.keys().next().value;
+        if (oldest) translateCache.delete(oldest);
+    }
+    translateCache.set(key, { savedAt: Date.now(), value });
+}
+
+async function fetchJsonWithTimeout(url, timeoutMs = 3000) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+        const res = await fetch(url, { signal: ctrl.signal });
+        if (!res.ok) return null;
+        return await res.json();
+    } catch {
+        return null;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+async function tryGoogleGtx(text, fetchJson) {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ko&dt=t&q=${encodeURIComponent(text)}`;
+    const json = await fetchJson(url);
+    if (!Array.isArray(json?.[0])) return "";
+    const out = json[0].map((part) => (Array.isArray(part) ? (part[0] || "") : "")).join("").trim();
+    return out;
+}
+
+async function tryMyMemory(text, fetchJson) {
+    const clipped = text.slice(0, 480);
+    const url = `https://api.mymemory.translated.net/get?langpair=en|ko&q=${encodeURIComponent(clipped)}`;
+    const json = await fetchJson(url);
+    const out = String(json?.responseData?.translatedText || "").trim();
+    if (!out || /MYMEMORY WARNING/i.test(out)) return "";
+    return out;
+}
+
+/**
+ * Translates English text into Korean when English Wikipedia fallback is used.
+ * @returns {Promise<{ text: string, translated: boolean }>}
+ */
+export async function translateEnToKo(rawText, fetchJson = fetchJsonWithTimeout) {
+    const text = String(rawText || "").trim();
+    if (!text) return { text: "", translated: false };
+    // Already mostly Korean
+    if (/[가-힣]{3,}/.test(text)) return { text, translated: false };
+
+    const clipped = text.slice(0, 900);
+    const cacheKey = clipped.slice(0, 200) + ":" + clipped.length;
+    const hit = getCached(cacheKey);
+    if (hit) return hit;
+
+    let out = await tryGoogleGtx(clipped, fetchJson);
+    if (!out || !/[가-힣]/.test(out)) {
+        out = await tryMyMemory(clipped, fetchJson);
+    }
+
+    if (out && /[가-힣]/.test(out)) {
+        const result = { text: out, translated: true };
+        setCached(cacheKey, result);
+        return result;
+    }
+    return { text, translated: false };
+}
