@@ -10,7 +10,8 @@ import {
     stripMovementFromWorkTitle,
     normalizeForeignWorkForEnSearch,
     cleanForeignWorkTitle,
-    isClassicalEnCandidate
+    isClassicalEnCandidate,
+    verifyEntityEnCandidate
 } from "../api/_enWiki.js";
 import { buildMusicBrainzQuery, formatMusicBrainzWork, lookupMusicBrainzWork } from "../api/_musicbrainz.js";
 import { translateEnToKo } from "../api/_translate.js";
@@ -22,6 +23,7 @@ import {
     detectPerformer,
     detectOrchestra,
     splitSummaryAndFull,
+    doesWorkMatchIdentifiers,
     isValidMusicWikiExtract
 } from "../api/wiki.js";
 import syncHandler from "../api/sync.js";
@@ -209,6 +211,15 @@ test("wiki entity detection blocks bare Op. hallucinations, generic forms, and s
     assert.equal(isValidMusicWikiExtract({ title: "모음곡", extract: "모음곡은 여러 악장으로 이루어진 기악곡이다." }, "work"), false);
     assert.equal(isValidMusicWikiExtract({ title: "조성진 (피아니스트)", extract: "대한민국의 피아니스트이다." }, "performer"), true);
     assert.equal(isValidMusicWikiExtract({ title: "체코 필하모니 관현악단", extract: "체코의 대표적인 관현악단이다." }, "orchestra"), true);
+    assert.equal(isValidMusicWikiExtract({ title: "아카데미 작품상", extract: "영화 시상식의 최우수 작품상이다." }, "orchestra"), false);
+    assert.equal(isValidMusicWikiExtract({ title: "존 로크", extract: "영국의 철학자이자 정치사상가이다." }, "composer"), false);
+    assert.equal(isValidMusicWikiExtract({ title: "존 로크 (드라마)", extract: "드라마에 등장하는 가공의 인물이다." }, "work"), false);
+
+    // Work identifier conflict guards (catalogue number, work number, major genre)
+    assert.equal(doesWorkMatchIdentifiers({ title: "교향곡 4번 (베토벤)", extract: "베토벤의 교향곡" }, { work: "교향곡", num: "7" }), false);
+    assert.equal(doesWorkMatchIdentifiers({ title: "교향곡 7번 (베토벤)", extract: "베토벤의 교향곡" }, { work: "교향곡", num: "7" }), true);
+    assert.equal(doesWorkMatchIdentifiers({ title: "피아노 소나타 11번 (모차르트)", extract: "모차르트의 K. 331 피아노 소나타" }, { work: "소나타", catalogue: "K. 454" }), false);
+    assert.equal(doesWorkMatchIdentifiers({ title: "교향곡 1번 (슈베르트)", extract: "슈베르트의 교향곡" }, { work: "서곡", catalogue: "D. 556" }), false);
 });
 
 test("glossary highlighter prevents 2-char Korean false positives and escapes HTML", () => {
@@ -335,6 +346,31 @@ test("enWiki cleaners normalize European work titles, fold accents, and reject w
     );
     assert.equal(
         isClassicalEnCandidate({ title: "Ferdinando Carulli", snippet: "Italian composer and guitarist" }, "Ferdinando Carulli", "Trois divertissements", "composer"),
+        true
+    );
+    // Homonym / first-name & orchestra distinctive-token verification
+    assert.equal(
+        isClassicalEnCandidate({ title: "John Locke", snippet: "English philosopher and physician" }, "Joe Locke", "Her Sanctuary", "composer"),
+        false
+    );
+    assert.equal(
+        verifyEntityEnCandidate({ title: "Iván Fischer", snippet: "Hungarian conductor and composer" }, "Julia Fischer", "performer"),
+        false
+    );
+    assert.equal(
+        verifyEntityEnCandidate({ title: "Julia Fischer", snippet: "German classical violinist and pianist" }, "Julia Fischer", "performer"),
+        true
+    );
+    assert.equal(
+        verifyEntityEnCandidate({ title: "Chamber orchestra", snippet: "A chamber orchestra is a small orchestra" }, "Oslo Chamber Soloists", "orchestra"),
+        false
+    );
+    assert.equal(
+        verifyEntityEnCandidate({ title: "Emerson String Quartet", snippet: "American string quartet" }, "Skride Piano Quartet", "orchestra"),
+        false
+    );
+    assert.equal(
+        verifyEntityEnCandidate({ title: "Detroit Symphony Orchestra", snippet: "American orchestra based in Detroit" }, "Detroit Symphony Orchestra", "orchestra"),
         true
     );
 });

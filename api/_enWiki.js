@@ -183,14 +183,16 @@ export function isClassicalEnCandidate(hit, composerName = "", workTitle = "", k
     const titleFold = foldAccents(titleStr).toLowerCase();
     const textFold = foldAccents(`${titleStr} ${snippetRaw}`).toLowerCase();
 
-    if (/\blist of compositions\b|\blist of works\b|\bdisambiguation\b|\bdiscography\b|\balbum\b|\bfilm\b|\bsoundtrack\b|\bvideo game\b/i.test(titleStr)) {
+    if (/\blist of compositions\b|\blist of works\b|\bdisambiguation\b|\bdiscography\b|\balbum\b|\bfilm\b|\bsoundtrack\b|\bvideo game\b|\btelevision series\b/i.test(titleStr)) {
         return false;
     }
     if (/\bis a (?:surname|family name|given name)\b/i.test(snippetRaw)) {
         return false;
     }
 
-    const lastComposer = foldAccents(composerName.trim().split(/\s+/).slice(-1)[0] || "").toLowerCase();
+    const composerTokens = composerName.trim().split(/\s+/).filter(Boolean);
+    const lastComposer = foldAccents(composerTokens.slice(-1)[0] || "").toLowerCase();
+    const firstComposer = composerTokens.length >= 2 ? foldAccents(composerTokens[0]).toLowerCase() : "";
 
     if (kind === "work") {
         // Reject bare generic musical form pages like "Sonata", "Symphony", "Concerto", "Suite"
@@ -225,11 +227,22 @@ export function isClassicalEnCandidate(hit, composerName = "", workTitle = "", k
         if (lastComposer.length >= 3 && !titleFold.includes(lastComposer)) {
             return false;
         }
+        // Prevent homonym collisions like "Joe Locke" -> "John Locke" (philosopher/TV character)
+        if (firstComposer.length >= 3) {
+            const firstPrefix = firstComposer.slice(0, Math.min(4, firstComposer.length));
+            if (!textFold.includes(firstPrefix)) {
+                return false;
+            }
+        }
     }
 
     const hasMusicWord = /(composer|symphony|concerto|sonata|opera|quartet|quintet|trio|prelude|nocturne|etude|ballet|oratorio|cantata|mass|requiem|overture|guitarist|pianist|violinist|cellist|flutist|clarinetist|oboist|harpist|soprano|tenor|baritone|conductor|orchestra|ensemble|classical|work by|composition|divertiment|serenade|suite|variations|rhapsody|ballade|waltz|intermezzo|musician|vibraphonist)/i.test(textFold);
+    const hasNonMusicBio = /\b(?:fictional character|politician|footballer|soccer player|basketball player|baseball player|chess player|philosopher|television series|tv series|novelist|manga|anime)\b/i.test(snippetRaw);
+    if (hasNonMusicBio && !hasMusicWord) {
+        return false;
+    }
     const hasComposer = lastComposer.length >= 4 && textFold.includes(lastComposer);
-    return hasMusicWord || hasComposer;
+    return hasMusicWord || (kind === "work" && hasComposer);
 }
 
 /**
@@ -298,6 +311,70 @@ export async function resolveViaEnglishWiki({ rawComposer = "", rawWork = "", ra
     };
 }
 
+const ORCH_GENERIC_WORDS = new Set([
+    "the", "and", "for", "of", "in", "de", "la", "du", "des", "der", "die", "das",
+    "orchestra", "symphony", "philharmonic", "philharmoniker", "symphoniker",
+    "chamber", "radio", "national", "royal", "state", "festival", "ensemble",
+    "quartet", "quintet", "trio", "choir", "chorus", "academy", "orchester",
+    "orchestre", "music", "ancient", "baroque", "sinfonieorchester", "symphonieorchester",
+    "piano", "string", "strings", "soloists", "solisten", "consort", "sinfonia", "sinfonietta"
+]);
+
+const BARE_EN_ENSEMBLE_TITLES = new Set([
+    "orchestra", "symphony orchestra", "chamber orchestra", "string quartet",
+    "piano quartet", "piano trio", "choir", "chorus", "wind ensemble", "early music",
+    "baroque orchestra", "concert band"
+]);
+
+export function verifyEntityEnCandidate(hit, rawName, kind = "orchestra") {
+    const clean = String(rawName || "").replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+    const titleRaw = String(hit?.title || "");
+    const snippetRaw = String(hit?.snippet || "").replace(/<[^>]+>/g, "");
+    const titleFold = foldAccents(titleRaw).toLowerCase();
+    const combinedFold = foldAccents(`${titleRaw} ${snippetRaw}`).toLowerCase();
+
+    if (/\bdisambiguation\b|\blist of\b|\bdiscography\b|\balbum\b|\bfilm\b|\btelevision series\b/i.test(titleRaw)) return false;
+    if (/\bis a (?:surname|family name|given name)\b/i.test(snippetRaw)) return false;
+
+    if (kind === "orchestra") {
+        if (BARE_EN_ENSEMBLE_TITLES.has(titleFold.trim())) return false;
+        if (!/(orchestra|symphony|philharmonic|philharmoniker|quartet|quintet|trio|ensemble|consort|choir|chorus|staatskapelle|concertgebouw|academy|accademia|sinfonia|sinfonietta|orchester|orchestre|kammerphilharmonie|kammerorchester|barockorchester|baroque|camerata|capella|cappella|collegium|tonhalle|filarmonica|filharmonia|virtuosi|solisti|soloists|solisten|tafelmusik|concentus|giardino|florissants)/i.test(combinedFold)) {
+            return false;
+        }
+        // Require distinctive city/name token overlap (e.g. "Detroit", "Skride", "Stuttgart")
+        const distinctive = foldAccents(clean)
+            .toLowerCase()
+            .split(/[^a-z0-9]+/)
+            .filter((w) => w.length >= 4 && !ORCH_GENERIC_WORDS.has(w));
+        if (distinctive.length > 0 && !distinctive.some((tok) => combinedFold.includes(tok))) {
+            return false;
+        }
+        return true;
+    }
+
+    // Performer / conductor verification
+    const hasMusicRole = /(conductor|pianist|fortepianist|violinist|cellist|violist|flutist|flautist|clarinetist|oboist|bassoonist|hornist|trumpeter|harpist|soprano|mezzo-soprano|contralto|countertenor|tenor|baritone|bass|guitarist|lutenist|organist|harpsichordist|musician|composer|orchestra|classical)/i.test(combinedFold);
+    if (!hasMusicRole) return false;
+    if (/\b(?:politician|footballer|basketball player|baseball player|chess player|philosopher|fictional character)\b/i.test(snippetRaw) && !/(conductor|pianist|violinist|cellist|soprano|tenor|baritone|classical)/i.test(snippetRaw)) {
+        return false;
+    }
+
+    const parts = clean.split(/\s+/).filter(Boolean);
+    const lastFold = foldAccents(parts.slice(-1)[0] || "").toLowerCase();
+    const firstFold = parts.length >= 2 ? foldAccents(parts[0]).toLowerCase() : "";
+    if (lastFold.length >= 3 && !titleFold.includes(lastFold)) {
+        return false;
+    }
+    // Prevent same-surname confusion (e.g. "Julia Fischer" vs "Iván Fischer" vs "Bobby Fischer")
+    if (firstFold.length >= 3) {
+        const prefix = firstFold.slice(0, Math.min(4, firstFold.length));
+        if (!combinedFold.includes(prefix)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /**
  * Resolves any orchestra/ensemble or performer/conductor name via EN Wikipedia -> KO langlink (or EN fallback).
  */
@@ -312,29 +389,8 @@ export async function resolveEntityViaEnglishWiki(rawName, kind = "orchestra") {
     const hits = await enWikiSearch(clean, 4);
     if (!hits.length) return { koTitle: "", enFallback: null };
 
-    const lastFold = foldAccents(clean.split(/\s+/).slice(-1)[0] || "").toLowerCase();
-
     for (const h of hits) {
-        const titleRaw = String(h?.title || "");
-        const snippetRaw = String(h?.snippet || "").replace(/<[^>]+>/g, "");
-        const titleFold = foldAccents(titleRaw).toLowerCase();
-        const combinedFold = foldAccents(`${titleRaw} ${snippetRaw}`).toLowerCase();
-
-        if (/\bdisambiguation\b|\blist of\b|\bdiscography\b|\balbum\b|\bfilm\b/i.test(titleRaw)) continue;
-        if (/\bis a (?:surname|family name|given name)\b/i.test(snippetRaw)) continue;
-
-        if (kind === "orchestra") {
-            if (!/(orchestra|symphony|philharmonic|philharmoniker|quartet|quintet|trio|ensemble|consort|choir|chorus|staatskapelle|concertgebouw|academy|accademia|sinfonia|sinfonietta|orchester|orchestre|kammerphilharmonie|kammerorchester|barockorchester|baroque|camerata|capella|cappella|collegium|tonhalle|filarmonica|filharmonia|virtuosi|solisti|soloists|solisten|tafelmusik|concentus|giardino|florissants)/i.test(combinedFold)) {
-                continue;
-            }
-        } else {
-            if (!/(conductor|pianist|fortepianist|violinist|cellist|violist|flutist|flautist|clarinetist|oboist|bassoonist|hornist|trumpeter|harpist|soprano|mezzo-soprano|contralto|countertenor|tenor|baritone|bass|guitarist|lutenist|organist|harpsichordist|musician|composer|orchestra|classical)/i.test(combinedFold)) {
-                continue;
-            }
-            if (lastFold.length >= 3 && !titleFold.includes(lastFold)) {
-                continue;
-            }
-        }
+        if (!verifyEntityEnCandidate(h, clean, kind)) continue;
 
         const koTitle = await enWikiLanglinkToKo(h.title);
         if (koTitle) return { koTitle, enFallback: null, enTitle: h.title };

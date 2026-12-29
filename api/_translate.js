@@ -50,7 +50,7 @@ async function tryMyMemory(text, fetchJson) {
     const url = `https://api.mymemory.translated.net/get?langpair=en|ko&q=${encodeURIComponent(clipped)}`;
     const json = await fetchJson(url);
     const out = String(json?.responseData?.translatedText || "").trim();
-    if (!out || /MYMEMORY WARNING/i.test(out)) return "";
+    if (!out || out.length < 8 || /MYMEMORY WARNING|QUERY LENGTH LIMIT|INVALID LANGUAGE|PLEASE SELECT TWO DISTINCT/i.test(out)) return "";
     return out;
 }
 

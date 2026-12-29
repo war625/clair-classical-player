@@ -866,6 +866,56 @@ function isComposerBioTitle(title, composer) {
     return false;
 }
 
+export function doesWorkMatchIdentifiers(rawArticle, { work, num, catalogue } = {}) {
+    if (!rawArticle) return false;
+    const title = String(rawArticle.title || "").trim();
+    const lead = `${title} ${String(rawArticle.extract || "").slice(0, 180)}`;
+
+    // 1) Major genre mismatch guard (e.g. query "서곡" must not accept "교향곡 1번")
+    if (work) {
+        const majorGenres = ["교향곡", "협주곡", "소나타", "서곡", "사중주", "오페라", "발레"];
+        for (const g of majorGenres) {
+            if (g !== work && title.includes(g) && !work.includes(g)) {
+                return false;
+            }
+        }
+    }
+
+    // 2) Work number conflict guard (e.g. query "교향곡 7번" must not accept "교향곡 4번")
+    if (num) {
+        const titleNum = title.match(/(\d{1,3})번/);
+        if (titleNum && titleNum[1] !== String(num)) {
+            return false;
+        }
+    }
+
+    // 3) Catalogue number conflict guard (e.g. K. 454 must not accept K. 331; BWV 988 must not accept BWV 565)
+    if (catalogue) {
+        const catMatch = String(catalogue).match(/^(BWV|HWV|RV|KV?|D|Op|Hob)\.?[\s:]*(\d{1,4})/i);
+        if (catMatch) {
+            const prefix = catMatch[1].toUpperCase().replace(/^KV$/, "K");
+            const wantNum = catMatch[2];
+            const prefixRe = prefix === "K"
+                ? /\bKV?\.?\s*(\d{1,4})\b/gi
+                : new RegExp(`\\b${prefix}\\.?\\s*(\\d{1,4})\\b`, "gi");
+            // Check title first; only check lead if no range like "RV 269~297"
+            const targetText = prefixRe.test(title) ? title : lead;
+            prefixRe.lastIndex = 0;
+            const foundNums = [];
+            let m;
+            while ((m = prefixRe.exec(targetText)) !== null) {
+                foundNums.push(m[1]);
+            }
+            if (foundNums.length > 0 && !foundNums.includes(wantNum)) {
+                // Allow opus range like "Op. 27" when article covers a collection
+                const hasRange = /[-–~]\s*\d+/.test(targetText);
+                if (!hasRange) return false;
+            }
+        }
+    }
+    return true;
+}
+
 function doesWorkMatchComposer(rawArticle, composer) {
     if (!composer || !rawArticle) return true;
     const hay = `${rawArticle.title || ""} ${rawArticle.extract || ""}`;
@@ -1106,15 +1156,29 @@ export function isValidMusicWikiExtract(raw, kind) {
     if (/동음이의/.test(title) || /가리킨다|가리킬 수 있다|다음과 같은 뜻/.test(extract)) {
         return false;
     }
-    if (kind === "work" && (BARE_INSTRUMENT_TITLES.has(title) || BARE_GENERIC_WORK_TITLES.has(title) || /(?:형식|\(음악\)|\(악곡\))$/.test(title))) {
-        return false;
+    if (kind === "work") {
+        if (BARE_INSTRUMENT_TITLES.has(title) || BARE_GENERIC_WORK_TITLES.has(title) || /(?:형식|\(음악\)|\(악곡\)|\(영화\)|\(드라마\)|\(소설\)|\(만화\)|\(게임\))$/.test(title)) {
+            return false;
+        }
+        if (!/(작곡|교향곡|협주곡|소나타|오페라|오페레타|발레|모음곡|변주곡|서곡|악장|실내악|현악|피아노|바이올린|첼로|관현악|합창|칸타타|오라토리오|미사|레퀴엠|수난곡|가곡|아리아|야상곡|녹턴|연습곡|전주곡|왈츠|행진곡|광시곡|환상곡|무곡|세레나데|작품번호|초연|음악|연주|기악|성악|탱고|재즈)/.test(`${title} ${extract}`)) {
+            return false;
+        }
+        return true;
+    }
+    if (kind === "composer") {
+        const hasMusicBio = /(작곡가|음악가|피아니스트|바이올리니스트|첼리스트|지휘자|오르가니스트|성악가|교향곡|협주곡|소나타|오페라|실내악|관현악|클래식|바로크|낭만주의|음악|재즈|비브라폰)/.test(`${title} ${extract}`);
+        if (!hasMusicBio) return false;
+        return true;
     }
     if (kind === "orchestra") {
         if (/(작품상|시상식|영화|배우|아카데미상|대학교|학교)/.test(title)) return false;
         return /(관현악단|교향악단|오케스트라|필하모닉|필하모니|슈타츠카펠레|앙상블|합주단|사중주단|삼중주단|합창단|카펠레|고음악|바로크 음악)/.test(`${title} ${extract}`);
     }
     if (kind === "performer" || kind === "soloist" || kind === "conductor") {
-        return /(피아니스트|바이올리니스트|첼리스트|비올리스트|플루티스트|클라리네티스트|오보이스트|지휘자|성악가|소프라노|메조소프라노|카운터테너|테너|바리톤|베이스|음악가|연주자|기타리스트|오르가니스트|하프시코디스트|하피스트|클래식|실내악|관현악|교향악단)/.test(`${title} ${extract}`);
+        if (/(작품상|시상식|영화|드라마|소설|만화)/.test(title)) return false;
+        const hasPerformerBio = /(피아니스트|바이올리니스트|첼리스트|비올리스트|플루티스트|클라리네티스트|오보이스트|지휘자|성악가|소프라노|메조소프라노|카운터테너|테너|바리톤|베이스|음악가|연주자|기타리스트|오르가니스트|하프시코디스트|하피스트|클래식|실내악|관현악|교향악단)/.test(`${title} ${extract}`);
+        if (!hasPerformerBio) return false;
+        return true;
     }
     return true;
 }
@@ -1438,7 +1502,7 @@ export default async function handler(req, res) {
                 best = num
                     ? await wikiFullIntro(`${work} ${num}번 (${composer.ko})`)
                     : await wikiFullIntro(`${work} (${composer.ko})`);
-                if (best && (!isValidMusicWikiExtract(best, "work") || !doesWorkMatchComposer(best, composer))) {
+                if (best && (!isValidMusicWikiExtract(best, "work") || !doesWorkMatchComposer(best, composer) || !doesWorkMatchIdentifiers(best, { work, num, catalogue }))) {
                     best = null;
                 }
                 if (best) kind = "work";
@@ -1469,7 +1533,8 @@ export default async function handler(req, res) {
                             candidate &&
                             isValidMusicWikiExtract(candidate, "work") &&
                             !isComposerBioTitle(candidate.title, composer) &&
-                            doesWorkMatchComposer(candidate, composer)
+                            doesWorkMatchComposer(candidate, composer) &&
+                            doesWorkMatchIdentifiers(candidate, { work, num, catalogue })
                         ) {
                             best = candidate;
                             kind = "work";
@@ -1491,7 +1556,11 @@ export default async function handler(req, res) {
                 if (enRes.koTitle) {
                     const koFromEn = await wikiFullIntro(enRes.koTitle);
                     if (koFromEn && isValidMusicWikiExtract(koFromEn, enRes.kind)) {
-                        if (enRes.kind !== "work" || !composer || doesWorkMatchComposer(koFromEn, composer)) {
+                        const workOk = enRes.kind !== "work" || (
+                            (!composer || doesWorkMatchComposer(koFromEn, composer)) &&
+                            doesWorkMatchIdentifiers(koFromEn, { work, num, catalogue })
+                        );
+                        if (workOk) {
                             best = koFromEn;
                             kind = enRes.kind;
                         }
