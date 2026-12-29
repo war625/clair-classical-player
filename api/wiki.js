@@ -1,7 +1,7 @@
 // Vercel Serverless Function: GET /api/wiki?q=<title>&composer=<optional>&work=<optional>&performer=<optional>&channel=<optional>
 // Work-first Korean Wikipedia lookup + parallel Performer (soloist/conductor) & Orchestra lookup.
 import { soloists, orchestras, conductors } from "./_catalogData.js";
-import { cleanComposerYears, resolveViaEnglishWiki } from "./_enWiki.js";
+import { cleanComposerYears, resolveViaEnglishWiki, resolveEntityViaEnglishWiki } from "./_enWiki.js";
 import { lookupMusicBrainzWork } from "./_musicbrainz.js";
 import { translateEnToKo } from "./_translate.js";
 
@@ -737,6 +737,14 @@ function scoreWorkResult(item, { composer, work, num, catalogue }) {
     if (work) {
         if (title.includes(work)) score += 20;
         else if (snippet.includes(work)) score += 9;
+        // Penalize genre mismatch (e.g. returning a symphony article for an overture query)
+        const majorGenres = ["교향곡", "협주곡", "소나타", "서곡", "사중주", "오페라", "발레"];
+        for (const g of majorGenres) {
+            if (g !== work && title.includes(g) && !work.includes(g)) {
+                score -= 22;
+                break;
+            }
+        }
     }
     if (catalogue) {
         const catNum = (catalogue.match(/\d+/) || [])[0];
@@ -971,36 +979,104 @@ function formatWikiSection(raw, kind, roleLabel = "") {
     };
 }
 
-async function fetchPerformerWiki(detected) {
-    if (!detected) return null;
-    let res = await wikiFullIntro(detected.wiki);
-    if (res && !isValidMusicWikiExtract(res, "performer")) res = null;
-    if (!res) {
-        const hits = await wikiSearch(`${detected.wiki} ${detected.role || "음악가"}`);
-        for (const h of hits.slice(0, 3)) {
-            const candidate = await wikiFullIntro(h.title);
-            if (isValidMusicWikiExtract(candidate, "performer") && h.title.includes(detected.label.split(" ").slice(-1)[0])) {
-                res = candidate;
-                break;
-            }
-        }
+function extractCleanPerformerCandidate(rawPerformer) {
+    const first = String(rawPerformer || "")
+        .split(/\s*[,;/·]\s*/)[0]
+        .replace(/\([^)]*\)/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+    if (!first || first.length < 4 || first.length > 42) return "";
+    if (/(orchestra|symphony|philharmonic|quartet|quintet|ensemble|choir|chorus|studio|records|classics|official|channel|live|concert|medici|warner|decca|grammophon)/i.test(first)) {
+        return "";
     }
-    return formatWikiSection(res, "performer", detected.role);
+    const words = first.split(/\s+/);
+    if (words.length < 2 || words.length > 4) return "";
+    return first;
 }
 
-async function fetchOrchestraWiki(detected) {
-    if (!detected) return null;
-    let res = await wikiFullIntro(detected.wiki);
-    if (res && !isValidMusicWikiExtract(res, "orchestra")) res = null;
-    if (!res) {
-        const hits = await wikiSearch(detected.wiki);
-        for (const h of hits.slice(0, 3)) {
-            if (/(교향악단|관현악단|필하모닉|필하모니|슈타츠카펠레)/.test(h.title)) {
+function extractCleanOrchestraCandidate(rawChannel) {
+    const first = String(rawChannel || "")
+        .split(/\s*[,;/·]\s*/)[0]
+        .replace(/\s+/g, " ")
+        .trim();
+    if (!first || first.length < 6 || first.length > 70) return "";
+    if (!/(orchestra|symphony|philharmonic|philharmoniker|quartet|quintet|ensemble|consort|staatskapelle|concertgebouw|orchester|orchestre|academy of)/i.test(first)) {
+        return "";
+    }
+    return first;
+}
+
+async function fetchPerformerWiki(detected, rawPerformer = "") {
+    let res = null;
+    let role = detected?.role || "연주자";
+    if (detected) {
+        res = await wikiFullIntro(detected.wiki);
+        if (res && !isValidMusicWikiExtract(res, "performer")) res = null;
+        if (!res) {
+            const hits = await wikiSearch(`${detected.wiki} ${detected.role || "음악가"}`);
+            for (const h of hits.slice(0, 3)) {
                 const candidate = await wikiFullIntro(h.title);
-                if (isValidMusicWikiExtract(candidate, "orchestra")) {
+                if (isValidMusicWikiExtract(candidate, "performer") && h.title.includes(detected.label.split(" ").slice(-1)[0])) {
                     res = candidate;
                     break;
                 }
+            }
+        }
+    }
+    // Dynamic EN Wikipedia -> KO langlink (or auto-translated EN fallback) for ANY classical soloist/conductor
+    if (!res) {
+        const candidateName = extractCleanPerformerCandidate(rawPerformer);
+        if (candidateName) {
+            const enRes = await resolveEntityViaEnglishWiki(candidateName, "performer");
+            if (enRes.koTitle) {
+                const koRaw = await wikiFullIntro(enRes.koTitle);
+                if (koRaw && isValidMusicWikiExtract(koRaw, "performer")) res = koRaw;
+            } else if (enRes.enFallback) {
+                const tr = await translateEnToKo(enRes.enFallback.extract);
+                res = {
+                    ...enRes.enFallback,
+                    extract: tr.text,
+                    sourceName: tr.translated ? "영어 위키백과 · 자동번역" : "영어 위키백과"
+                };
+            }
+        }
+    }
+    return formatWikiSection(res, "performer", role);
+}
+
+async function fetchOrchestraWiki(detected, rawChannel = "") {
+    let res = null;
+    if (detected) {
+        res = await wikiFullIntro(detected.wiki);
+        if (res && !isValidMusicWikiExtract(res, "orchestra")) res = null;
+        if (!res) {
+            const hits = await wikiSearch(detected.wiki);
+            for (const h of hits.slice(0, 3)) {
+                if (/(교향악단|관현악단|필하모닉|필하모니|슈타츠카펠레)/.test(h.title)) {
+                    const candidate = await wikiFullIntro(h.title);
+                    if (isValidMusicWikiExtract(candidate, "orchestra")) {
+                        res = candidate;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    // Dynamic EN Wikipedia -> KO langlink (or auto-translated EN fallback) for ANY orchestra in the world
+    if (!res) {
+        const orchName = extractCleanOrchestraCandidate(rawChannel);
+        if (orchName) {
+            const enRes = await resolveEntityViaEnglishWiki(orchName, "orchestra");
+            if (enRes.koTitle) {
+                const koRaw = await wikiFullIntro(enRes.koTitle);
+                if (koRaw && isValidMusicWikiExtract(koRaw, "orchestra")) res = koRaw;
+            } else if (enRes.enFallback) {
+                const tr = await translateEnToKo(enRes.enFallback.extract);
+                res = {
+                    ...enRes.enFallback,
+                    extract: tr.text,
+                    sourceName: tr.translated ? "영어 위키백과 · 자동번역" : "영어 위키백과"
+                };
             }
         }
     }
@@ -1177,8 +1253,8 @@ export default async function handler(req, res) {
         const [primary, composerSection, performer, orchestra, musicbrainz] = await Promise.all([
             fetchPrimary(),
             fetchComposerSection(),
-            fetchPerformerWiki(performerHit),
-            fetchOrchestraWiki(orchestraHit),
+            fetchPerformerWiki(performerHit, rawPerformer),
+            fetchOrchestraWiki(orchestraHit, rawChannel),
             lookupMusicBrainzWork({ composer: rawComposer || composer?.en || "", work: rawWork || rawQ, catalogue: catalogue || "" })
         ]);
 

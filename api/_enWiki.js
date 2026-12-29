@@ -153,3 +153,43 @@ export async function resolveViaEnglishWiki({ rawComposer = "", rawWork = "", ra
 
     return { koTitle: "", enFallback: firstEnFallback, kind: firstEnFallback?.kind || "work", enTitle: firstEnFallback?.title || "" };
 }
+
+/**
+ * Resolves any orchestra/ensemble or performer/conductor name via EN Wikipedia -> KO langlink (or EN fallback).
+ */
+export async function resolveEntityViaEnglishWiki(rawName, kind = "orchestra") {
+    const clean = String(rawName || "")
+        .replace(/\([^)]*\)/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 72);
+    if (!clean || clean.length < 4) return { koTitle: "", enFallback: null };
+
+    const hits = await enWikiSearch(clean, 3);
+    if (!hits.length) return { koTitle: "", enFallback: null };
+
+    const top = hits.find((h) => {
+        const title = String(h?.title || "").toLowerCase();
+        const snippet = String(h?.snippet || "").replace(/<[^>]+>/g, "").toLowerCase();
+        if (/\bdisambiguation\b|\blist of\b|\balbum\b|\bfilm\b/.test(title)) return false;
+        if (kind === "orchestra") {
+            return /(orchestra|symphony|philharmonic|philharmoniker|quartet|quintet|ensemble|consort|choir|chorus|staatskapelle|concertgebouw|academy|sinfonia|orchester|orchestre)/i.test(`${title} ${snippet}`);
+        }
+        return /(conductor|pianist|violinist|cellist|violist|flutist|clarinetist|soprano|mezzo-soprano|tenor|baritone|bass|guitarist|organist|harpsichordist|musician|composer|orchestra|classical)/i.test(`${title} ${snippet}`);
+    });
+    if (!top) return { koTitle: "", enFallback: null };
+
+    // Avoid unrelated pages: for performers require surname match in title
+    if (kind === "performer") {
+        const last = clean.split(/\s+/).slice(-1)[0].toLowerCase();
+        if (last.length >= 4 && !String(top.title || "").toLowerCase().includes(last)) {
+            return { koTitle: "", enFallback: null };
+        }
+    }
+
+    const koTitle = await enWikiLanglinkToKo(top.title);
+    if (koTitle) return { koTitle, enFallback: null, enTitle: top.title };
+
+    const intro = await enWikiFullIntro(top.title);
+    return { koTitle: "", enFallback: intro ? { ...intro, kind } : null, enTitle: top.title };
+}
