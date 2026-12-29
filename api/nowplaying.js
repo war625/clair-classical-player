@@ -69,9 +69,65 @@ function cleanRawTitle(raw) {
     .trim();
 }
 
-function splitClassicalTitle(raw) {
+const ORCHESTRA_RE = /(?:Philharmonic|Philharmoniker|Symphony|Symphoniker|Orchestra|Orchester|Orchestre|Quartet|Quintet|Trio|Ensemble|Chamber|Consort|Sinfonieorchester|Symphonieorchester|Staatskapelle|Concertgebouw|Choir|Chorus|Academy of St\.?\s*Martin|Philharmonia|Collegium|Capella|Cappella)/i;
+const CONDUCTOR_RE = /^(?:dir\.?|direttore|cond\.?|conducted\s+by|conductor|leitung|dirigent|direction|maestro)\s*[:.]?\s*(.+)$/i;
+
+function classifyCredits(rawCredits) {
+  const cleaned = String(rawCredits || "").trim();
+  if (!cleaned) return { performer: "", soloists: "", orchestra: "", conductor: "" };
+
+  // Split credit string on ";", "/", " · ", or commas outside instrument tags
+  const tokens = cleaned
+    .split(/\s*[;/·]\s*|,\s+(?![^()]*\))/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const soloList = [];
+  const orchList = [];
+  const condList = [];
+  const instrumentHintRe = /^(?:pianoforte|piano|violino|violin|violoncello|cello|viola|flauto|flute|clarinetto|clarinet|chitarra|guitar|organo|organ|harpsichord|clavicembalo|soprano|mezzo-?soprano|alto|contralto|tenore|tenor|baritono|baritone|basso|bass|horn|corno|oboe|bassoon|fagotto|trumpet|tromba|harp|arpa)$/i;
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (instrumentHintRe.test(tok) && soloList.length > 0) {
+      soloList[soloList.length - 1] = `${soloList[soloList.length - 1]} (${tok})`;
+      continue;
+    }
+    const condMatch = tok.match(CONDUCTOR_RE);
+    if (condMatch) {
+      condList.push(condMatch[1].trim());
+      continue;
+    }
+    if (ORCHESTRA_RE.test(tok)) {
+      // Handle "Berlin Philharmonic cond. Karajan" inline inside one token
+      const inlineCond = tok.match(/^(.*?)\s+(?:cond\.?|conducted\s+by|dir\.?|direttore|leitung)\s*[:.]?\s*(.+)$/i);
+      if (inlineCond) {
+        if (inlineCond[1].trim()) orchList.push(inlineCond[1].trim());
+        if (inlineCond[2].trim()) condList.push(inlineCond[2].trim());
+      } else {
+        orchList.push(tok);
+      }
+      continue;
+    }
+    const inlineCondSolo = tok.match(/^(.*?)\s+(?:cond\.?|conducted\s+by|dir\.?|direttore|leitung)\s*[:.]?\s*(.+)$/i);
+    if (inlineCondSolo) {
+      if (inlineCondSolo[1].trim()) soloList.push(inlineCondSolo[1].trim());
+      if (inlineCondSolo[2].trim()) condList.push(inlineCondSolo[2].trim());
+      continue;
+    }
+    soloList.push(tok);
+  }
+
+  const soloists = soloList.join(", ");
+  const orchestra = orchList.join(", ");
+  const conductor = condList.join(", ");
+  const performer = [soloists, orchestra, conductor].filter(Boolean).join(" · ") || cleaned;
+  return { performer, soloists, orchestra, conductor };
+}
+
+export function splitClassicalTitle(raw) {
   const cleaned = cleanRawTitle(raw);
-  if (!cleaned || /^yourclassical mpr-?$/i.test(cleaned)) {
+  if (!cleaned || /^(?:yourclassical mpr-?|radio swiss classic|venice classic radio|all classical(?: radio)?|br-klassik|npo klassiek)$/i.test(cleaned)) {
     return { raw: "", composer: "", work: "", performer: "", soloists: "", orchestra: "", conductor: "" };
   }
 
@@ -79,34 +135,50 @@ function splitClassicalTitle(raw) {
   const parts = cleaned.split(/\s+[-–]\s+/).map((s) => s.trim()).filter(Boolean);
   let composer = "";
   let work = cleaned;
-  let performer = "";
-  let orchestra = "";
+  let rawCredits = "";
 
   if (parts.length >= 3) {
     composer = parts[0];
-    performer = parts.slice(2).join(" · ");
     work = parts[1];
+    rawCredits = parts.slice(2).join(" · ");
   } else if (parts.length === 2) {
     composer = parts[0];
     work = parts[1];
+  } else {
+    // Handle "Ludwig van Beethoven: Symphony No. 5 in C Minor" colon format
+    const colonMatch = cleaned.match(/^([^:]{3,42}):\s+(.+)$/);
+    if (colonMatch && !/^(?:live|now playing|on air|encore)/i.test(colonMatch[1].trim())) {
+      composer = colonMatch[1].trim();
+      work = colonMatch[2].trim();
+    }
   }
 
   // Venice Classic 등 제목 끝 괄호 "(Rudolf Buchbinder, pianoforte)" 형태 연주자 추출
-  if (!performer) {
-    const parenMatch = work.match(/\(([^()]*(?:pianoforte|piano|violino|violin|violoncello|cello|flauto|flute|clarinetto|clarinet|chitarra|guitar|organo|organ|harpsichord|clavicembalo|soprano|tenore|tenor|baritono|baritone|basso|bass|direttore|cond\.?|conducted|orchestra|philharmonic|symphony|quartet|ensemble|choir)[^()]*)\)\s*$/i);
+  if (!rawCredits) {
+    const parenMatch = work.match(/\(([^()]*(?:pianoforte|piano|violino|violin|violoncello|cello|flauto|flute|clarinetto|clarinet|chitarra|guitar|organo|organ|harpsichord|clavicembalo|soprano|tenore|tenor|baritono|baritone|basso|bass|direttore|dir\.?|cond\.?|conducted|leitung|orchestra|philharmonic|philharmoniker|symphony|quartet|ensemble|choir|chorus)[^()]*)\)\s*$/i);
     if (parenMatch) {
-      performer = parenMatch[1].trim();
+      rawCredits = parenMatch[1].trim();
       work = work.slice(0, parenMatch.index).trim();
     }
   }
 
-  // 괄호나 슬래시/세미콜론에 포함된 오케스트라/앙상블 키워드 추출
-  const orchMatch = (performer || cleaned).match(/([^,;|()]+(?:Philharmonic|Philharmoniker|Symphony|Orchestra|Orchester|Quartet|Ensemble|Chamber|Consort|Sinfonieorchester|Staatskapelle|Concertgebouw|Choir|Chorus|Academy of St Martin)[^,;|()]*)/i);
-  if (orchMatch) {
-    orchestra = orchMatch[1].trim();
+  const classified = classifyCredits(rawCredits);
+  // Fallback if orchestra appears directly in cleaned title without separate credits
+  let orchestra = classified.orchestra;
+  if (!orchestra && !rawCredits) {
+    const orchMatch = cleaned.match(/([^,;|()]+(?:Philharmonic|Philharmoniker|Symphony|Orchestra|Orchester|Quartet|Ensemble|Chamber|Consort|Sinfonieorchester|Staatskapelle|Concertgebouw|Choir|Chorus|Academy of St\.?\s*Martin)[^,;|()]*)/i);
+    if (orchMatch) orchestra = orchMatch[1].trim();
   }
 
-  return { raw: cleaned, composer, work, performer, soloists: performer, orchestra, conductor: "" };
+  return {
+    raw: cleaned,
+    composer,
+    work,
+    performer: classified.performer,
+    soloists: classified.soloists,
+    orchestra,
+    conductor: classified.conductor
+  };
 }
 
 async function fetchWqxrJson(apiUrl) {

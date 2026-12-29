@@ -3,6 +3,14 @@ import assert from "node:assert/strict";
 
 import { extractYouTubeChapters, formatChapterTime } from "../api/_chapters.js";
 import { extractYouTubeCredits } from "../api/_credits.js";
+import { splitClassicalTitle } from "../api/nowplaying.js";
+import {
+    detectComposer,
+    detectNumber,
+    detectPerformer,
+    detectOrchestra,
+    isValidMusicWikiExtract
+} from "../api/wiki.js";
 import syncHandler from "../api/sync.js";
 import { RADIO_STATIONS, FEATURED_ARCHIVE_ALBUMS } from "../public/audioSources.js";
 import { MOOD_CURATIONS, CLASSICAL_GLOSSARY, STUDY_COURSES } from "../public/studyData.js";
@@ -41,7 +49,7 @@ test("extractYouTubeChapters filters out-of-range, single, and clock-time lines"
     assert.equal(over.length, 2);
 });
 
-test("extractYouTubeCredits extracts orchestra, conductor, and soloist from description", () => {
+test("extractYouTubeCredits extracts labeled description credits and avoids short substring hits", () => {
     const credits = extractYouTubeCredits(
         "Beethoven: Symphony No. 9",
         "Classical Hall",
@@ -49,6 +57,55 @@ test("extractYouTubeCredits extracts orchestra, conductor, and soloist from desc
     );
     assert.match(credits.orchestra, /베를린/);
     assert.match(credits.conductor, /카라얀/);
+
+    const labeled = extractYouTubeCredits(
+        "Sublime Choral Masterpiece in C Major",
+        "Concert Hall",
+        "Overview text...\n" + "x".repeat(700) + "\nOrchestra: Accademia Nazionale di Santa Cecilia\nConductor: Antonio Pappano\nPiano: Beatrice Rana"
+    );
+    assert.match(labeled.orchestra, /산타 체칠리아/);
+    assert.equal(labeled.conductor, "Antonio Pappano");
+    assert.equal(labeled.soloist, "Beatrice Rana");
+    // "Sublime", "Choral", "Major" must never trigger Lim / Cho / Yo-Yo Ma
+    assert.notEqual(labeled.soloist, "임윤찬");
+    assert.notEqual(labeled.soloist, "조성진");
+    assert.notEqual(labeled.soloist, "요요 마");
+});
+
+test("splitClassicalTitle separates radio soloists, orchestra, and conductor cleanly", () => {
+    const venice = splitClassicalTitle("Ludwig van Beethoven - Piano Concerto No. 5 (Rudolf Buchbinder, pianoforte; Wiener Philharmoniker, cond. Zubin Mehta)");
+    assert.equal(venice.composer, "Ludwig van Beethoven");
+    assert.equal(venice.work, "Piano Concerto No. 5");
+    assert.match(venice.soloists, /Rudolf Buchbinder/);
+    assert.ok(!venice.soloists.includes("Philharmoniker"));
+    assert.match(venice.orchestra, /Wiener Philharmoniker/);
+    assert.equal(venice.conductor, "Zubin Mehta");
+
+    const colon = splitClassicalTitle("Frédéric Chopin: Nocturne Op. 9 No. 2");
+    assert.equal(colon.composer, "Frédéric Chopin");
+    assert.equal(colon.work, "Nocturne Op. 9 No. 2");
+
+    const bumper = splitClassicalTitle("Radio Swiss Classic");
+    assert.equal(bumper.raw, "");
+});
+
+test("wiki entity detection resolves canonical titles and blocks false matches", () => {
+    assert.equal(detectComposer("클래식 플레이리스트 모음"), null);
+    assert.equal(detectComposer("오펜바흐 천국과 지옥")?.ko, "오펜바흐");
+    assert.equal(detectNumber("Op. 27 No. 2 Piano Sonata No. 14 Moonlight"), "14");
+    assert.equal(detectNumber("Op. 27 No. 2 Moonlight Sonata"), null);
+
+    assert.equal(detectPerformer("Chopin - Seong-Jin Cho")?.wiki, "조성진 (피아니스트)");
+    assert.equal(detectPerformer("Anne-Sophie Mutter Brahms Concerto")?.wiki, "안네 소피 무터");
+    assert.equal(detectPerformer("Ray Chen Mendelssohn"), null);
+    assert.equal(detectOrchestra("Santa Cecilia Orchestra")?.wiki, "산타 체칠리아 국립음악원 관현악단");
+    assert.equal(detectOrchestra("Czech Philharmonic")?.wiki, "체코 필하모니 관현악단");
+    assert.equal(detectOrchestra("Royal Concertgebouw")?.wiki, "콘세르트헤바우 관현악단");
+    assert.equal(detectOrchestra("KBS 교향악단")?.wiki, "KBS교향악단");
+
+    assert.equal(isValidMusicWikiExtract({ title: "조성진", extract: "조성진은 다음을 가리킨다." }, "performer"), false);
+    assert.equal(isValidMusicWikiExtract({ title: "조성진 (피아니스트)", extract: "대한민국의 피아니스트이다." }, "performer"), true);
+    assert.equal(isValidMusicWikiExtract({ title: "체코 필하모니 관현악단", extract: "체코의 대표적인 관현악단이다." }, "orchestra"), true);
 });
 
 test("glossary highlighter prevents 2-char Korean false positives and escapes HTML", () => {

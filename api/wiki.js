@@ -569,10 +569,27 @@ function cleanNoise(raw) {
         .trim();
 }
 
-function detectComposer(text) {
-    const lower = text.toLowerCase();
+export function detectComposer(text) {
+    const raw = String(text || "");
+    const lower = raw.toLowerCase();
+    // Avoid false hits like "플레이리스트" -> "리스트", "오펜바흐" -> "바흐"
+    const scrubbedKo = raw
+        .replace(/(?:플레이|체크|트랙|블랙|화이트|재생|추천|위시|버킷)\s*리스트/g, " ")
+        .replace(/오펜바흐/g, " __OFFENBACH__ ");
+    const scrubbedEn = lower
+        .replace(/\boffenbach\b/g, " __offenbach__ ")
+        .replace(/\bplaylist\b/g, " ");
+
+    if (/오펜바흐/.test(raw) || /\boffenbach\b/i.test(lower)) {
+        const off = COMPOSER_KO_MAP.find(([, cKo]) => cKo === "오펜바흐");
+        if (off) return { en: off[0], ko: off[1], fullKo: off[2] };
+    }
+
     for (const [en, ko, fullKo] of COMPOSER_KO_MAP) {
-        if (lower.includes(en) || text.includes(ko)) {
+        if (ko === "오펜바흐") continue;
+        const enHit = en && new RegExp(`(?<![a-z])${en.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z])`, "i").test(scrubbedEn);
+        const koHit = ko && scrubbedKo.includes(ko);
+        if (enHit || koHit) {
             return { en, ko, fullKo };
         }
     }
@@ -585,7 +602,7 @@ function detectComposer(text) {
     return null;
 }
 
-function detectCanonicalWork(text, composer) {
+export function detectCanonicalWork(text, composer) {
     // Disambiguate "Pathétique" carefully: Beethoven Op.13 Piano Sonata vs Tchaikovsky Symphony No.6
     if (/path[eé]tique|비창/i.test(text)) {
         if (composer?.ko === "베토벤" || /sonata|소나타|op\.?\s*13/i.test(text)) return "피아노 소나타 8번 (베토벤)";
@@ -608,13 +625,19 @@ function detectWork(text) {
     return null;
 }
 
-function detectNumber(text) {
-    const koMatch = text.match(/(\d{1,2})\s*번/);
+export function detectNumber(text) {
+    const raw = String(text || "");
+    // Prefer explicit work-type numbering over "Op. 27 No. 2" sub-numbers
+    const workEnMatch = raw.match(/\b(?:symphony|symphonie|sinfonie|concerto|sonata|quartet|quintet|ballade|trio|scherzo|nocturne|etude|prelude|polonaise|waltz|impromptu|rhapsody|suite)\s+(?:no\.?|nr\.?|#)?\s*(\d{1,3})\b/i);
+    if (workEnMatch) return workEnMatch[1];
+    const workKoMatch = raw.match(/(?:교향곡|협주곡|소나타|사중주|오중주|삼중주|발라드|스케르초|야상곡|녹턴|연습곡|전주곡|폴로네즈|왈츠|즉흥곡|광시곡|모음곡)\s*(?:제\s*)?(\d{1,3})\s*번/);
+    if (workKoMatch) return workKoMatch[1];
+    // Strip "Op. XX No. YY" before generic "No. YY" fallback
+    const stripped = raw.replace(/\bop\.?\s*\d+\s*(?:no\.?|nr\.?|#)\s*\d+/gi, " ");
+    const koMatch = stripped.match(/(\d{1,2})\s*번/);
     if (koMatch) return koMatch[1];
-    const enMatch = text.match(/\b(?:no\.?|nr\.?|#)\s*(\d{1,2})\b/i);
+    const enMatch = stripped.match(/\b(?:no\.?|nr\.?|#)\s*(\d{1,2})\b/i);
     if (enMatch) return enMatch[1];
-    const symMatch = text.match(/(?:symphony|symphonie|sinfonie|concerto|sonata|quartet|quintet|ballade|trio|scherzo)\s+(\d{1,2})\b/i);
-    if (symMatch) return symMatch[1];
     return null;
 }
 
@@ -755,26 +778,70 @@ async function wikiFullIntro(title) {
     };
 }
 
+// Live-verified canonical Korean Wikipedia titles for catalog performers & orchestras
+const CANONICAL_PERFORMER_WIKI = {
+    "조성진": "조성진 (피아니스트)",
+    "이차크 펄만": "이츠하크 펄먼",
+    "안네조피 무터": "안네 소피 무터",
+    "스비아토슬라프 리히터": "스뱌토슬라프 리흐테르",
+    "에밀 길렐스": "예밀 길렐스",
+    "머리 페라이어": "머리 퍼라이아",
+    "다닐 트리포노프": "다니일 트리포노프",
+    "다비트 오이스트라흐": "다비드 오이스트라흐",
+    "야닌 얀센": "자닌 얀선",
+    "파블로 카잘스": "파블로 카살스",
+    "로스트로포비치": "므스티슬라프 로스트로포비치",
+    "칼 뵘": "카를 뵘",
+    "오토 클렘페러": "오토 클렘퍼러",
+    "블라디미르 아슈케나지": "블라디미르 아시케나지"
+};
+
+const CANONICAL_ORCHESTRA_WIKI = {
+    "베를린 필하모닉": "베를린 필하모니 관현악단",
+    "빈 필하모닉": "빈 필하모니 관현악단",
+    "로열 콘세르트허바우": "콘세르트헤바우 관현악단",
+    "런던 심포니": "런던 교향악단",
+    "시카고 심포니": "시카고 교향악단",
+    "드레스덴 슈타츠카펠레": "드레스덴 국립 관현악단",
+    "바이에른 방송교향악단": "바이에른 방송 교향악단",
+    "NHK 심포니": "NHK 교향악단",
+    "클리블랜드 오케스트라": "클리블랜드 관현악단",
+    "보스턴 심포니": "보스턴 교향악단",
+    "필라델피아 오케스트라": "필라델피아 관현악단",
+    "LA 필하모닉": "로스앤젤레스 필하모닉",
+    "샌프란시스코 심포니": "샌프란시스코 교향악단",
+    "라이프치히 게반트하우스": "라이프치히 게반트하우스 관현악단",
+    "프랑크푸르트 방송교향악단": "프랑크푸르트 방송 교향악단",
+    "파리 오케스트라": "파리 관현악단",
+    "산타 체칠리아 오케스트라": "산타 체칠리아 국립음악원 관현악단",
+    "체코 필하모닉": "체코 필하모니 관현악단",
+    "필하모니아 오케스트라": "필하모니아 관현악단",
+    "BBC 심포니": "BBC 교향악단",
+    "이스라엘 필하모닉": "이스라엘 필하모니 관현악단",
+    "KBS 교향악단": "KBS교향악단"
+};
+
+// Performers known not to have Korean Wikipedia articles yet — avoid false search hits (e.g. UNICEF/unrelated bands)
+const NO_KO_WIKI_PERFORMERS = new Set(["레이 첸", "막심 벤게로프", "루제로 리치", "크로노스 콰르텟"]);
+
 const EXTRA_PERFORMERS = [
     { re: /furtw[aä]ngler|푸르트벵글러/i, wiki: "빌헬름 푸르트벵글러", role: "지휘자" },
     { re: /toscanini|토스카니니/i, wiki: "아르투로 토스카니니", role: "지휘자" },
     { re: /bruno walter|브루노 발터/i, wiki: "브루노 발터", role: "지휘자" },
-    { re: /karl b[oö]hm|칼 뵘/i, wiki: "칼 뵘", role: "지휘자" },
+    { re: /karl b[oö]hm|칼 뵘|카를 뵘/i, wiki: "카를 뵘", role: "지휘자" },
     { re: /georg solti|\bsolti\b|솔티/i, wiki: "게오르그 솔티", role: "지휘자" },
     { re: /gardiner|가디너/i, wiki: "존 엘리엇 가디너", role: "지휘자" },
     { re: /maria callas|마리아 칼라스/i, wiki: "마리아 칼라스", role: "소프라노" },
     { re: /menuhin|메뉴인/i, wiki: "예후디 메뉴인", role: "바이올린" },
-    { re: /ruggiero ricci|루제로 리치/i, wiki: "루제로 리치", role: "바이올린" },
-    { re: /kronos quartet|크로노스 콰르텟/i, wiki: "크로노스 콰르텟", role: "앙상블" },
     { re: /jordi savall|조르디 사발/i, wiki: "조르디 사발", role: "지휘자·연주자" },
-    { re: /klemperer|클렘페러/i, wiki: "오토 클렘페러", role: "지휘자" },
+    { re: /klemperer|클렘페러|클렘퍼러/i, wiki: "오토 클렘퍼러", role: "지휘자" },
     { re: /ormandy|오르만디/i, wiki: "유진 오르만디", role: "지휘자" },
     { re: /zubin mehta|주빈 메타/i, wiki: "주빈 메타", role: "지휘자" },
     { re: /reiner|라이너/i, wiki: "프리츠 라이너", role: "지휘자" },
-    { re: /szell|셀\b/i, wiki: "조지 셀", role: "지휘자" },
+    { re: /\bszell\b|조지\s*셀/i, wiki: "조지 셀", role: "지휘자" },
     { re: /kempff|켐프/i, wiki: "빌헬름 켐프", role: "피아노" },
     { re: /brendel|브렌델/i, wiki: "알프레트 브렌델", role: "피아노" },
-    { re: /ashkenazy|아슈케나지/i, wiki: "블라디미르 아슈케나지", role: "피아노·지휘" },
+    { re: /ashkenazy|아슈케나지|아시케나지/i, wiki: "블라디미르 아시케나지", role: "피아노·지휘" },
     { re: /kissin|키신/i, wiki: "예브게니 키신", role: "피아노" },
     { re: /kremer|크레머/i, wiki: "기돈 크레머", role: "바이올린" },
     { re: /tebaldi|테발디/i, wiki: "레나타 테발디", role: "소프라노" }
@@ -783,50 +850,68 @@ const EXTRA_PERFORMERS = [
 const EXTRA_ORCHESTRAS = [
     { re: /berliner philharmoniker|berlin philharmonic|베를린 필|\bBPO\b/i, wiki: "베를린 필하모니 관현악단" },
     { re: /wiener philharmoniker|vienna philharmonic|빈 필|\bVPO\b/i, wiki: "빈 필하모니 관현악단" },
-    { re: /concertgebouw|콘세르트허바우|\bRCO\b/i, wiki: "로열 콘세르트허바우 관현악단" },
-    { re: /london symphony|\bLSO\b|런던 심포니/i, wiki: "런던 교향악단" },
-    { re: /chicago symphony|\bCSO\b|시카고 심포니/i, wiki: "시카고 교향악단" },
+    { re: /wiener symphoniker|vienna symphony|빈 교향악단/i, wiki: "빈 교향악단" },
+    { re: /concertgebouw|콘세르트허바우|콘세르트헤바우|\bRCO\b/i, wiki: "콘세르트헤바우 관현악단" },
+    { re: /london symphony|\bLSO\b|런던 심포니|런던 교향악단/i, wiki: "런던 교향악단" },
+    { re: /chicago symphony|\bCSO\b|시카고 심포니|시카고 교향악단/i, wiki: "시카고 교향악단" },
     { re: /new york philharmonic|뉴욕 필/i, wiki: "뉴욕 필하모닉" },
-    { re: /staatskapelle dresden|드레스덴 슈타츠카펠레/i, wiki: "드레스덴 슈타츠카펠레" },
+    { re: /staatskapelle dresden|드레스덴 슈타츠카펠레|드레스덴 국립/i, wiki: "드레스덴 국립 관현악단" },
     { re: /bavarian radio|\bBRSO\b|바이에른 방송/i, wiki: "바이에른 방송 교향악단" },
     { re: /hr-sinfonieorchester|frankfurt radio|프랑크푸르트 방송/i, wiki: "프랑크푸르트 방송 교향악단" },
-    { re: /boston symphony|보스턴 심포니/i, wiki: "보스턴 교향악단" },
-    { re: /philadelphia orchestra|필라델피아 오케스트라/i, wiki: "필라델피아 관현악단" },
-    { re: /cleveland orchestra|클리블랜드 오케스트라/i, wiki: "클리블랜드 관현악단" },
-    { re: /los angeles philharmonic|la phil|la 필/i, wiki: "로스앤젤레스 필하모닉" },
-    { re: /san francisco symphony|샌프란시스코 심포니/i, wiki: "샌프란시스코 교향악단" },
+    { re: /m[uü]nchner philharmoniker|munich philharmonic|뮌헨 필/i, wiki: "뮌헨 필하모니 관현악단" },
+    { re: /royal philharmonic orchestra|로열 필/i, wiki: "로열 필하모니 관현악단" },
+    { re: /boston symphony|보스턴 심포니|보스턴 교향악단/i, wiki: "보스턴 교향악단" },
+    { re: /philadelphia orchestra|필라델피아 오케스트라|필라델피아 관현악단/i, wiki: "필라델피아 관현악단" },
+    { re: /cleveland orchestra|클리블랜드 오케스트라|클리블랜드 관현악단/i, wiki: "클리블랜드 관현악단" },
+    { re: /los angeles philharmonic|\bla phil\b|la 필|로스앤젤레스 필/i, wiki: "로스앤젤레스 필하모닉" },
+    { re: /san francisco symphony|샌프란시스코 심포니|샌프란시스코 교향악단/i, wiki: "샌프란시스코 교향악단" },
     { re: /gewandhaus|게반트하우스/i, wiki: "라이프치히 게반트하우스 관현악단" },
-    { re: /orchestre de paris|파리 오케스트라/i, wiki: "파리 관현악단" },
-    { re: /santa cecilia|산타 체칠리아/i, wiki: "산타 체칠리아 국립 아카데미 관현악단" },
-    { re: /czech philharmonic|체코 필/i, wiki: "체코 필하모닉 관현악단" },
+    { re: /orchestre de paris|파리 오케스트라|파리 관현악단/i, wiki: "파리 관현악단" },
+    { re: /santa cecilia|산타 체칠리아/i, wiki: "산타 체칠리아 국립음악원 관현악단" },
+    { re: /czech philharmonic|[čc]esk[aá] filharmonie|체코 필/i, wiki: "체코 필하모니 관현악단" },
     { re: /czech national symphony/i, wiki: "체코 국립 교향악단" },
-    { re: /philharmonia orchestra|필하모니아 오케스트라/i, wiki: "필하모니아 관현악단" },
-    { re: /bbc symphony|bbc 심포니/i, wiki: "BBC 교향악단" },
-    { re: /israel philharmonic|이스라엘 필/i, wiki: "이스라엘 필하모닉 관현악단" },
+    { re: /philharmonia orchestra|필하모니아 오케스트라|필하모니아 관현악단/i, wiki: "필하모니아 관현악단" },
+    { re: /bbc symphony|bbc 심포니|bbc 교향악단/i, wiki: "BBC 교향악단" },
+    { re: /israel philharmonic|이스라엘 필/i, wiki: "이스라엘 필하모니 관현악단" },
     { re: /seoul philharmonic|서울시향|서울시립교향악단/i, wiki: "서울시립교향악단" },
-    { re: /kbs symphony|kbs 교향악단/i, wiki: "KBS 교향악단" },
-    { re: /nhk symphony|nhk 심포니/i, wiki: "NHK 교향악단" },
+    { re: /kbs symphony|kbs 교향악단|kbs교향악단/i, wiki: "KBS교향악단" },
+    { re: /nhk symphony|nhk 심포니|nhk 교향악단/i, wiki: "NHK 교향악단" },
     { re: /nbc symphony|nbc 교향악단/i, wiki: "NBC 교향악단" }
 ];
 
-function detectPerformer(text) {
+export function isValidMusicWikiExtract(raw, kind) {
+    if (!raw || !raw.extract) return false;
+    const title = String(raw.title || "");
+    const extract = String(raw.extract || "");
+    if (/동음이의/.test(title) || /가리킨다|가리킬 수 있다|다음과 같은 뜻/.test(extract)) {
+        return false;
+    }
+    if (kind === "orchestra") {
+        return /(관현악단|교향악단|오케스트라|필하모닉|필하모니|슈타츠카펠레|앙상블|합주단)/.test(`${title} ${extract}`);
+    }
+    if (kind === "performer") {
+        return /(피아니스트|바이올리니스트|첼리스트|비올리스트|플루티스트|클라리네티스트|지휘자|성악가|소프라노|메조소프라노|테너|바리톤|베이스|음악가|연주자|기타리스트|오르가니스트|하프시코디스트|하피스트|클래식|실내악|관현악|교향악단)/.test(`${title} ${extract}`);
+    }
+    return true;
+}
+
+export function detectPerformer(text) {
     const raw = String(text || "");
     if (!raw) return null;
-    const lower = raw.toLowerCase();
-    // 1) Check catalog soloists & conductors first
+    // 1) Check catalog soloists & conductors first with canonical Korean Wikipedia titles
     for (const p of [...soloists, ...conductors]) {
-        const ko = p.nameKo;
-        const en = p.nameEn.toLowerCase();
-        const qt = p.queryTerm.toLowerCase();
+        const ko = p.nameKo || "";
+        const en = (p.nameEn || "").toLowerCase();
+        const qt = (p.queryTerm || "").toLowerCase();
         const lastEn = qt.split(/\s+/).slice(-1)[0];
         const hitKo = ko && raw.includes(ko);
-        const hitFull = en && lower.includes(en);
-        const hitQt = qt && lower.includes(qt);
-        // Only match bare last name if >= 5 chars to avoid false hits like "lim"/"cho"/"ma"
-        const hitLast = lastEn && lastEn.length >= 5 && new RegExp(`\\b${lastEn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(raw);
+        const hitFull = en && new RegExp(`(?<![a-z])${en.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z])`, "i").test(raw);
+        const hitQt = qt && new RegExp(`(?<![a-z])${qt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z])`, "i").test(raw);
+        const hitLast = lastEn && lastEn.length >= 6 && new RegExp(`(?<![a-z])${lastEn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z])`, "i").test(raw);
         if (hitKo || hitFull || hitQt || hitLast) {
+            if (NO_KO_WIKI_PERFORMERS.has(ko)) continue;
             return {
-                wiki: ko,
+                wiki: CANONICAL_PERFORMER_WIKI[ko] || ko,
                 label: ko,
                 role: p.category === "CONDUCTOR" ? "지휘자" : "연주자"
             };
@@ -841,7 +926,7 @@ function detectPerformer(text) {
     return null;
 }
 
-function detectOrchestra(text) {
+export function detectOrchestra(text) {
     const raw = String(text || "");
     if (!raw) return null;
     for (const o of EXTRA_ORCHESTRAS) {
@@ -852,7 +937,7 @@ function detectOrchestra(text) {
     const lower = raw.toLowerCase();
     for (const o of orchestras) {
         if ((o.nameKo && raw.includes(o.nameKo)) || (o.queryTerm && lower.includes(o.queryTerm.toLowerCase()))) {
-            return { wiki: o.nameKo, label: o.nameKo };
+            return { wiki: CANONICAL_ORCHESTRA_WIKI[o.nameKo] || o.nameKo, label: o.nameKo };
         }
     }
     return null;
@@ -877,10 +962,15 @@ function formatWikiSection(raw, kind, roleLabel = "") {
 async function fetchPerformerWiki(detected) {
     if (!detected) return null;
     let res = await wikiFullIntro(detected.wiki);
+    if (res && !isValidMusicWikiExtract(res, "performer")) res = null;
     if (!res) {
         const hits = await wikiSearch(`${detected.wiki} ${detected.role || "음악가"}`);
-        if (hits.length > 0 && hits[0].title.includes(detected.wiki.split(" ").slice(-1)[0])) {
-            res = await wikiFullIntro(hits[0].title);
+        for (const h of hits.slice(0, 3)) {
+            const candidate = await wikiFullIntro(h.title);
+            if (isValidMusicWikiExtract(candidate, "performer") && h.title.includes(detected.label.split(" ").slice(-1)[0])) {
+                res = candidate;
+                break;
+            }
         }
     }
     return formatWikiSection(res, "performer", detected.role);
@@ -889,10 +979,17 @@ async function fetchPerformerWiki(detected) {
 async function fetchOrchestraWiki(detected) {
     if (!detected) return null;
     let res = await wikiFullIntro(detected.wiki);
+    if (res && !isValidMusicWikiExtract(res, "orchestra")) res = null;
     if (!res) {
         const hits = await wikiSearch(detected.wiki);
-        if (hits.length > 0 && /(교향악단|관현악단|필하모닉|필하모니|슈타츠카펠레)/.test(hits[0].title)) {
-            res = await wikiFullIntro(hits[0].title);
+        for (const h of hits.slice(0, 3)) {
+            if (/(교향악단|관현악단|필하모닉|필하모니|슈타츠카펠레)/.test(h.title)) {
+                const candidate = await wikiFullIntro(h.title);
+                if (isValidMusicWikiExtract(candidate, "orchestra")) {
+                    res = candidate;
+                    break;
+                }
+            }
         }
     }
     return formatWikiSection(res, "orchestra", "오케스트라");
@@ -951,8 +1048,8 @@ export default async function handler(req, res) {
     const work = detectWork(`${rawWork} ${cleaned}`);
     const num = detectNumber(`${rawWork} ${cleaned}`);
     const catalogue = detectCatalogue(`${rawWork} ${cleaned}`);
-    const performerHit = detectPerformer(entityText);
-    const orchestraHit = detectOrchestra(entityText);
+    const performerHit = detectPerformer(rawPerformer) || detectPerformer(entityText);
+    const orchestraHit = detectOrchestra(rawChannel) || detectOrchestra(entityText);
 
     try {
         const fetchPrimary = async () => {
@@ -961,6 +1058,7 @@ export default async function handler(req, res) {
 
             if (canonicalTitle) {
                 best = await wikiFullIntro(canonicalTitle);
+                if (best && !isValidMusicWikiExtract(best, "work")) best = null;
                 if (best) kind = "work";
             }
 
@@ -968,6 +1066,7 @@ export default async function handler(req, res) {
                 best = num
                     ? await wikiFullIntro(`${work} ${num}번 (${composer.ko})`)
                     : await wikiFullIntro(`${work} (${composer.ko})`);
+                if (best && !isValidMusicWikiExtract(best, "work")) best = null;
                 if (best) kind = "work";
             }
 
