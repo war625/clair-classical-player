@@ -28,6 +28,8 @@ import {
     detectPerformer,
     detectOrchestra,
     splitSummaryAndFull,
+    detectMusicalKey,
+    doesWorkMatchComposer,
     doesWorkMatchIdentifiers,
     isValidMusicWikiExtract
 } from "../api/wiki.js";
@@ -220,11 +222,29 @@ test("wiki entity detection blocks bare Op. hallucinations, generic forms, and s
     assert.equal(isValidMusicWikiExtract({ title: "존 로크", extract: "영국의 철학자이자 정치사상가이다." }, "composer"), false);
     assert.equal(isValidMusicWikiExtract({ title: "존 로크 (드라마)", extract: "드라마에 등장하는 가공의 인물이다." }, "work"), false);
 
-    // Work identifier conflict guards (catalogue number, work number, major genre)
+    // Work identifier conflict guards (catalogue number, work number, major genre, musical key, Hoboken)
     assert.equal(doesWorkMatchIdentifiers({ title: "교향곡 4번 (베토벤)", extract: "베토벤의 교향곡" }, { work: "교향곡", num: "7" }), false);
     assert.equal(doesWorkMatchIdentifiers({ title: "교향곡 7번 (베토벤)", extract: "베토벤의 교향곡" }, { work: "교향곡", num: "7" }), true);
     assert.equal(doesWorkMatchIdentifiers({ title: "피아노 소나타 11번 (모차르트)", extract: "모차르트의 K. 331 피아노 소나타" }, { work: "소나타", catalogue: "K. 454" }), false);
     assert.equal(doesWorkMatchIdentifiers({ title: "교향곡 1번 (슈베르트)", extract: "슈베르트의 교향곡" }, { work: "서곡", catalogue: "D. 556" }), false);
+    assert.equal(doesWorkMatchIdentifiers({ title: "피아노 소나타 Hob. XVI/52", extract: "하이든의 피아노 소나타 Hob. XVI/52" }, { work: "소나타", catalogue: "Hob. XVI:2" }), false);
+    assert.equal(detectMusicalKey("Klavierkonzert G-Dur"), "G:major");
+    assert.equal(detectMusicalKey("피아노 협주곡 23번 가장조"), "A:major");
+    assert.equal(doesWorkMatchIdentifiers({ title: "피아노 협주곡 23번 (모차르트)", extract: "피아노 협주곡 23번 가장조(K. 488)" }, { work: "피아노 협주곡", key: "G:major" }), false);
+
+    // Composer mismatch guard: Beethoven article mentioning Haydn as teacher must NEVER match Haydn
+    assert.equal(
+        doesWorkMatchComposer(
+            { title: "피아노 협주곡 1번 (베토벤)", extract: "《피아노 협주곡 1번 다장조》은 루트비히 판 베토벤에 의해 쓰인 피아노 협주곡이다. 하이든의 수하에서 배웠다." },
+            { ko: "하이든", fullKo: "요제프 하이든", en: "Joseph Haydn" }
+        ),
+        false
+    );
+    assert.equal(detectCanonicalWork("Musical Moment No. 1-Franz Schubert", { ko: "슈베르트" }, false), "악흥의 순간");
+    assert.equal(
+        isClassicalEnCandidate({ title: "List of solo piano compositions by Joseph Haydn", snippet: "piano concertos by Haydn" }, "Joseph Haydn", "Klavierkonzert G-Dur", "work"),
+        false
+    );
 });
 
 test("glossary highlighter prevents 2-char Korean false positives and escapes HTML", () => {

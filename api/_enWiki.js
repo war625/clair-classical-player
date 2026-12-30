@@ -198,7 +198,7 @@ export function isClassicalEnCandidate(hit, composerName = "", workTitle = "", k
     const titleFold = foldAccents(titleStr).toLowerCase();
     const textFold = foldAccents(`${titleStr} ${snippetRaw}`).toLowerCase();
 
-    if (/\blist of compositions\b|\blist of works\b|\bdisambiguation\b|\bdiscography\b|\balbum\b|\bfilm\b|\bsoundtrack\b|\bvideo game\b|\btelevision series\b/i.test(titleStr)) {
+    if (/^list of\b|\blist of (?:compositions|works|solo|piano|symphonies|concertos)\b|\bcatalog(?:ue)? of\b|\bdisambiguation\b|\bdiscography\b|\balbum\b|\bfilm\b|\bsoundtrack\b|\bvideo game\b|\btelevision series\b/i.test(titleStr)) {
         return false;
     }
     if (/\bis a (?:surname|family name|given name)\b/i.test(snippetRaw)) {
@@ -220,6 +220,20 @@ export function isClassicalEnCandidate(hit, composerName = "", workTitle = "", k
         // Reject composer biography page when kind === "work"
         if (composerName && titleFold === foldAccents(composerName).toLowerCase()) {
             return false;
+        }
+        // Reject works/overviews explicitly attributed in the title to a DIFFERENT composer (e.g. "Piano concertos by Mozart" when looking for Haydn)
+        if (lastComposer.length >= 3) {
+            const byMatch = titleFold.match(/\bby\s+([a-z][a-z\s.-]{2,40})$/);
+            if (byMatch && !byMatch[1].includes(lastComposer)) {
+                return false;
+            }
+            const parenMatch = titleFold.match(/\(([^)]+)\)\s*$/);
+            if (parenMatch && !parenMatch[1].includes(lastComposer) && !/^(?:op\.|no\.|k\.|bwv|rv|hob|d\.|composition|music|opera|ballet|symphony|concerto|sonata)/.test(parenMatch[1])) {
+                // If parenthetical looks like a person's name, require it to match our composer
+                if (/^[a-z\s.-]{3,35}$/.test(parenMatch[1].trim())) {
+                    return false;
+                }
+            }
         }
         if (workTitle) {
             const richNorm = normalizeForeignWorkForEnSearch(rawFullWork || workTitle);
@@ -491,7 +505,7 @@ function isValidEuCandidate(hit, { composerName = "", workTitle = "", entityName
     const titleFold = foldAccents(titleRaw).toLowerCase();
     const combinedFold = foldAccents(`${titleRaw} ${snippetRaw}`).toLowerCase();
 
-    if (EU_DISAMBIG_RE.test(titleRaw) || /\b(ist ein familienname|est un patronyme|è un cognome)\b/i.test(snippetRaw)) {
+    if (EU_DISAMBIG_RE.test(titleRaw) || /^(?:liste der|liste des|elenco delle|elenco dei|werkverzeichnis|catalogue des)\b/i.test(titleRaw) || /\b(ist ein familienname|est un patronyme|è un cognome)\b/i.test(snippetRaw)) {
         return false;
     }
     if (!EU_MUSIC_RE.test(combinedFold)) {

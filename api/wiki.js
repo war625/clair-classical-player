@@ -352,7 +352,10 @@ const CANONICAL_WORK_MAP = [
     [/\brosamunde\b|로자문데/i, "로자문데", "슈베르트"],
     [/wanderer fantasy|방랑자 환상곡|\bd\.?\s*760\b/i, "방랑자 환상곡", "슈베르트"],
     [/\bd\.?\s*944\b|great.*schubert|더 그레이트/i, "교향곡 9번 (슈베르트)", "슈베르트"],
-    [/\bd\.?\s*956\b/i, "현악 오중주 (슈베르트)", "슈베르트"],
+    [/\bd\.?\s*956\b|현악\s*오중주/i, "현악 오중주 (슈베르트)", "슈베르트"],
+    [/\bmoments?\s*musicaux\b|\bmusical\s*moments?\b|악흥의\s*순간|\bd\.?\s*780\b/i, "악흥의 순간", "슈베르트"],
+    [/\bsongs?\s+without\s+words\b|\blieder\s+ohne\s+worte\b|무언가/i, "무언가 (멘델스존)", "멘델스존"],
+    [/\bscenes?\s+from\s+childhood\b|\bkinderszenen\b|어린이\s*정경/i, "어린이 정경", "슈만"],
     [/midsummer night's dream|한여름 밤의 꿈/i, "한여름 밤의 꿈 (멘델스존)", "멘델스존"],
     [/hebrides|fingal's cave|핑갈의 동굴/i, "핑갈의 동굴", "멘델스존"],
     [/songs without words|무언가/i, "무언가 (멘델스존)", "멘델스존"],
@@ -870,7 +873,74 @@ function isComposerBioTitle(title, composer) {
     return false;
 }
 
-export function doesWorkMatchIdentifiers(rawArticle, { work, num, catalogue } = {}) {
+const KO_KEY_MAP = [
+    [/(?:올림\s*다|C\s*[♯#])\s*장조/i, "C#:major"],
+    [/(?:올림\s*다|C\s*[♯#])\s*단조/i, "C#:minor"],
+    [/(?:내림\s*라|D\s*[♭b]|D\s*플랫)\s*장조/i, "Db:major"],
+    [/(?:내림\s*마|E\s*[♭b]|E\s*플랫)\s*장조/i, "Eb:major"],
+    [/(?:내림\s*마|E\s*[♭b]|E\s*플랫)\s*단조/i, "Eb:minor"],
+    [/(?:올림\s*바|F\s*[♯#])\s*장조/i, "F#:major"],
+    [/(?:올림\s*바|F\s*[♯#])\s*단조/i, "F#:minor"],
+    [/(?:내림\s*사|G\s*[♭b]|G\s*플랫)\s*장조/i, "Gb:major"],
+    [/(?:내림\s*가|A\s*[♭b]|A\s*플랫)\s*장조/i, "Ab:major"],
+    [/(?:내림\s*나|B\s*[♭b]|B\s*플랫)\s*장조/i, "Bb:major"],
+    [/(?:내림\s*나|B\s*[♭b]|B\s*플랫)\s*단조/i, "Bb:minor"],
+    [/(?:다|C)\s*장조/i, "C:major"],
+    [/(?:다|C)\s*단조/i, "C:minor"],
+    [/(?:라|D)\s*장조/i, "D:major"],
+    [/(?:라|D)\s*단조/i, "D:minor"],
+    [/(?:마|E)\s*장조/i, "E:major"],
+    [/(?:마|E)\s*단조/i, "E:minor"],
+    [/(?:바|F)\s*장조/i, "F:major"],
+    [/(?:바|F)\s*단조/i, "F:minor"],
+    [/(?:사|G)\s*장조/i, "G:major"],
+    [/(?:사|G)\s*단조/i, "G:minor"],
+    [/(?:가|A)\s*장조/i, "A:major"],
+    [/(?:가|A)\s*단조/i, "A:minor"],
+    [/(?:나|B)\s*장조/i, "B:major"],
+    [/(?:나|B)\s*단조/i, "B:minor"]
+];
+
+const IT_NOTE_TO_EN = {
+    do: "C", re: "D", mi: "E", fa: "F", sol: "G", la: "A", si: "B"
+};
+
+export function detectMusicalKey(text) {
+    const s = String(text || "");
+    if (!s) return null;
+    for (const [re, code] of KO_KEY_MAP) {
+        if (re.test(s)) return code;
+    }
+    // English: "G major", "E-flat major", "C-sharp minor"
+    const en = s.match(/\b([A-G])(?:-|\s)?(sharp|flat)?\s+(major|minor)\b/i);
+    if (en) {
+        const acc = en[2] ? (en[2].toLowerCase() === "sharp" ? "#" : "b") : "";
+        return `${en[1].toUpperCase()}${acc}:${en[3].toLowerCase()}`;
+    }
+    // German: "G-Dur", "c-moll", "Es-Dur", "cis-moll", "B-Dur", "h-moll"
+    const de = s.match(/(?:^|[\s,(])(Cis|Dis|Fis|Gis|Ais|Des|Es|Ges|As|B|H|[A-G])-(Dur|Moll)\b/i);
+    if (de) {
+        const rawNote = de[1].toLowerCase();
+        const mode = de[2].toLowerCase() === "dur" ? "major" : "minor";
+        const map = {
+            cis: "C#", dis: "D#", fis: "F#", gis: "G#", ais: "A#",
+            des: "Db", es: "Eb", ges: "Gb", as: "Ab", b: "Bb", h: "B",
+            c: "C", d: "D", e: "E", f: "F", g: "G", a: "A"
+        };
+        if (map[rawNote]) return `${map[rawNote]}:${mode}`;
+    }
+    // Italian: "in Si bemolle maggiore", "in Sol maggiore", "in Do minore"
+    const it = s.match(/\bin\s+(do|re|mi|fa|sol|la|si)(?:\s+(diesis|bemolle))?\s+(maggiore|minore)\b/i);
+    if (it) {
+        const note = IT_NOTE_TO_EN[it[1].toLowerCase()];
+        const acc = it[2] ? (it[2].toLowerCase() === "diesis" ? "#" : "b") : "";
+        const mode = it[3].toLowerCase() === "maggiore" ? "major" : "minor";
+        return `${note}${acc}:${mode}`;
+    }
+    return null;
+}
+
+export function doesWorkMatchIdentifiers(rawArticle, { work, num, catalogue, key } = {}) {
     if (!rawArticle) return false;
     const title = String(rawArticle.title || "").trim();
     const lead = `${title} ${String(rawArticle.extract || "").slice(0, 180)}`;
@@ -893,53 +963,97 @@ export function doesWorkMatchIdentifiers(rawArticle, { work, num, catalogue } = 
         }
     }
 
-    // 3) Catalogue number conflict guard (e.g. K. 454 must not accept K. 331; BWV 988 must not accept BWV 565)
+    // 3) Catalogue number conflict guard (Hob. XVI:2 vs Hob. XVI/52; K. 454 vs K. 331; BWV 988 vs BWV 565)
     if (catalogue) {
-        const catMatch = String(catalogue).match(/^(BWV|HWV|RV|KV?|D|Op|Hob)\.?[\s:]*(\d{1,4})/i);
-        if (catMatch) {
-            const prefix = catMatch[1].toUpperCase().replace(/^KV$/, "K");
-            const wantNum = catMatch[2];
-            const prefixRe = prefix === "K"
-                ? /\bKV?\.?\s*(\d{1,4})\b/gi
-                : new RegExp(`\\b${prefix}\\.?\\s*(\\d{1,4})\\b`, "gi");
-            // Check title first; only check lead if no range like "RV 269~297"
-            const targetText = prefixRe.test(title) ? title : lead;
-            prefixRe.lastIndex = 0;
-            const foundNums = [];
-            let m;
-            while ((m = prefixRe.exec(targetText)) !== null) {
-                foundNums.push(m[1]);
+        const hobMatch = String(catalogue).match(/^Hob\.?\s*([IVX]+)\s*[:/]\s*(\d+[a-z]?)/i);
+        if (hobMatch) {
+            const wantRom = hobMatch[1].toUpperCase();
+            const wantNum = hobMatch[2].toLowerCase();
+            const hobRe = /Hob\.?\s*([IVX]+)\s*[:/]\s*(\d+[a-z]?)/gi;
+            const found = [];
+            let hm;
+            while ((hm = hobRe.exec(lead)) !== null) {
+                found.push(`${hm[1].toUpperCase()}:${hm[2].toLowerCase()}`);
             }
-            if (foundNums.length > 0 && !foundNums.includes(wantNum)) {
-                // Allow opus range like "Op. 27" when article covers a collection
-                const hasRange = /[-–~]\s*\d+/.test(targetText);
-                if (!hasRange) return false;
+            if (found.length > 0 && !found.includes(`${wantRom}:${wantNum}`)) {
+                return false;
             }
+        } else {
+            const catMatch = String(catalogue).match(/^(BWV|HWV|RV|KV?|D|Op)\.?[\s:]*(\d{1,4})/i);
+            if (catMatch) {
+                const prefix = catMatch[1].toUpperCase().replace(/^KV$/, "K");
+                const wantNum = catMatch[2];
+                const prefixRe = prefix === "K"
+                    ? /\bKV?\.?\s*(\d{1,4})\b/gi
+                    : new RegExp(`\\b${prefix}\\.?\\s*(\\d{1,4})\\b`, "gi");
+                // Check title first; only check lead if no range like "RV 269~297"
+                const targetText = prefixRe.test(title) ? title : lead;
+                prefixRe.lastIndex = 0;
+                const foundNums = [];
+                let m;
+                while ((m = prefixRe.exec(targetText)) !== null) {
+                    foundNums.push(m[1]);
+                }
+                if (foundNums.length > 0 && !foundNums.includes(wantNum)) {
+                    // Allow opus range like "Op. 27" when article covers a collection
+                    const hasRange = /[-–~]\s*\d+/.test(targetText);
+                    if (!hasRange) return false;
+                }
+            }
+        }
+    }
+
+    // 4) Musical key conflict guard (e.g. "Klavierkonzert G-Dur" must not accept "다장조" or "가장조")
+    if (key) {
+        const candKey = detectMusicalKey(lead);
+        if (candKey && candKey !== key) {
+            return false;
         }
     }
     return true;
 }
 
-function doesWorkMatchComposer(rawArticle, composer) {
+export function doesWorkMatchComposer(rawArticle, composer) {
     if (!composer || !rawArticle) return true;
-    const hay = `${rawArticle.title || ""} ${rawArticle.extract || ""}`;
-    const hayFold = foldAccents(hay).toLowerCase();
+    const title = String(rawArticle.title || "").trim();
+    const firstSentence = String(rawArticle.extract || "").split(/(?<=[.!?다])\s+/)[0] || "";
     const candidates = [
         composer.ko,
         composer.fullKo,
         composer.en,
         ...(COMPOSER_KO_ALIASES[composer.ko] || [])
     ].filter(Boolean);
-    for (const c of candidates) {
-        if (/[가-힣]/.test(c)) {
-            if (hay.includes(c)) return true;
-            const lastKo = c.split(/\s+/).slice(-1)[0];
-            if (lastKo && lastKo.length >= 2 && hay.includes(lastKo)) return true;
-        } else if (hayFold.includes(foldAccents(c).toLowerCase())) {
-            return true;
+
+    const matchesTarget = (text) => {
+        const tFold = foldAccents(text).toLowerCase();
+        for (const c of candidates) {
+            if (/[가-힣]/.test(c)) {
+                if (text.includes(c)) return true;
+                const lastKo = c.split(/\s+/).slice(-1)[0];
+                if (lastKo && lastKo.length >= 2 && text.includes(lastKo)) return true;
+            } else if (tFold.includes(foldAccents(c).toLowerCase())) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    // 1) If article title explicitly names a composer in parentheses, e.g. "(베토벤)", it MUST match our composer!
+    const parenMatch = title.match(/\(([^)]+)\)\s*$/);
+    if (parenMatch) {
+        const paren = parenMatch[1].trim();
+        if (matchesTarget(paren)) return true;
+        // Reject if parenthetical tag is another known composer (e.g. "(베토벤)" when looking for Haydn)
+        for (const [, koName, fullKoName] of COMPOSER_KO_MAP) {
+            if (paren === koName || paren === fullKoName || paren.includes(koName)) {
+                return false;
+            }
         }
     }
-    return false;
+
+    // 2) Only check title + first sentence so incidental mentions (e.g. "하이든의 수하에서 배운 베토벤") never fool us!
+    const lead = `${title} ${firstSentence}`;
+    return matchesTarget(lead);
 }
 
 function scoreWorkResult(item, { composer, work, num, catalogue }) {
@@ -1505,6 +1619,7 @@ export default async function handler(req, res) {
     const work = detectWork(workSourceText);
     const num = detectNumber(`${rawWork} ${rawQ}`);
     const catalogue = detectCatalogue(`${rawWork} ${rawQ}`);
+    const workKey = detectMusicalKey(`${rawWork} ${rawQ}`);
 
     const soloistHit = rawSoloist
         ? detectPerformer(rawSoloist, "soloist")
@@ -1532,7 +1647,7 @@ export default async function handler(req, res) {
                 best = num
                     ? await wikiFullIntro(`${work} ${num}번 (${composer.ko})`)
                     : await wikiFullIntro(`${work} (${composer.ko})`);
-                if (best && (!isValidMusicWikiExtract(best, "work") || !doesWorkMatchComposer(best, composer) || !doesWorkMatchIdentifiers(best, { work, num, catalogue }))) {
+                if (best && (!isValidMusicWikiExtract(best, "work") || !doesWorkMatchComposer(best, composer) || !doesWorkMatchIdentifiers(best, { work, num, catalogue, key: workKey }))) {
                     best = null;
                 }
                 if (best) kind = "work";
@@ -1564,7 +1679,7 @@ export default async function handler(req, res) {
                             isValidMusicWikiExtract(candidate, "work") &&
                             !isComposerBioTitle(candidate.title, composer) &&
                             doesWorkMatchComposer(candidate, composer) &&
-                            doesWorkMatchIdentifiers(candidate, { work, num, catalogue })
+                            doesWorkMatchIdentifiers(candidate, { work, num, catalogue, key: workKey })
                         ) {
                             best = candidate;
                             kind = "work";
@@ -1575,9 +1690,12 @@ export default async function handler(req, res) {
                 }
             }
 
+            // 작곡가 없이 "Klavierkonzert G-Dur" 같은 일반 장르명만 있는 경우 다른 작곡가 작품 오매칭 방지
+            const isBareGenericWithoutComposer = !composer && !rawComposer && (!work || GENERIC_WORK_TYPES.has(work)) && !catalogue;
+
             // 한국어 위키백과 직접 매칭 실패 시 영어 위키백과 → langlinks(ko) 교차 연결 (또는 한국어 자동번역 폴백)
             let enFallback = null;
-            if (!best) {
+            if (!best && !isBareGenericWithoutComposer) {
                 const enRes = await resolveViaEnglishWiki({
                     rawComposer: rawComposer || composer?.en || "",
                     rawWork: rawWork || rawQ,
@@ -1588,7 +1706,7 @@ export default async function handler(req, res) {
                     if (koFromEn && isValidMusicWikiExtract(koFromEn, enRes.kind)) {
                         const workOk = enRes.kind !== "work" || (
                             (!composer || doesWorkMatchComposer(koFromEn, composer)) &&
-                            doesWorkMatchIdentifiers(koFromEn, { work, num, catalogue })
+                            doesWorkMatchIdentifiers(koFromEn, { work, num, catalogue, key: workKey })
                         );
                         if (workOk) {
                             best = koFromEn;
@@ -1602,7 +1720,7 @@ export default async function handler(req, res) {
 
             // 영어 위키에서도 못 찾았으면 독일어·프랑스어·이탈리아어 위키백과 교차 검색!
             let euFallback = null;
-            if (!best && (!enFallback || enFallback.kind !== "work")) {
+            if (!best && !isBareGenericWithoutComposer && (!enFallback || enFallback.kind !== "work")) {
                 const euRes = await resolveViaEuropeanWiki({
                     rawComposer: rawComposer || composer?.en || "",
                     rawWork: rawWork || rawQ,
@@ -1613,7 +1731,7 @@ export default async function handler(req, res) {
                     if (koFromEu && isValidMusicWikiExtract(koFromEu, euRes.kind)) {
                         const workOk = euRes.kind !== "work" || (
                             (!composer || doesWorkMatchComposer(koFromEu, composer)) &&
-                            doesWorkMatchIdentifiers(koFromEu, { work, num, catalogue })
+                            doesWorkMatchIdentifiers(koFromEu, { work, num, catalogue, key: workKey })
                         );
                         if (workOk) {
                             best = koFromEu;
@@ -1626,9 +1744,14 @@ export default async function handler(req, res) {
             }
 
             // 영어/유럽어 위키에서 구체적인 작품(work) 해설을 찾았다면 작곡가 전기 폴백보다 작품 해설(자동번역)을 우선!
-            const workFallback = (enFallback && enFallback.kind === "work")
+            const rawWorkFallback = (enFallback && enFallback.kind === "work")
                 ? enFallback
                 : (euFallback && euFallback.kind === "work" ? euFallback : null);
+            const workFallback = rawWorkFallback &&
+                (!composer || doesWorkMatchComposer(rawWorkFallback, composer)) &&
+                doesWorkMatchIdentifiers(rawWorkFallback, { work, num, catalogue, key: workKey })
+                ? rawWorkFallback
+                : null;
             if (!best && workFallback) {
                 const tr = await translateToKo(workFallback.extract, workFallback.lang || "en");
                 const baseName = workFallback.sourceName || "영어 위키백과";
@@ -1641,7 +1764,7 @@ export default async function handler(req, res) {
             }
 
             // 한국어/영어/유럽어 위키에 작품 문서가 없으면 Wikidata 구조화 작품 핵심 정보 카드 폴백!
-            if (!best && (rawWork || rawQ)) {
+            if (!best && !isBareGenericWithoutComposer && (rawWork || rawQ)) {
                 const wdWork = await lookupWikidataWork({
                     composer: rawComposer || composer?.en || "",
                     work: rawWork || rawQ,
