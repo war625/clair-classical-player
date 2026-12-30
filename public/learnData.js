@@ -720,7 +720,7 @@ export const COMPOSER_LINEAGES = [
         title: "프랑스 우아함 · 인상주의 계보",
         desc: "독일식 무거움 대신 맑은 색채, 세련된 선율, 관현악의 마술을 꽃피운 프랑스 흐름",
         nodes: [
-            { nameKo: "베를리오즈", era: "초기 낭만", note: "환상 교향곡으로 관현악 색채 혁명", composer: "berlioz", q: "Symphonie Fantastique" },
+            { nameKo: "베를리오즈", era: "초기 낭만", note: "환상 교향곡으로 관현악 색채 혁명", composer: "", q: "Berlioz Symphonie Fantastique" },
             { nameKo: "생상스", era: "낭만", note: "우아한 형식미와 동물의 사육제", composer: "saint-saens", q: "Danse Macabre" },
             { nameKo: "포레", era: "후기 낭만", note: "부드러운 화성과 평화로운 레퀴엠", composer: "faure", q: "Pavane" },
             { nameKo: "드뷔시", era: "인상주의", note: "안개와 빛을 음표로 그린 색채 혁명", composer: "debussy", q: "Clair de Lune" },

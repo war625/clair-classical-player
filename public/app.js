@@ -103,6 +103,7 @@ const state = {
     duration: "any",
     proFilter: "pro",
     tracks: [],
+    playQueue: [],
     latestChannel: "all",
     latestTracks: [],
     activeSource: "youtube", // "youtube" | "radio" | "archive"
@@ -194,10 +195,8 @@ const els = {
     subCountFav: document.getElementById("subCountFav"),
     subCountHistory: document.getElementById("subCountHistory"),
     subCountHidden: document.getElementById("subCountHidden"),
-    subCountChecklist: document.getElementById("subCountChecklist"),
     clearHistoryBtn: document.getElementById("clearHistoryBtn"),
     clearHiddenBtn: document.getElementById("clearHiddenBtn"),
-    openGlossaryFromLibBtn: document.getElementById("openGlossaryFromLibBtn"),
     radioMoodBar: document.getElementById("radioMoodBar"),
     glossaryOpenBtn: document.getElementById("glossaryOpenBtn"),
     glossaryPopover: document.getElementById("glossaryPopover"),
@@ -323,7 +322,6 @@ const els = {
     miniThumbPlaceholder: document.getElementById("miniThumbPlaceholder"),
     miniTitle: document.getElementById("miniTitle"),
     miniChannel: document.getElementById("miniChannel"),
-    mobileTracksBadge: document.getElementById("mobileTracksBadge"),
     mobileCatalogBar: document.getElementById("mobileCatalogBar"),
     mobileCatalogBarLabel: document.getElementById("mobileCatalogBarLabel"),
     mobileCatalogExpandBtn: document.getElementById("mobileCatalogExpandBtn"),
@@ -542,9 +540,6 @@ function bindEvents() {
         });
     });
 
-    if (els.openGlossaryFromLibBtn) {
-        els.openGlossaryFromLibBtn.addEventListener("click", openGlossaryModal);
-    }
     if (els.glossaryOpenBtn) {
         els.glossaryOpenBtn.addEventListener("click", openGlossaryModal);
     }
@@ -760,7 +755,9 @@ function bindEvents() {
     });
 
     els.archiveBackBtn.addEventListener("click", () => {
+        archiveRequestSeq++;
         state.archiveView = "albums";
+        els.archiveLoading.hidden = true;
         els.archiveAlbumHeader.hidden = true;
         els.archiveTrackList.hidden = true;
         els.archiveAlbumGrid.hidden = false;
@@ -1244,10 +1241,6 @@ function updatePlayPauseButtons() {
 }
 
 function updateMobileBadges() {
-    if (els.mobileTracksBadge) {
-        els.mobileTracksBadge.textContent = state.tracks.length;
-        els.mobileTracksBadge.hidden = state.tracks.length === 0;
-    }
     if (els.mobileFavBadge) {
         els.mobileFavBadge.textContent = state.favorites.length;
         els.mobileFavBadge.hidden = state.favorites.length === 0;
@@ -1323,7 +1316,6 @@ function updateLibraryCounts() {
     els.subCountFav.textContent = state.favorites.length;
     els.subCountHistory.textContent = state.history.length;
     if (els.subCountHidden) els.subCountHidden.textContent = state.hiddenVideos.length;
-    if (els.subCountChecklist) els.subCountChecklist.textContent = state.checklist.length;
     updateMobileBadges();
 }
 
@@ -2380,8 +2372,11 @@ function updateSleepModalSelection() {
     });
 }
 
+let latestRequestSeq = 0;
+
 // === 공식 채널 최신 명연주 ===
 async function fetchLatestFeed(refresh) {
+    const seq = ++latestRequestSeq;
     const cacheKey = `${LATEST_CACHE_PREFIX}${state.latestChannel}`;
     els.latestError.hidden = true;
     els.latestLoading.hidden = false;
@@ -2390,6 +2385,7 @@ async function fetchLatestFeed(refresh) {
     if (!refresh) {
         const hit = readTimedCache(cacheKey, LATEST_TTL_MS);
         if (hit) {
+            if (seq !== latestRequestSeq) return;
             state.latestTracks = hit.tracks || [];
             renderLatestTrackList();
             els.latestLoading.hidden = true;
@@ -2402,6 +2398,7 @@ async function fetchLatestFeed(refresh) {
         if (refresh) params.set("refresh", "true");
         const res = await fetch(`/api/latest?${params.toString()}`);
         const data = await res.json();
+        if (seq !== latestRequestSeq) return;
         if (!res.ok) {
             throw new Error(data.error || "최신 명연주를 불러오지 못했습니다.");
         }
@@ -2409,10 +2406,13 @@ async function fetchLatestFeed(refresh) {
         state.latestTracks = data.tracks || [];
         renderLatestTrackList();
     } catch (err) {
+        if (seq !== latestRequestSeq) return;
         els.latestError.hidden = false;
         els.latestError.textContent = err.message;
     } finally {
-        els.latestLoading.hidden = true;
+        if (seq === latestRequestSeq) {
+            els.latestLoading.hidden = true;
+        }
     }
 }
 
@@ -2428,9 +2428,7 @@ function renderLatestTrackList() {
     const favSet = new Set(state.favorites.map((f) => f.videoId));
     visibleTracks.forEach((track, idx) => {
         const row = createTrackRow(track, favSet.has(track.videoId), () => {
-            // 이전/다음 곡이 최신 피드를 자연스럽게 이어가도록
-            state.tracks = [...visibleTracks];
-            updateMobileBadges();
+            state.playQueue = [...visibleTracks];
             playTrack(track, idx);
         });
         els.latestTrackList.appendChild(row);
@@ -2447,16 +2445,19 @@ function applyPreset(preset) {
     };
     state.keyword = preset.q || "";
     els.keywordInput.value = state.keyword;
+    state.mobileCatalogExpanded = false;
+    if (state.activeSource !== "youtube") {
+        setSource("youtube");
+    }
     renderSelectedChips();
     renderCatalog();
     renderSuggestedWorks();
     fetchTracks(false);
-    if (isMobileViewport() && state.mobileView === "favorites") {
-        setMobileView("tracks");
-    }
+    if (isMobileViewport()) setMobileView("tracks");
 }
 
 function renderCatalog() {
+    document.body.dataset.tab = String(state.activeTab || "").toLowerCase();
     els.catalogGrid.innerHTML = "";
     const isLatest = state.activeTab === "LATEST";
     const isFavorites = state.activeTab === "FAVORITES";
@@ -3062,7 +3063,10 @@ function renderTrackList() {
 
     const favSet = new Set(state.favorites.map((f) => f.videoId));
     state.tracks.forEach((track, idx) => {
-        els.trackList.appendChild(createTrackRow(track, favSet.has(track.videoId), () => playTrack(track, idx)));
+        els.trackList.appendChild(createTrackRow(track, favSet.has(track.videoId), () => {
+            state.playQueue = [...state.tracks];
+            playTrack(track, idx);
+        }));
     });
 }
 
@@ -3622,12 +3626,16 @@ function renderGlossaryCategoryChips() {
     });
 }
 
+let glossaryRequestSeq = 0;
+
 async function searchGlossaryWikiTerm(term) {
     if (!els.glossaryWikiResult || !term) return;
+    const seq = ++glossaryRequestSeq;
     els.glossaryWikiResult.hidden = false;
     els.glossaryWikiResult.innerHTML = `<div class="glossary-item-head"><span class="glossary-cat-badge">위키백과</span><strong>${escapeHtml(term)}</strong></div><p>한국어 위키백과에서 찾는 중…</p>`;
     try {
         const data = await lookupGlossaryFromWiki(term);
+        if (seq !== glossaryRequestSeq) return;
         if (data && data.found && data.summary) {
             const linkHtml = data.sourceUrl
                 ? `<a class="wiki-card-link" href="${escapeAttr(data.sourceUrl)}" target="_blank" rel="noopener noreferrer">위키백과 전체 보기 ↗</a>`
@@ -4050,7 +4058,10 @@ function renderArchivePresets() {
     });
 }
 
+let archiveRequestSeq = 0;
+
 async function fetchPopularArchiveAlbums(group = "ALL") {
+    const seq = ++archiveRequestSeq;
     state.archiveSearchLoaded = true;
     state.archiveIsSearchResult = false;
     state.archiveIsPopular = true;
@@ -4068,6 +4079,7 @@ async function fetchPopularArchiveAlbums(group = "ALL") {
     try {
         const res = await fetch(`/api/archive?mode=popular&group=${encodeURIComponent(group)}`);
         const data = await res.json();
+        if (seq !== archiveRequestSeq) return;
         if (!res.ok) throw new Error(data.error || "실시간 인기 명반을 불러오지 못했습니다.");
         state.archiveAlbums = data.albums || [];
         els.archiveTransNotice.hidden = false;
@@ -4076,14 +4088,18 @@ async function fetchPopularArchiveAlbums(group = "ALL") {
             : `${group} · Archive.org 실시간 다운로드 인기순 ${state.archiveAlbums.length}장 (다른 작곡가 칩을 누르면 실시간 조회됩니다)`;
         renderArchiveAlbums();
     } catch (err) {
+        if (seq !== archiveRequestSeq) return;
         els.archiveError.hidden = false;
         els.archiveError.textContent = err.message;
     } finally {
-        els.archiveLoading.hidden = true;
+        if (seq === archiveRequestSeq) {
+            els.archiveLoading.hidden = true;
+        }
     }
 }
 
 async function fetchArchiveAlbums(q) {
+    const seq = ++archiveRequestSeq;
     state.archiveSearchLoaded = true;
     state.archiveIsSearchResult = true;
     state.archiveIsPopular = false;
@@ -4100,6 +4116,7 @@ async function fetchArchiveAlbums(q) {
     try {
         const res = await fetch(`/api/archive?q=${encodeURIComponent(q)}`);
         const data = await res.json();
+        if (seq !== archiveRequestSeq) return;
         if (!res.ok) throw new Error(data.error || "명반 검색에 실패했습니다.");
         if (data.translated && data.searchQueryEn) {
             els.archiveTransNotice.hidden = false;
@@ -4108,14 +4125,18 @@ async function fetchArchiveAlbums(q) {
         state.archiveAlbums = data.albums || [];
         renderArchiveAlbums();
     } catch (err) {
+        if (seq !== archiveRequestSeq) return;
         els.archiveError.hidden = false;
         els.archiveError.textContent = err.message;
     } finally {
-        els.archiveLoading.hidden = true;
+        if (seq === archiveRequestSeq) {
+            els.archiveLoading.hidden = true;
+        }
     }
 }
 
 function showFeaturedArchiveAlbums(group = "ALL") {
+    archiveRequestSeq++;
     state.archiveSearchLoaded = true;
     state.archiveIsSearchResult = false;
     state.archiveIsPopular = false;
@@ -4193,6 +4214,7 @@ function renderArchiveAlbums() {
 }
 
 async function fetchArchiveTracks(album) {
+    const seq = ++archiveRequestSeq;
     els.archiveError.hidden = true;
     els.archiveLoading.hidden = false;
     els.archiveAlbumGrid.hidden = true;
@@ -4206,6 +4228,7 @@ async function fetchArchiveTracks(album) {
     try {
         const res = await fetch(`/api/archive?item=${encodeURIComponent(album.identifier)}`);
         const data = await res.json();
+        if (seq !== archiveRequestSeq) return;
         if (!res.ok) throw new Error(data.error || "트랙 목록을 불러오지 못했습니다.");
         state.archiveAlbumMeta = {
             title: data.title || album.title,
@@ -4230,10 +4253,13 @@ async function fetchArchiveTracks(album) {
         }));
         renderArchiveTrackList();
     } catch (err) {
+        if (seq !== archiveRequestSeq) return;
         els.archiveError.hidden = false;
         els.archiveError.textContent = err.message;
     } finally {
-        els.archiveLoading.hidden = true;
+        if (seq === archiveRequestSeq) {
+            els.archiveLoading.hidden = true;
+        }
     }
 }
 
@@ -4247,8 +4273,7 @@ function renderArchiveTrackList() {
     state.archiveTracks.forEach((track, idx) => {
         els.archiveTrackList.appendChild(
             createTrackRow(track, favSet.has(track.videoId), () => {
-                state.tracks = [...state.archiveTracks];
-                updateMobileBadges();
+                state.playQueue = [...state.archiveTracks];
                 playTrack(track, idx);
             })
         );
@@ -4256,14 +4281,16 @@ function renderArchiveTrackList() {
 }
 
 function playRelative(delta) {
-    if (state.tracks.length === 0) return;
+    const queue = state.playQueue.length > 0 ? state.playQueue : state.tracks;
+    if (queue.length === 0) return;
     const base = state.currentIndex >= 0 ? state.currentIndex : 0;
-    const nextIndex = (base + delta + state.tracks.length) % state.tracks.length;
-    playTrack(state.tracks[nextIndex], nextIndex);
+    const nextIndex = (base + delta + queue.length) % queue.length;
+    playTrack(queue[nextIndex], nextIndex);
 }
 
 function updateTransportButtons() {
-    const enabled = state.tracks.length > 1;
+    const queue = state.playQueue.length > 0 ? state.playQueue : state.tracks;
+    const enabled = queue.length > 1;
     els.prevBtn.disabled = !enabled;
     els.nextBtn.disabled = !enabled;
     els.miniNextBtn.disabled = !enabled;

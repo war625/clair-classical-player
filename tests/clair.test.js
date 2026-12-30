@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { composers as CATALOG_COMPOSERS } from "../api/_catalogData.js";
 
 import { extractYouTubeChapters, formatChapterTime } from "../api/_chapters.js";
 import { extractYouTubeCredits } from "../api/_credits.js";
@@ -477,5 +480,51 @@ test("api/sync isolates nickname profiles, migrates legacy data, and merges chec
         process.env.UPSTASH_REDIS_REST_URL = prevUrl;
         process.env.UPSTASH_REDIS_REST_TOKEN = prevTok;
         global.fetch = prevFetch;
+    }
+});
+
+test("static integrity: HTML IDs, els.* refs, composer IDs, and module imports are 100% consistent", () => {
+    const root = process.cwd();
+    const html = fs.readFileSync(path.join(root, "public/index.html"), "utf8");
+    const app = fs.readFileSync(path.join(root, "public/app.js"), "utf8");
+
+    // 1. Every getElementById in app.js must exist in index.html
+    for (const m of app.matchAll(/document\.getElementById\(["']([^"']+)["']\)/g)) {
+        assert.ok(html.includes(`id="${m[1]}"`), `Missing HTML element id="${m[1]}" referenced in app.js`);
+    }
+
+    // 2. Every els.<prop> used in app.js must be declared in const els = { ... }
+    const elsBlock = app.slice(app.indexOf("const els = {"), app.indexOf("};", app.indexOf("const els = {")) + 2);
+    const definedEls = new Set([...elsBlock.matchAll(/^\s*(\w+)\s*:/gm)].map((x) => x[1]));
+    for (const m of app.matchAll(/\bels\.(\w+)\b/g)) {
+        assert.ok(definedEls.has(m[1]), `Undefined els.${m[1]} referenced in app.js`);
+    }
+
+    // 3. Every composer ID in studyData & learnData must exist in _catalogData.js
+    const compIds = new Set(CATALOG_COMPOSERS.map((c) => c.id));
+    for (const c of STUDY_COURSES) {
+        for (const it of c.items) {
+            if (it.composer) assert.ok(compIds.has(it.composer), `Unknown composer in studyData: ${it.composer}`);
+        }
+    }
+    for (const era of HISTORY_ERAS) {
+        for (const c of era.composers) {
+            if (c.composer) assert.ok(compIds.has(c.composer), `Unknown composer in HISTORY_ERAS: ${c.composer}`);
+        }
+    }
+    for (const tree of COMPOSER_LINEAGES) {
+        for (const n of tree.nodes) {
+            if (n.composer) assert.ok(compIds.has(n.composer), `Unknown composer in COMPOSER_LINEAGES: ${n.composer}`);
+        }
+    }
+
+    // 4. Every relative ES module import in public/ must exist on disk
+    for (const rel of ["public/app.js", "public/modules/learn.js", "public/modules/glossary.js", "public/modules/chapters.js", "public/modules/sync.js", "public/modules/utils.js"]) {
+        const src = fs.readFileSync(path.join(root, rel), "utf8");
+        const dir = path.dirname(path.join(root, rel));
+        for (const imp of src.matchAll(/from\s+["'](\.[^"']+)["']/g)) {
+            const target = path.resolve(dir, imp[1].split("?")[0]);
+            assert.ok(fs.existsSync(target), `Broken ES import in ${rel}: ${imp[1]}`);
+        }
     }
 });

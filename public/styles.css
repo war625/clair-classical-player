@@ -4120,7 +4120,7 @@ body {
 
 .archive-grid .artist-sub,
 body[data-tab="favorites"] .artist-sub {
-    display: block;
+    display: block !important;
 }
 
 .archive-grid .artist-sig,

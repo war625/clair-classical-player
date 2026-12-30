@@ -4,6 +4,16 @@ const ARCHIVE_SEARCH = "https://archive.org/advancedsearch.php";
 const ARCHIVE_META = "https://archive.org/metadata";
 const HAS_KOREAN = /[가-힣ㄱ-ㅎㅏ-ㅣ]/;
 
+async function fetchWithTimeout(url, timeoutMs = 6500) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: ctrl.signal, headers: { "User-Agent": "ClairClassical/1.0" } });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // 1단계: 클래식 명곡·장르·거장 한→영 사전 (즉시 0ms 변환)
 const CLASSICAL_KO_EN = [
   // 카탈로그 54명 자동 포함 + 흔한 줄임말
@@ -450,7 +460,7 @@ async function runArchiveSearch(keyword) {
   url.searchParams.set("rows", "24");
   url.searchParams.set("output", "json");
 
-  const resp = await fetch(url);
+  const resp = await fetchWithTimeout(url);
   if (!resp.ok) {
     throw new Error(`HTTP ${resp.status}`);
   }
@@ -483,7 +493,7 @@ async function runPopularArchiveSearch(group) {
   url.searchParams.set("rows", cleanGroup === "ALL" ? "30" : "24");
   url.searchParams.set("output", "json");
 
-  const resp = await fetch(url);
+  const resp = await fetchWithTimeout(url);
   if (!resp.ok) {
     throw new Error(`HTTP ${resp.status}`);
   }
@@ -526,7 +536,7 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: "유효하지 않은 아카이브 ID입니다." });
       }
 
-      const metaResp = await fetch(`${ARCHIVE_META}/${encodeURIComponent(id)}`);
+      const metaResp = await fetchWithTimeout(`${ARCHIVE_META}/${encodeURIComponent(id)}`);
       if (!metaResp.ok) {
         res.setHeader("Cache-Control", "no-store");
         return res.status(metaResp.status).json({ error: "아카이브 음반 정보를 불러오지 못했습니다." });
