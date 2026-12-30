@@ -3494,7 +3494,6 @@ function playChecklistItem(item) {
             return;
         }
     }
-    setSource("youtube");
     const composerItem = item.composer ? findCatalogItem("COMPOSER", item.composer) : null;
     state.selected = {
         composer: composerItem,
@@ -3504,7 +3503,13 @@ function playChecklistItem(item) {
     };
     state.keyword = item.q || item.title;
     els.keywordInput.value = state.keyword;
+    state.mobileCatalogExpanded = false;
+    if (composerItem) {
+        state.lastBrowseTab = "COMPOSER";
+    }
+    setSource("youtube");
     renderSelectedChips();
+    renderCatalog();
     fetchTracks(false);
     if (isMobileViewport()) setMobileView("tracks");
     updateLearnBackBar();
