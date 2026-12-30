@@ -1692,6 +1692,7 @@ export default async function handler(req, res) {
 
             // 작곡가 없이 "Klavierkonzert G-Dur" 같은 일반 장르명만 있는 경우 다른 작곡가 작품 오매칭 방지
             const isBareGenericWithoutComposer = !composer && !rawComposer && (!work || GENERIC_WORK_TYPES.has(work)) && !catalogue;
+            const effectiveComposer = composer || (rawComposer ? { ko: rawComposer, fullKo: rawComposer, en: rawComposer } : null);
 
             // 한국어 위키백과 직접 매칭 실패 시 영어 위키백과 → langlinks(ko) 교차 연결 (또는 한국어 자동번역 폴백)
             let enFallback = null;
@@ -1705,7 +1706,7 @@ export default async function handler(req, res) {
                     const koFromEn = await wikiFullIntro(enRes.koTitle);
                     if (koFromEn && isValidMusicWikiExtract(koFromEn, enRes.kind)) {
                         const workOk = enRes.kind !== "work" || (
-                            (!composer || doesWorkMatchComposer(koFromEn, composer)) &&
+                            (!effectiveComposer || doesWorkMatchComposer(koFromEn, effectiveComposer)) &&
                             doesWorkMatchIdentifiers(koFromEn, { work, num, catalogue, key: workKey })
                         );
                         if (workOk) {
@@ -1714,7 +1715,11 @@ export default async function handler(req, res) {
                         }
                     }
                 } else if (enRes.enFallback) {
-                    enFallback = enRes.enFallback;
+                    const fbOk = enRes.enFallback.kind !== "work" || (
+                        (!effectiveComposer || doesWorkMatchComposer(enRes.enFallback, effectiveComposer)) &&
+                        doesWorkMatchIdentifiers(enRes.enFallback, { work, num, catalogue, key: workKey })
+                    );
+                    if (fbOk) enFallback = enRes.enFallback;
                 }
             }
 
@@ -1730,7 +1735,7 @@ export default async function handler(req, res) {
                     const koFromEu = await wikiFullIntro(euRes.koTitle);
                     if (koFromEu && isValidMusicWikiExtract(koFromEu, euRes.kind)) {
                         const workOk = euRes.kind !== "work" || (
-                            (!composer || doesWorkMatchComposer(koFromEu, composer)) &&
+                            (!effectiveComposer || doesWorkMatchComposer(koFromEu, effectiveComposer)) &&
                             doesWorkMatchIdentifiers(koFromEu, { work, num, catalogue, key: workKey })
                         );
                         if (workOk) {
@@ -1739,19 +1744,18 @@ export default async function handler(req, res) {
                         }
                     }
                 } else if (euRes.euFallback) {
-                    euFallback = euRes.euFallback;
+                    const fbOk = euRes.euFallback.kind !== "work" || (
+                        (!effectiveComposer || doesWorkMatchComposer(euRes.euFallback, effectiveComposer)) &&
+                        doesWorkMatchIdentifiers(euRes.euFallback, { work, num, catalogue, key: workKey })
+                    );
+                    if (fbOk) euFallback = euRes.euFallback;
                 }
             }
 
             // 영어/유럽어 위키에서 구체적인 작품(work) 해설을 찾았다면 작곡가 전기 폴백보다 작품 해설(자동번역)을 우선!
-            const rawWorkFallback = (enFallback && enFallback.kind === "work")
+            const workFallback = (enFallback && enFallback.kind === "work")
                 ? enFallback
                 : (euFallback && euFallback.kind === "work" ? euFallback : null);
-            const workFallback = rawWorkFallback &&
-                (!composer || doesWorkMatchComposer(rawWorkFallback, composer)) &&
-                doesWorkMatchIdentifiers(rawWorkFallback, { work, num, catalogue, key: workKey })
-                ? rawWorkFallback
-                : null;
             if (!best && workFallback) {
                 const tr = await translateToKo(workFallback.extract, workFallback.lang || "en");
                 const baseName = workFallback.sourceName || "영어 위키백과";
