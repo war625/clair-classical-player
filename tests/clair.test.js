@@ -323,6 +323,7 @@ test("enWiki cleaners normalize European work titles, fold accents, and reject w
     assert.equal(cleanComposerYears("Locke, Joe"), "Joe Locke");
     assert.equal(foldAccents("Antal Doráti"), "Antal Dorati");
     assert.equal(stripMovementFromWorkTitle("Czech Suite, Op. 39: Finale (Furiant)"), "Czech Suite, Op. 39");
+    assert.equal(stripMovementFromWorkTitle("Adagio aus dem Klavierkonzert Nr. 21"), "Klavierkonzert Nr. 21");
     assert.equal(
         normalizeForeignWorkForEnSearch("Pianokwartet nr.1, op.25 in g kl.t. - deel II, \"Intermezzo\""),
         "Piano Quartet No. 1, op.25 in G minor"

@@ -47,6 +47,11 @@ export function stripMovementFromWorkTitle(rawWork = "") {
         .replace(/\s*\{\+info:[^}]*\}\s*/gi, " ")
         .replace(/\s*\((?:Trascr?\.?|Arr\.?|Excerpt|Live|Remaster[^)]*)\)\s*/gi, " ")
         .trim();
+    // German "Rondo aus der Sinfonia Concertante A-Dur" / "Arie aus 'Die Zauberflöte'" -> extract parent work
+    const deFromMatch = s.match(/^(?:.{2,36}?)\s+aus\s+(?:der|dem|den)?\s*(.+)$/i);
+    if (deFromMatch && deFromMatch[1].trim().length >= 5) {
+        s = deFromMatch[1].trim();
+    }
     // Strip " - deel II..." or " - I. Allegro..."
     s = s.replace(/\s+[-–]\s+(?:deel\s+[ivxlcdm\d]+|mvt\.?\s*\d+|mov\.?\s*\d+|\d+\.?\s*satz|(?:[ivx]{1,4}|\d{1,2})[.:]\s+|["“'].*["”']).*$/i, "");
     // Strip ": I. Allegro..." or ": Finale..." when prefix is >= 6 chars
