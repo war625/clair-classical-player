@@ -378,6 +378,7 @@ const CANONICAL_WORK_MAP = [
     [/\bberceuse\b.*chopin|쇼팽.*자장가/i, "자장가 (쇼팽)", "쇼팽"],
     [/andante spianato|안단테 스피아나토/i, "안단테 스피아나토와 화려한 대폴로네이즈", "쇼팽"],
     [/\bop\.?\s*9[-,\s]*(?:no\.?\s*)?2\b|\bop\.?\s*9\b.*chopin/i, "녹턴, Op. 9 (쇼팽)", "쇼팽"],
+    [/nocturne.*(?:cis[- ]?moll|c[- ]?sharp minor|op\.?\s*posth)|야상곡\s*20번|녹턴\s*20번/i, "녹턴 20번 (쇼팽)", "쇼팽"],
     [/\bop\.?\s*27\b.*chopin/i, "녹턴, Op. 27 (쇼팽)", "쇼팽"],
     [/\bop\.?\s*23\b.*chopin|발라드\s*1번/i, "발라드 1번 (쇼팽)", "쇼팽"],
     [/\bop\.?\s*38\b.*chopin|발라드\s*2번/i, "발라드 2번 (쇼팽)", "쇼팽"],

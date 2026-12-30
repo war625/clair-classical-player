@@ -328,6 +328,14 @@ test("enWiki cleaners normalize European work titles, fold accents, and reject w
         "Piano Quartet No. 1, op.25 in G minor"
     );
     assert.equal(
+        normalizeForeignWorkForEnSearch("Nocturne cis-moll"),
+        "Nocturne in C-sharp minor"
+    );
+    assert.equal(
+        normalizeForeignWorkForEnSearch("Messe h-moll"),
+        "Messe in B minor"
+    );
+    assert.equal(
         cleanForeignWorkTitle("'Trois divertissements' per chitarra in mi maggiore op.223"),
         "Trois divertissements"
     );

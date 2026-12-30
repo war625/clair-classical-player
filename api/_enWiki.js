@@ -92,8 +92,18 @@ export function normalizeForeignWorkForEnSearch(rawWork = "") {
         [/\bkv\.?\s*(\d+)/gi, "K. $1"],
         [/\bin\s+([a-g])\s*kl\.?\s*t\.?/gi, (_, n) => `in ${n.toUpperCase()} minor`],
         [/\bin\s+([a-g])\s*gr\.?\s*t\.?/gi, (_, n) => `in ${n.toUpperCase()} major`],
-        [/\b([A-G])-Dur\b/g, "in $1 major"],
-        [/\b([a-g])-Moll\b/gi, (_, n) => `in ${n.toUpperCase()} minor`]
+        // German key notation (cis=C#, fis=F#, es=Eb, as=Ab, des=Db, ges=Gb, b=Bb, h=B)
+        [/\b(cis|dis|fis|gis|ais|des|es|ges|as|b|h|[a-g])[- ]?(dur|moll)\b/gi, (_, note, mode) => {
+            const keyMap = {
+                cis: "C-sharp", dis: "D-sharp", fis: "F-sharp", gis: "G-sharp", ais: "A-sharp",
+                des: "D-flat", es: "E-flat", ges: "G-flat", as: "A-flat",
+                b: "B-flat", h: "B",
+                c: "C", d: "D", e: "E", f: "F", g: "G", a: "A"
+            };
+            const enNote = keyMap[note.toLowerCase()] || note.toUpperCase();
+            const enMode = mode.toLowerCase() === "dur" ? "major" : "minor";
+            return `in ${enNote} ${enMode}`;
+        }]
     ];
     for (const [re, rep] of replacements) {
         s = s.replace(re, rep);
@@ -108,7 +118,7 @@ export function cleanForeignWorkTitle(rawWork = "") {
         .replace(/\b(?:op|no|nr|kv|k|bwv|rv|hwv|hob|sz|twv|trv|wq|woo|d|s|l|b)\.?\s*(?:[ivx]+:)?\d+[a-z]?(?:\s*(?:no|nr|#)\.?\s*\d+)?\b/gi, " ")
         .replace(/\b(?:per|for|pour|f[uü]r)\s+(?:chitarra|pianoforte|fortepiano|piano|violino|violin|violoncello|cello|flauto|flute|clarinetto|clarinet|organo|organ|orchestra|harpsichord|arpa|harp|voice|voce|soprano|tenor)(?:\s+(?:e|ed|and|et|und)\s+(?:orchestra|arpa|harp|pianoforte|piano|violino|violoncello))?\b/gi, " ")
         .replace(/\bin\s+(?:do|re|r[eé]|mi|fa|sol|la|si|[a-g](?:\s*(?:sharp|flat|diesis|bemolle))?)\s*(?:diesis|bemolle)?(?:\s+(?:maggiore|minore|major|minor|dur|moll|majeur|mineur)|(?=\s|$))/gi, " ")
-        .replace(/\b[a-g]-(?:dur|moll)\b/gi, " ")
+        .replace(/\b(?:cis|dis|fis|gis|ais|des|es|ges|as|b|h|[a-g])[- ]?(?:dur|moll)\b/gi, " ")
         .replace(/\bin\s+[a-g]\s*(?:kl|gr)\.?\s*t\.?/gi, " ")
         .replace(/\s+/g, " ")
         .trim();
