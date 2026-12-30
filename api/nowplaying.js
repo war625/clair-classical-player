@@ -7,6 +7,7 @@ const STREAM_MAP = {
   wqxr: {
     name: "WQXR New York",
     url: "https://stream.wqxr.org/wqxr-web",
+    jsonKind: "wqxr",
     jsonApi: "https://api.wnyc.org/api/v1/whats_on/wqxr/",
     encoding: "utf-8"
   },
@@ -23,6 +24,8 @@ const STREAM_MAP = {
   "npo-klassiek": {
     name: "NPO Klassiek",
     url: "https://icecast.omroep.nl/radio4-bb-mp3",
+    jsonKind: "npo",
+    jsonApi: "https://www.npoklassiek.nl/api/tracks",
     encoding: "latin1"
   },
   mpr: {
@@ -38,11 +41,36 @@ const STREAM_MAP = {
   "fm-concerts": {
     name: "France Musique Concerts",
     url: "https://icecast.radiofrance.fr/francemusiqueconcertsradiofrance-midfi.mp3",
+    jsonKind: "radiofrance",
+    jsonApi: "https://api.radiofrance.fr/livemeta/pull/403",
     encoding: "utf-8"
   },
   "fm-easy": {
     name: "France Musique Classic Easy",
     url: "https://icecast.radiofrance.fr/francemusiqueeasyclassique-midfi.mp3",
+    jsonKind: "radiofrance",
+    jsonApi: "https://api.radiofrance.fr/livemeta/pull/401",
+    encoding: "utf-8"
+  },
+  "fm-classiqueplus": {
+    name: "France Musique Classique Plus",
+    url: "https://icecast.radiofrance.fr/francemusiqueclassiqueplus-midfi.mp3",
+    jsonKind: "radiofrance",
+    jsonApi: "https://api.radiofrance.fr/livemeta/pull/402",
+    encoding: "utf-8"
+  },
+  "fm-baroque": {
+    name: "France Musique Baroque",
+    url: "https://icecast.radiofrance.fr/francemusiquebaroque-midfi.mp3",
+    jsonKind: "radiofrance",
+    jsonApi: "https://api.radiofrance.fr/livemeta/pull/408",
+    encoding: "utf-8"
+  },
+  "fm-opera": {
+    name: "France Musique Opéra",
+    url: "https://icecast.radiofrance.fr/francemusiqueopera-midfi.mp3",
+    jsonKind: "radiofrance",
+    jsonApi: "https://api.radiofrance.fr/livemeta/pull/409",
     encoding: "utf-8"
   },
   "all-classical": {
@@ -455,6 +483,105 @@ async function fetchIcyMetadata(url, preferredEncoding) {
   }
 }
 
+async function fetchNpoKlassiekJson(apiUrl) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 4000);
+  try {
+    const resp = await fetch(apiUrl, {
+      signal: ctrl.signal,
+      headers: { "User-Agent": "ClairClassical/1.0", Accept: "application/json" }
+    });
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    const item = Array.isArray(json?.data) ? json.data[0] : null;
+    if (!item) return null;
+
+    const composer = cleanComposerDisplay(item.composer_name || item.composer || item.artist || "");
+    const rawWork = String(item.title || "").replace(/\s*-\s*compleet$/i, "").trim();
+    const orchestra = String(item.orchestra || "").trim();
+    const conductor = String(item.director || "").trim();
+    const rawSol = String(item.soloistsEnsemble || "").trim();
+    const classified = rawSol ? classifyCredits(rawSol) : { soloists: "", orchestra: "", conductor: "" };
+    const soloists = classified.soloists || (rawSol && !ORCHESTRA_RE.test(rawSol) ? rawSol : "");
+    const finalOrch = orchestra || classified.orchestra || "";
+    const finalCond = conductor || classified.conductor || "";
+    const performer = [soloists, finalOrch, finalCond].filter(Boolean).join(" · ");
+    const raw = [composer, rawWork].filter(Boolean).join(" - ");
+
+    return {
+      liveAvailable: Boolean(raw),
+      raw,
+      composer,
+      work: rawWork,
+      performer,
+      soloists,
+      orchestra: finalOrch,
+      conductor: finalCond,
+      showTitle: ""
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchRadioFranceJson(apiUrl) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 4000);
+  try {
+    const resp = await fetch(apiUrl, {
+      signal: ctrl.signal,
+      headers: { "User-Agent": "ClairClassical/1.0", Accept: "application/json" }
+    });
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    const lv = Array.isArray(json?.levels) ? json.levels[0] : null;
+    const stepId = lv?.items?.[lv.position];
+    const step = (stepId && json?.steps?.[stepId]) || Object.values(json?.steps || {})[0];
+    if (!step || !step.title) return null;
+
+    const rawComposer = String(step.composers || "").trim();
+    const rawAuthors = String(step.authors || "").trim();
+    const rawPerformers = String(step.performers || "").trim();
+    const work = String(step.title || "").trim();
+
+    // Radio France puts composer in `composers`; when empty, `authors` may hold composer or soloist/ensemble
+    let composer = cleanComposerDisplay(rawComposer);
+    let creditText = [rawPerformers, rawComposer ? rawAuthors : ""].filter(Boolean).join("; ");
+    if (!composer && rawAuthors) {
+      if (ORCHESTRA_RE.test(rawAuthors)) {
+        creditText = [rawAuthors, rawPerformers].filter(Boolean).join("; ");
+      } else {
+        composer = cleanComposerDisplay(rawAuthors);
+      }
+    }
+
+    const classified = classifyCredits(creditText);
+    const safeSoloists = classified.soloists && composer && classified.soloists.toLowerCase() === composer.toLowerCase()
+      ? ""
+      : classified.soloists;
+    const safePerformer = [safeSoloists, classified.orchestra, classified.conductor].filter(Boolean).join(" · ");
+    const raw = [composer, work].filter(Boolean).join(" - ");
+
+    return {
+      liveAvailable: Boolean(raw),
+      raw,
+      composer,
+      work,
+      performer: safePerformer,
+      soloists: safeSoloists,
+      orchestra: classified.orchestra,
+      conductor: classified.conductor,
+      showTitle: ""
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export default async function handler(req, res) {
   const station = String(req.query?.station || "").trim();
   const cfg = STREAM_MAP[station];
@@ -465,7 +592,9 @@ export default async function handler(req, res) {
 
   let info = null;
   if (cfg.jsonApi) {
-    info = await fetchWqxrJson(cfg.jsonApi);
+    if (cfg.jsonKind === "npo") info = await fetchNpoKlassiekJson(cfg.jsonApi);
+    else if (cfg.jsonKind === "radiofrance") info = await fetchRadioFranceJson(cfg.jsonApi);
+    else info = await fetchWqxrJson(cfg.jsonApi);
   }
   if (!info || !info.liveAvailable) {
     const icy = await fetchIcyMetadata(cfg.url, cfg.encoding);

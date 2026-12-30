@@ -18,7 +18,14 @@ import {
     pickEuropeanWikiLangs
 } from "../api/_enWiki.js";
 import { buildMusicBrainzQuery, formatMusicBrainzWork, lookupMusicBrainzWork } from "../api/_musicbrainz.js";
-import { formatWikidataKey, buildWikidataQueries, buildWikidataSummary, lookupWikidataWork } from "../api/_wikidata.js";
+import {
+    formatWikidataKey,
+    buildWikidataQueries,
+    buildWikidataSummary,
+    resolveComposerQid,
+    resolveWorkViaWikidataQid,
+    lookupWikidataWork
+} from "../api/_wikidata.js";
 import { translateToKo, translateEnToKo } from "../api/_translate.js";
 import {
     detectComposer,
@@ -660,4 +667,43 @@ test("Wikidata helper formats keys, builds Korean fact summary, and rejects wron
     assert.match(res.summary, /요한 크리스티안 바흐/);
     assert.match(res.summary, /A장조/);
     assert.match(res.summary, /1775년 작곡/);
+
+    // QID-pinned search must use haswbstatement:P86=Q7349 and return sitelinks directly
+    assert.equal(await resolveComposerQid("Joseph Haydn"), "Q7349");
+    const pinnedQueries = buildWikidataQueries({ composer: "Joseph Haydn", work: "Klavierkonzert G-Dur", composerQid: "Q7349" });
+    assert.match(pinnedQueries[0], /haswbstatement:P86=Q7349/);
+    const pinnedRes = await resolveWorkViaWikidataQid(
+        { composer: "Joseph Haydn", work: "Klavierkonzert G-Dur" },
+        async (url) => {
+            if (url.includes("list=search")) {
+                assert.match(decodeURIComponent(url), /haswbstatement:P86=Q7349/);
+                return { query: { search: [{ title: "Q2991778", snippet: "keyboard concerto by Joseph Haydn" }] } };
+            }
+            if (url.includes("sitelinks")) {
+                return {
+                    entities: {
+                        Q2991778: {
+                            labels: { en: { value: "Keyboard Concerto in G major" } },
+                            descriptions: { en: { value: "keyboard concerto by Joseph Haydn" } },
+                            claims: {
+                                P31: [{ mainsnak: { datavalue: { value: { id: "Q105543609" } } } }],
+                                P86: [{ mainsnak: { datavalue: { value: { id: "Q7349" } } } }],
+                                P826: [{ mainsnak: { datavalue: { value: { id: "Q275" } } } }]
+                            },
+                            sitelinks: { dewiki: { title: "Klavierkonzert Nr. 4 G-Dur (Joseph Haydn)" } }
+                        }
+                    }
+                };
+            }
+            return {
+                entities: {
+                    Q7349: { labels: { ko: { value: "요제프 하이든" }, en: { value: "Joseph Haydn" } } },
+                    Q275: { labels: { en: { value: "G major" } } },
+                    Q105543609: { labels: { ko: { value: "협주곡" }, en: { value: "concerto" } } }
+                }
+            };
+        }
+    );
+    assert.equal(pinnedRes?.qid, "Q2991778");
+    assert.equal(pinnedRes?.sitelinks?.de, "Klavierkonzert Nr. 4 G-Dur (Joseph Haydn)");
 });

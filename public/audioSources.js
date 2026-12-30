@@ -17,6 +17,7 @@ export const RADIO_STATIONS = [
         desc: "파리 라디오프랑스 필하모닉 등 콘서트 실황 전문",
         initials: "FC",
         accent: "#5e7a9a",
+        hasLiveMeta: true,
         streamUrl: "https://icecast.radiofrance.fr/francemusiqueconcertsradiofrance-midfi.mp3"
     },
     {
@@ -26,6 +27,7 @@ export const RADIO_STATIONS = [
         desc: "독서·휴식·밤 시간에 어울리는 서정적 클래식",
         initials: "FE",
         accent: "#6f8596",
+        hasLiveMeta: true,
         streamUrl: "https://icecast.radiofrance.fr/francemusiqueeasyclassique-midfi.mp3"
     },
     {
@@ -95,6 +97,7 @@ export const RADIO_STATIONS = [
         desc: "베르디·푸치니·모차르트 등 24시간 오페라 전곡·아리아",
         initials: "FO",
         accent: "#9c4e56",
+        hasLiveMeta: true,
         streamUrl: "https://icecast.radiofrance.fr/francemusiqueopera-midfi.mp3"
     },
     {
@@ -104,6 +107,7 @@ export const RADIO_STATIONS = [
         desc: "바흐·비발디·헨델 등 고음악·바로크 명연주",
         initials: "FB",
         accent: "#8c6d4d",
+        hasLiveMeta: true,
         streamUrl: "https://icecast.radiofrance.fr/francemusiquebaroque-midfi.mp3"
     },
     {
@@ -113,6 +117,7 @@ export const RADIO_STATIONS = [
         desc: "교향곡·협주곡·실내악의 깊이 있는 24시간 선곡",
         initials: "FP",
         accent: "#546e8a",
+        hasLiveMeta: true,
         streamUrl: "https://icecast.radiofrance.fr/francemusiqueclassiqueplus-midfi.mp3"
     },
     {

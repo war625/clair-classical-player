@@ -463,7 +463,7 @@ async function langWikiLanglinkToKo(lang, title) {
     return pages[0].langlinks?.[0]?.["*"] || "";
 }
 
-async function langWikiFullIntro(lang, title) {
+export async function langWikiFullIntro(lang, title) {
     const t = String(title || "").trim();
     if (!t) return null;
     const url = `https://${lang}.wikipedia.org/w/api.php?action=query&redirects=1&prop=extracts|pageimages|pageprops&ppprop=disambiguation&exintro=1&explaintext=1&exchars=700&piprop=thumbnail&pithumbsize=320&format=json&origin=*&titles=${encodeURIComponent(t)}`;

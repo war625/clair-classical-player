@@ -6,13 +6,15 @@ import {
     foldAccents,
     cleanComposerYears,
     stripMovementFromWorkTitle,
+    enWikiFullIntro,
+    langWikiFullIntro,
     resolveViaEnglishWiki,
     resolveEntityViaEnglishWiki,
     resolveViaEuropeanWiki,
     resolveEntityViaEuropeanWiki
 } from "./_enWiki.js";
 import { lookupMusicBrainzWork } from "./_musicbrainz.js";
-import { lookupWikidataWork } from "./_wikidata.js";
+import { resolveWorkViaWikidataQid, lookupWikidataWork } from "./_wikidata.js";
 import { translateToKo, translateEnToKo } from "./_translate.js";
 
 const COMPOSER_KO_MAP = [
@@ -1694,7 +1696,56 @@ export default async function handler(req, res) {
             const isBareGenericWithoutComposer = !composer && !rawComposer && (!work || GENERIC_WORK_TYPES.has(work)) && !catalogue;
             const effectiveComposer = composer || (rawComposer ? { ko: rawComposer, fullKo: rawComposer, en: rawComposer } : null);
 
-            // 한국어 위키백과 직접 매칭 실패 시 영어 위키백과 → langlinks(ko) 교차 연결 (또는 한국어 자동번역 폴백)
+            // 1차 구조화 검증: Wikidata 작곡가 QID(P86) 고정 검색 → 공식 위키백과 sitelinks(ko/en/de/fr/it) 직행!
+            let wdPinnedCard = null;
+            if (!best && !isBareGenericWithoutComposer && (rawComposer || composer?.en) && (rawWork || rawQ || catalogue)) {
+                const wdPinned = await resolveWorkViaWikidataQid({
+                    composer: rawComposer || composer?.en || "",
+                    work: rawWork || rawQ,
+                    catalogue: catalogue || ""
+                });
+                if (wdPinned) {
+                    wdPinnedCard = wdPinned.card || null;
+                    const sl = wdPinned.sitelinks || {};
+                    if (sl.ko) {
+                        const koDirect = await wikiFullIntro(sl.ko);
+                        if (koDirect && isValidMusicWikiExtract(koDirect, "work")) {
+                            best = koDirect;
+                            kind = "work";
+                        }
+                    }
+                    if (!best && sl.en) {
+                        const enDirect = await enWikiFullIntro(sl.en);
+                        if (enDirect) {
+                            const tr = await translateToKo(enDirect.extract, "en");
+                            best = {
+                                ...enDirect,
+                                extract: tr.text,
+                                sourceName: tr.translated ? "영어 위키백과 · 자동번역" : "영어 위키백과"
+                            };
+                            kind = "work";
+                        }
+                    }
+                    if (!best) {
+                        for (const lang of ["de", "fr", "it"]) {
+                            if (!sl[lang]) continue;
+                            const euDirect = await langWikiFullIntro(lang, sl[lang]);
+                            if (euDirect) {
+                                const tr = await translateToKo(euDirect.extract, lang);
+                                best = {
+                                    ...euDirect,
+                                    extract: tr.text,
+                                    sourceName: tr.translated ? `${euDirect.sourceName} · 자동번역` : euDirect.sourceName
+                                };
+                                kind = "work";
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 한국어 위키백과 및 Wikidata sitelinks 미매칭 시 영어 위키백과 → langlinks(ko) 교차 연결 (또는 한국어 자동번역 폴백)
             let enFallback = null;
             if (!best && !isBareGenericWithoutComposer) {
                 const enRes = await resolveViaEnglishWiki({
@@ -1769,6 +1820,7 @@ export default async function handler(req, res) {
 
             // 한국어/영어/유럽어 위키에 작품 문서가 없으면 Wikidata 구조화 작품 핵심 정보 카드 폴백!
             if (!best && !isBareGenericWithoutComposer && (rawWork || rawQ)) {
+                if (wdPinnedCard) return wdPinnedCard;
                 const wdWork = await lookupWikidataWork({
                     composer: rawComposer || composer?.en || "",
                     work: rawWork || rawQ,
