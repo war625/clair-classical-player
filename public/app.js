@@ -67,7 +67,7 @@ const THEMES = [
     { id: "stone", label: "스톤", metaColor: "#f1efea" }
 ];
 const HISTORY_KEY = "clair_history_v1";
-const CACHE_PREFIX = "clair_search_cache_v2:";
+const CACHE_PREFIX = "clair_search_cache_v3:";
 const LATEST_CACHE_PREFIX = "clair_latest_cache_v2:";
 const AUTO_SEARCH_KEY = "clair_auto_search_v1";
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -2783,6 +2783,7 @@ function buildCurrentSearchParams(refresh) {
     params.set("order", state.order);
     params.set("duration", state.duration);
     params.set("filter", state.proFilter);
+    params.set("v", "3");
     if (refresh) params.set("refresh", "true");
 
     const cacheKey = `${CACHE_PREFIX}${params.get("composer") || ""}|${params.get("soloist") || ""}|${params.get("orchestra") || ""}|${params.get("conductor") || ""}|${(params.get("extra") || "").toLowerCase()}|${(params.get("q") || "").toLowerCase()}|${state.order}|${state.duration}|${state.proFilter}`;
