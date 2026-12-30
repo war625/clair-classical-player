@@ -418,3 +418,180 @@ export async function resolveEntityViaEnglishWiki(rawName, kind = "orchestra") {
 
     return { koTitle: "", enFallback: null };
 }
+
+
+// === Multi-language European Wikipedia Fallback (DE / FR / IT) ===
+const EU_WIKI_META = {
+    de: { label: "독일어 위키백과" },
+    fr: { label: "프랑스어 위키백과" },
+    it: { label: "이탈리아어 위키백과" }
+};
+
+const EU_MUSIC_RE = /(komponist|sinfonie|symphonie|konzert|sonate|oper\b|op[eé]ra|klavier|piano|pianoforte|violine|violon|violino|cello|violoncello|dirigent|chef d['’]orchestre|direttore|orchester|orchestre|orchestra|pianist|pianiste|pianista|geiger|violoniste|violinista|cellist|violoncelliste|violoncellista|musik|musique|musica|kammermusik|musique de chambre|musica da camera|barock|baroque|barocco|klassik|classique|classica|werk|œuvre|composizione|ouvert[uü]re|pr[eé]lude|nocturne|notturno|quartett|quatuor|quartetto|ensemble|philharmon|ch[oœ]r|coro|sopran|tenor|bariton|bass|fl[oö]te|fl[uû]te|flauto|klarinette|clarinette|clarinetto|gitarr|guitare|chitarra|orgel|orgue|organo|cembalo|clavecin|op\.|bwv|kv)/i;
+
+const EU_DISAMBIG_RE = /\b(begriffskl[aä]rung|familienname|homonymie|patronyme|disambigua|cognome|liste der|liste des|lista delle|diskografie|discographie|discografia|film|roman|album)\b/i;
+
+async function langWikiSearch(lang, query, limit = 3) {
+    const q = String(query || "").trim();
+    if (!q || q.length < 3) return [];
+    const url = `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srlimit=${limit}&format=json&origin=*&srsearch=${encodeURIComponent(q)}`;
+    const json = await fetchJson(url, 3200);
+    return Array.isArray(json?.query?.search) ? json.query.search : [];
+}
+
+async function langWikiLanglinkToKo(lang, title) {
+    const t = String(title || "").trim();
+    if (!t) return "";
+    const url = `https://${lang}.wikipedia.org/w/api.php?action=query&prop=langlinks&lllang=ko&redirects=1&format=json&origin=*&titles=${encodeURIComponent(t)}`;
+    const json = await fetchJson(url, 3200);
+    const pages = Object.values(json?.query?.pages || {});
+    if (!pages.length || pages[0].missing !== undefined) return "";
+    return pages[0].langlinks?.[0]?.["*"] || "";
+}
+
+async function langWikiFullIntro(lang, title) {
+    const t = String(title || "").trim();
+    if (!t) return null;
+    const url = `https://${lang}.wikipedia.org/w/api.php?action=query&redirects=1&prop=extracts|pageimages|pageprops&ppprop=disambiguation&exintro=1&explaintext=1&exchars=700&piprop=thumbnail&pithumbsize=320&format=json&origin=*&titles=${encodeURIComponent(t)}`;
+    const json = await fetchJson(url, 3200);
+    const pages = Object.values(json?.query?.pages || {});
+    if (!pages.length || pages[0].missing !== undefined) return null;
+    const page = pages[0];
+    if (page.pageprops && page.pageprops.disambiguation !== undefined) return null;
+    const extract = String(page.extract || "").trim();
+    if (!extract || extract.length < 35) return null;
+    if (EU_DISAMBIG_RE.test(extract.slice(0, 140))) return null;
+    return {
+        title: page.title || t,
+        extract,
+        thumbnailUrl: page.thumbnail?.source || "",
+        sourceUrl: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(String(page.title || t).replace(/ /g, "_"))}`,
+        sourceName: EU_WIKI_META[lang]?.label || `${lang.toUpperCase()} 위키백과`,
+        lang
+    };
+}
+
+export function pickEuropeanWikiLangs(hintText = "") {
+    const s = String(hintText || "");
+    if (/\b(?:sinfonie|klavier|moll|dur|aus\s+(?:der|dem)|dirigent|orchester|streichquartett|violinkonzert|nr\.)\b/i.test(s)) {
+        return ["de", "fr", "it"];
+    }
+    if (/\b(?:pour|quatuor|symphonie|orchestre|pr[eé]lude|majeur|mineur|avec|direction)\b/i.test(s)) {
+        return ["fr", "de", "it"];
+    }
+    if (/\b(?:per\s+(?:pianoforte|violino|chitarra|flauto|orchestra)|maggiore|minore|direttore|pianoforte|quartetto)\b/i.test(s)) {
+        return ["it", "de", "fr"];
+    }
+    return ["de", "fr", "it"];
+}
+
+function isValidEuCandidate(hit, { composerName = "", workTitle = "", entityName = "", kind = "work" }) {
+    const titleRaw = String(hit?.title || "");
+    const snippetRaw = String(hit?.snippet || "").replace(/<[^>]+>/g, "");
+    const titleFold = foldAccents(titleRaw).toLowerCase();
+    const combinedFold = foldAccents(`${titleRaw} ${snippetRaw}`).toLowerCase();
+
+    if (EU_DISAMBIG_RE.test(titleRaw) || /\b(ist ein familienname|est un patronyme|è un cognome)\b/i.test(snippetRaw)) {
+        return false;
+    }
+    if (!EU_MUSIC_RE.test(combinedFold)) {
+        return false;
+    }
+
+    if (kind === "work") {
+        if (/^(?:sonate|sonata|sinfonie|symphonie|konzert|concerto|suite|ouvert[uü]re|ouverture|pr[eé]lude|nocturne|notturno|oper|op[eé]ra|opera)$/i.test(titleRaw.trim())) {
+            return false;
+        }
+        if (hasConflictingNumber(workTitle, titleRaw)) return false;
+        const lastComp = foldAccents(composerName.trim().split(/\s+/).slice(-1)[0] || "").toLowerCase();
+        if (lastComp.length >= 4 && !combinedFold.includes(lastComp)) return false;
+        const words = foldAccents(cleanForeignWorkTitle(workTitle))
+            .toLowerCase()
+            .split(/\s+/)
+            .filter((w) => w.length >= 4);
+        if (words.length > 0 && !words.some((w) => titleFold.includes(w))) return false;
+        return true;
+    }
+
+    const name = entityName || composerName;
+    if (kind === "orchestra") {
+        const distinctive = foldAccents(name)
+            .toLowerCase()
+            .split(/[^a-z0-9]+/)
+            .filter((w) => w.length >= 4 && !ORCH_GENERIC_WORDS.has(w));
+        if (distinctive.length > 0 && !distinctive.some((tok) => combinedFold.includes(tok))) return false;
+        return true;
+    }
+
+    // composer / performer
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    const lastFold = foldAccents(parts.slice(-1)[0] || "").toLowerCase();
+    const firstFold = parts.length >= 2 ? foldAccents(parts[0]).toLowerCase() : "";
+    if (lastFold.length >= 3 && !titleFold.includes(lastFold)) return false;
+    if (firstFold.length >= 3 && !combinedFold.includes(firstFold.slice(0, Math.min(4, firstFold.length)))) return false;
+    return true;
+}
+
+/**
+ * Fallback lookup across DE / FR / IT Wikipedia when KO & EN Wikipedia have no article.
+ */
+export async function resolveViaEuropeanWiki({ rawComposer = "", rawWork = "", rawQuery = "" }) {
+    const composer = cleanComposerYears(rawComposer);
+    const workTrim = stripMovementFromWorkTitle(rawWork || rawQuery);
+    const langs = pickEuropeanWikiLangs(`${rawWork} ${rawQuery} ${rawComposer}`);
+
+    const queryItems = [];
+    if (composer && workTrim && workTrim.length >= 4) {
+        queryItems.push({ q: `${workTrim} ${composer}`, kind: "work" });
+    }
+    if (composer && composer.length >= 3) {
+        queryItems.push({ q: composer, kind: "composer" });
+    }
+    if (queryItems.length === 0) return { koTitle: "", euFallback: null, kind: "work" };
+
+    for (const item of queryItems) {
+        const langResults = await Promise.all(
+            langs.map(async (lang) => {
+                const hits = await langWikiSearch(lang, item.q, 3);
+                const match = hits.find((h) =>
+                    isValidEuCandidate(h, { composerName: composer, workTitle: workTrim, kind: item.kind })
+                );
+                return match ? { lang, hit: match } : null;
+            })
+        );
+        const found = langResults.find(Boolean);
+        if (!found) continue;
+
+        const koTitle = await langWikiLanglinkToKo(found.lang, found.hit.title);
+        if (koTitle) {
+            return { koTitle, euFallback: null, kind: item.kind };
+        }
+        const intro = await langWikiFullIntro(found.lang, found.hit.title);
+        if (intro) {
+            return { koTitle: "", euFallback: { ...intro, kind: item.kind }, kind: item.kind };
+        }
+    }
+    return { koTitle: "", euFallback: null, kind: "work" };
+}
+
+export async function resolveEntityViaEuropeanWiki(rawName, kind = "performer") {
+    const clean = String(rawName || "").replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim().slice(0, 72);
+    if (!clean || clean.length < 4) return { koTitle: "", euFallback: null };
+
+    const langs = pickEuropeanWikiLangs(clean);
+    const langResults = await Promise.all(
+        langs.map(async (lang) => {
+            const hits = await langWikiSearch(lang, clean, 3);
+            const match = hits.find((h) => isValidEuCandidate(h, { entityName: clean, kind }));
+            return match ? { lang, hit: match } : null;
+        })
+    );
+    const found = langResults.find(Boolean);
+    if (!found) return { koTitle: "", euFallback: null };
+
+    const koTitle = await langWikiLanglinkToKo(found.lang, found.hit.title);
+    if (koTitle) return { koTitle, euFallback: null };
+
+    const intro = await langWikiFullIntro(found.lang, found.hit.title);
+    return { koTitle: "", euFallback: intro ? { ...intro, kind } : null };
+}

@@ -7,10 +7,13 @@ import {
     cleanComposerYears,
     stripMovementFromWorkTitle,
     resolveViaEnglishWiki,
-    resolveEntityViaEnglishWiki
+    resolveEntityViaEnglishWiki,
+    resolveViaEuropeanWiki,
+    resolveEntityViaEuropeanWiki
 } from "./_enWiki.js";
 import { lookupMusicBrainzWork } from "./_musicbrainz.js";
-import { translateEnToKo } from "./_translate.js";
+import { lookupWikidataWork } from "./_wikidata.js";
+import { translateToKo, translateEnToKo } from "./_translate.js";
 
 const COMPOSER_KO_MAP = [
     ["beethoven", "베토벤", "루트비히 판 베토벤"],
@@ -1354,6 +1357,19 @@ async function fetchPerformerWiki(detected, rawPerformer = "", defaultRole = "�
                         extract: tr.text,
                         sourceName: tr.translated ? "영어 위키백과 · 자동번역" : "영어 위키백과"
                     };
+                } else {
+                    const euRes = await resolveEntityViaEuropeanWiki(candidateName, "performer");
+                    if (euRes.koTitle) {
+                        const koRaw = await wikiFullIntro(euRes.koTitle);
+                        if (koRaw && isValidMusicWikiExtract(koRaw, sectionKind)) res = koRaw;
+                    } else if (euRes.euFallback) {
+                        const tr = await translateToKo(euRes.euFallback.extract, euRes.euFallback.lang);
+                        res = {
+                            ...euRes.euFallback,
+                            extract: tr.text,
+                            sourceName: tr.translated ? `${euRes.euFallback.sourceName} · 자동번역` : euRes.euFallback.sourceName
+                        };
+                    }
                 }
             }
         }
@@ -1393,6 +1409,19 @@ async function fetchOrchestraWiki(detected, rawChannel = "") {
                     extract: tr.text,
                     sourceName: tr.translated ? "영어 위키백과 · 자동번역" : "영어 위키백과"
                 };
+            } else {
+                const euRes = await resolveEntityViaEuropeanWiki(orchName, "orchestra");
+                if (euRes.koTitle) {
+                    const koRaw = await wikiFullIntro(euRes.koTitle);
+                    if (koRaw && isValidMusicWikiExtract(koRaw, "orchestra")) res = koRaw;
+                } else if (euRes.euFallback) {
+                    const tr = await translateToKo(euRes.euFallback.extract, euRes.euFallback.lang);
+                    res = {
+                        ...euRes.euFallback,
+                        extract: tr.text,
+                        sourceName: tr.translated ? `${euRes.euFallback.sourceName} · 자동번역` : euRes.euFallback.sourceName
+                    };
+                }
             }
         }
     }
@@ -1571,15 +1600,54 @@ export default async function handler(req, res) {
                 }
             }
 
-            // 영어 위키에서 구체적인 작품(work) 해설을 찾았다면 작곡가 전기 폴백보다 작품 해설(자동번역)을 우선!
-            if (!best && enFallback && enFallback.kind === "work") {
-                const tr = await translateEnToKo(enFallback.extract);
+            // 영어 위키에서도 못 찾았으면 독일어·프랑스어·이탈리아어 위키백과 교차 검색!
+            let euFallback = null;
+            if (!best && (!enFallback || enFallback.kind !== "work")) {
+                const euRes = await resolveViaEuropeanWiki({
+                    rawComposer: rawComposer || composer?.en || "",
+                    rawWork: rawWork || rawQ,
+                    rawQuery: rawQ
+                });
+                if (euRes.koTitle) {
+                    const koFromEu = await wikiFullIntro(euRes.koTitle);
+                    if (koFromEu && isValidMusicWikiExtract(koFromEu, euRes.kind)) {
+                        const workOk = euRes.kind !== "work" || (
+                            (!composer || doesWorkMatchComposer(koFromEu, composer)) &&
+                            doesWorkMatchIdentifiers(koFromEu, { work, num, catalogue })
+                        );
+                        if (workOk) {
+                            best = koFromEu;
+                            kind = euRes.kind;
+                        }
+                    }
+                } else if (euRes.euFallback) {
+                    euFallback = euRes.euFallback;
+                }
+            }
+
+            // 영어/유럽어 위키에서 구체적인 작품(work) 해설을 찾았다면 작곡가 전기 폴백보다 작품 해설(자동번역)을 우선!
+            const workFallback = (enFallback && enFallback.kind === "work")
+                ? enFallback
+                : (euFallback && euFallback.kind === "work" ? euFallback : null);
+            if (!best && workFallback) {
+                const tr = await translateToKo(workFallback.extract, workFallback.lang || "en");
+                const baseName = workFallback.sourceName || "영어 위키백과";
                 best = {
-                    ...enFallback,
+                    ...workFallback,
                     extract: tr.text,
-                    sourceName: tr.translated ? "영어 위키백과 · 자동번역" : "영어 위키백과"
+                    sourceName: tr.translated ? `${baseName} · 자동번역` : baseName
                 };
                 kind = "work";
+            }
+
+            // 한국어/영어/유럽어 위키에 작품 문서가 없으면 Wikidata 구조화 작품 핵심 정보 카드 폴백!
+            if (!best && (rawWork || rawQ)) {
+                const wdWork = await lookupWikidataWork({
+                    composer: rawComposer || composer?.en || "",
+                    work: rawWork || rawQ,
+                    catalogue: catalogue || ""
+                });
+                if (wdWork) return wdWork;
             }
 
             if (!best && composer) {
@@ -1587,14 +1655,16 @@ export default async function handler(req, res) {
                 if (best) kind = "composer";
             }
 
-            if (!best && enFallback) {
-                const tr = await translateEnToKo(enFallback.extract);
+            const finalFallback = enFallback || euFallback;
+            if (!best && finalFallback) {
+                const tr = await translateToKo(finalFallback.extract, finalFallback.lang || "en");
+                const baseName = finalFallback.sourceName || "영어 위키백과";
                 best = {
-                    ...enFallback,
+                    ...finalFallback,
                     extract: tr.text,
-                    sourceName: tr.translated ? "영어 위키백과 · 자동번역" : "영어 위키백과"
+                    sourceName: tr.translated ? `${baseName} · 자동번역` : baseName
                 };
-                kind = enFallback.kind || "work";
+                kind = finalFallback.kind || "work";
             }
 
             return formatWikiSection(best, kind);
@@ -1621,6 +1691,21 @@ export default async function handler(req, res) {
                         extract: tr.text,
                         sourceName: tr.translated ? "영어 위키백과 · 자동번역" : "영어 위키백과"
                     }, "composer");
+                } else {
+                    const euRes = await resolveViaEuropeanWiki({ rawComposer, rawWork: "", rawQuery: "" });
+                    if (euRes.koTitle) {
+                        const koRaw = await wikiFullIntro(euRes.koTitle);
+                        if (koRaw && isValidMusicWikiExtract(koRaw, "composer")) {
+                            return formatWikiSection(koRaw, "composer");
+                        }
+                    } else if (euRes.euFallback) {
+                        const tr = await translateToKo(euRes.euFallback.extract, euRes.euFallback.lang);
+                        return formatWikiSection({
+                            ...euRes.euFallback,
+                            extract: tr.text,
+                            sourceName: tr.translated ? `${euRes.euFallback.sourceName} · 자동번역` : euRes.euFallback.sourceName
+                        }, "composer");
+                    }
                 }
             }
             return null;

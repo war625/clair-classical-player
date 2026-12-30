@@ -14,10 +14,12 @@ import {
     normalizeForeignWorkForEnSearch,
     cleanForeignWorkTitle,
     isClassicalEnCandidate,
-    verifyEntityEnCandidate
+    verifyEntityEnCandidate,
+    pickEuropeanWikiLangs
 } from "../api/_enWiki.js";
 import { buildMusicBrainzQuery, formatMusicBrainzWork, lookupMusicBrainzWork } from "../api/_musicbrainz.js";
-import { translateEnToKo } from "../api/_translate.js";
+import { formatWikidataKey, buildWikidataQueries, buildWikidataSummary, lookupWikidataWork } from "../api/_wikidata.js";
+import { translateToKo, translateEnToKo } from "../api/_translate.js";
 import {
     detectComposer,
     detectCanonicalWork,
@@ -536,4 +538,106 @@ test("static integrity: HTML IDs, els.* refs, composer IDs, and module imports a
             assert.ok(fs.existsSync(target), `Broken ES import in ${rel}: ${imp[1]}`);
         }
     }
+});
+
+test("European Wikipedia language priority and multilingual translateToKo", async () => {
+    assert.equal(pickEuropeanWikiLangs("Klavierkonzert Nr. 21 in C-Dur")[0], "de");
+    assert.equal(pickEuropeanWikiLangs("Quatuor avec piano en ut mineur")[0], "fr");
+    assert.equal(pickEuropeanWikiLangs("Concerto per violino in mi maggiore")[0], "it");
+
+    const deTr = await translateToKo("Gottlieb Wallisch ist ein österreichischer Pianist.", "de", async (url) => {
+        assert.match(url, /sl=de/);
+        return [[["고틀리프 발리슈는 오스트리아의 피아니스트입니다.", "Gottlieb Wallisch ist ein österreichischer Pianist."]]];
+    });
+    assert.equal(deTr.translated, true);
+    assert.match(deTr.text, /피아니스트/);
+});
+
+test("Wikidata helper formats keys, builds Korean fact summary, and rejects wrong-composer items", async () => {
+    assert.equal(formatWikidataKey("A major"), "A장조");
+    assert.equal(formatWikidataKey("C-sharp minor"), "C♯단조");
+    assert.equal(formatWikidataKey("E-flat major"), "E♭장조");
+
+    const queries = buildWikidataQueries({
+        composer: "Johann Christian Bach",
+        work: "Rondo aus der Sinfonia Concertante A-Dur"
+    });
+    assert.ok(queries.length >= 1);
+    assert.match(queries[0], /Sinfonia Concertante.*Bach/i);
+
+    const built = buildWikidataSummary({
+        composer: "요한 크리스티안 바흐",
+        genre: "신포니아 콘체르탄테",
+        key: "A장조",
+        year: "1775년",
+        instrumentation: ["바이올린", "첼로", "관현악"],
+        catalogue: "W. C 34"
+    });
+    assert.match(built.summary, /요한 크리스티안 바흐의 신포니아 콘체르탄테 작품입니다\./);
+    assert.match(built.summary, /작품번호 W\. C 34/);
+    assert.match(built.summary, /조성 A장조/);
+    assert.match(built.summary, /1775년 작곡/);
+
+    // Mocked Wikidata lookup: must reject wrong composer (Mozart) and pick matching composer (J.C. Bach)
+    const mockFetch = async (url) => {
+        if (url.includes("list=search")) {
+            return {
+                query: {
+                    search: [
+                        { title: "Q100", snippet: "work by Mozart" },
+                        { title: "Q200", snippet: "composition by Johann Christian Bach" }
+                    ]
+                }
+            };
+        }
+        if (url.includes("props=labels|descriptions|claims")) {
+            return {
+                entities: {
+                    Q100: {
+                        labels: { en: { value: "Sinfonia Concertante in E-flat major" } },
+                        descriptions: { en: { value: "work by Mozart" } },
+                        claims: {
+                            P31: [{ mainsnak: { datavalue: { value: { id: "Q207628" } } } }],
+                            P86: [{ mainsnak: { datavalue: { value: { id: "Q254" } } } }],
+                            P826: [{ mainsnak: { datavalue: { value: { id: "Q277" } } } }]
+                        }
+                    },
+                    Q200: {
+                        labels: { ko: { value: "신포니아 콘체르탄테 A장조" }, en: { value: "Sinfonia Concertante in A major" } },
+                        descriptions: { en: { value: "composition by Johann Christian Bach" } },
+                        claims: {
+                            P31: [{ mainsnak: { datavalue: { value: { id: "Q105543609" } } } }],
+                            P86: [{ mainsnak: { datavalue: { value: { id: "Q106641" } } } }],
+                            P826: [{ mainsnak: { datavalue: { value: { id: "Q276" } } } }],
+                            P571: [{ mainsnak: { datavalue: { value: { time: "+1775-00-00T00:00:00Z" } } } }]
+                        }
+                    }
+                }
+            };
+        }
+        if (url.includes("props=labels&")) {
+            return {
+                entities: {
+                    Q254: { labels: { ko: { value: "모차르트" }, en: { value: "Wolfgang Amadeus Mozart" } } },
+                    Q106641: { labels: { ko: { value: "요한 크리스티안 바흐" }, en: { value: "Johann Christian Bach" } } },
+                    Q276: { labels: { en: { value: "A major" } } },
+                    Q277: { labels: { en: { value: "E-flat major" } } },
+                    Q207628: { labels: { en: { value: "musical composition" } } },
+                    Q105543609: { labels: { ko: { value: "신포니아 콘체르탄테" }, en: { value: "sinfonia concertante" } } }
+                }
+            };
+        }
+        return null;
+    };
+
+    const res = await lookupWikidataWork(
+        { composer: "Johann Christian Bach", work: "Rondo aus der Sinfonia Concertante A-Dur" },
+        mockFetch
+    );
+    assert.ok(res);
+    assert.equal(res.sourceName, "위키데이터");
+    assert.equal(res.title, "신포니아 콘체르탄테 A장조");
+    assert.match(res.summary, /요한 크리스티안 바흐/);
+    assert.match(res.summary, /A장조/);
+    assert.match(res.summary, /1775년 작곡/);
 });

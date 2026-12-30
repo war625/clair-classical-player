@@ -37,17 +37,19 @@ async function fetchJsonWithTimeout(url, timeoutMs = 3000) {
     }
 }
 
-async function tryGoogleGtx(text, fetchJson) {
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ko&dt=t&q=${encodeURIComponent(text)}`;
+async function tryGoogleGtx(text, sourceLang, fetchJson) {
+    const sl = sourceLang || "auto";
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=ko&dt=t&q=${encodeURIComponent(text)}`;
     const json = await fetchJson(url);
     if (!Array.isArray(json?.[0])) return "";
     const out = json[0].map((part) => (Array.isArray(part) ? (part[0] || "") : "")).join("").trim();
     return out;
 }
 
-async function tryMyMemory(text, fetchJson) {
+async function tryMyMemory(text, sourceLang, fetchJson) {
+    const sl = !sourceLang || sourceLang === "auto" ? "en" : sourceLang;
     const clipped = text.slice(0, 480);
-    const url = `https://api.mymemory.translated.net/get?langpair=en|ko&q=${encodeURIComponent(clipped)}`;
+    const url = `https://api.mymemory.translated.net/get?langpair=${encodeURIComponent(sl)}|ko&q=${encodeURIComponent(clipped)}`;
     const json = await fetchJson(url);
     const out = String(json?.responseData?.translatedText || "").trim();
     if (!out || out.length < 8 || /MYMEMORY WARNING|QUERY LENGTH LIMIT|INVALID LANGUAGE|PLEASE SELECT TWO DISTINCT/i.test(out)) return "";
@@ -55,23 +57,23 @@ async function tryMyMemory(text, fetchJson) {
 }
 
 /**
- * Translates English text into Korean when English Wikipedia fallback is used.
+ * Translates foreign-language (EN/DE/FR/IT) Wikipedia text into Korean.
  * @returns {Promise<{ text: string, translated: boolean }>}
  */
-export async function translateEnToKo(rawText, fetchJson = fetchJsonWithTimeout) {
+export async function translateToKo(rawText, sourceLang = "auto", fetchJson = fetchJsonWithTimeout) {
     const text = String(rawText || "").trim();
     if (!text) return { text: "", translated: false };
     // Already mostly Korean
     if (/[가-힣]{3,}/.test(text)) return { text, translated: false };
 
     const clipped = text.slice(0, 900);
-    const cacheKey = clipped.slice(0, 200) + ":" + clipped.length;
+    const cacheKey = `${sourceLang}:${clipped.slice(0, 200)}:${clipped.length}`;
     const hit = getCached(cacheKey);
     if (hit) return hit;
 
-    let out = await tryGoogleGtx(clipped, fetchJson);
+    let out = await tryGoogleGtx(clipped, sourceLang, fetchJson);
     if (!out || !/[가-힣]/.test(out)) {
-        out = await tryMyMemory(clipped, fetchJson);
+        out = await tryMyMemory(clipped, sourceLang, fetchJson);
     }
 
     if (out && /[가-힣]/.test(out)) {
@@ -80,4 +82,8 @@ export async function translateEnToKo(rawText, fetchJson = fetchJsonWithTimeout)
         return result;
     }
     return { text, translated: false };
+}
+
+export async function translateEnToKo(rawText, fetchJson = fetchJsonWithTimeout) {
+    return translateToKo(rawText, "en", fetchJson);
 }
