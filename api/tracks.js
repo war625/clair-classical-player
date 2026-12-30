@@ -271,6 +271,7 @@ function applyProFilter(allTracks, filterMode, order) {
   const sorted = [...selected];
   if (order === "viewCount") {
     sorted.sort((a, b) => {
+      if (Boolean(a._numMatch) !== Boolean(b._numMatch)) return b._numMatch ? 1 : -1;
       if (filterMode === "pro") {
         // 공식/전문 채널을 먼저 묶어 보여주고, 그룹 내 인기순
         if (a.isVerifiedPro !== b.isVerifiedPro) return b.isVerifiedPro ? 1 : -1;
@@ -279,6 +280,7 @@ function applyProFilter(allTracks, filterMode, order) {
     });
   } else if (order === "relevance" && filterMode === "pro") {
     sorted.sort((a, b) => {
+      if (Boolean(a._numMatch) !== Boolean(b._numMatch)) return b._numMatch ? 1 : -1;
       if (a.isVerifiedPro !== b.isVerifiedPro) return b.isVerifiedPro ? 1 : -1;
       return 0;
     });
@@ -286,7 +288,7 @@ function applyProFilter(allTracks, filterMode, order) {
 
   return {
     fallbackUsed,
-    tracks: sorted.slice(0, 50).map(({ _excluded, _proScore, ...rest }) => rest)
+    tracks: sorted.slice(0, 50).map(({ _excluded, _proScore, _numMatch, ...rest }) => rest)
   };
 }
 
@@ -294,17 +296,26 @@ function foldAscii(str) {
   return String(str || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
+const EXTRA_COMPOSER_ALIASES = [
+  ["shostakovich", "schostakowitsch"],
+  ["tchaikovsky", "tschaikowsky"],
+  ["tchaikovsky", "chaikovski"],
+  ["rachmaninoff", "rachmaninow"],
+  ["stravinsky", "strawinsky"],
+  ["prokofiev", "prokofjew"],
+  ["mussorgsky", "mussorgski"],
+  ["scriabin", "skrjabin"]
+];
+
 function isWrongComposerTitle(title, selectedComposerItem) {
   if (!selectedComposerItem || !title) return false;
   const tFold = foldAscii(title);
   const selLast = foldAscii(selectedComposerItem.queryTerm || "").split(/\s+/).slice(-1)[0];
   const selKo = selectedComposerItem.nameKo || "";
-  // Selected composer appears in title (including common spelling variants like Chaikovski / Tschaikowsky)
   if ((selKo && title.includes(selKo)) || (selLast && tFold.includes(selLast))) return false;
   if (selectedComposerItem.id === "tchaikovsky" && /(?:chaikov|tschaik|swan lake|nutcracker|1812|flowers|백조|호두까기)/i.test(tFold)) return false;
   if (selectedComposerItem.id === "rachmaninoff" && /rachmanin/i.test(tFold)) return false;
 
-  // Check if title explicitly leads with a DIFFERENT catalog composer (e.g. "Dvořák: Symphony No. 9")
   const head = title.split(/[:|\-–—]/)[0] || "";
   const headFold = foldAscii(head);
   for (const c of CATALOG_COMPOSERS) {
@@ -314,7 +325,28 @@ function isWrongComposerTitle(title, selectedComposerItem) {
       return true;
     }
   }
+  for (const [id, alias] of EXTRA_COMPOSER_ALIASES) {
+    if (id !== selectedComposerItem.id && new RegExp(`(?<![a-z])${alias}(?![a-z])`).test(headFold)) {
+      return true;
+    }
+  }
   return false;
+}
+
+function extractRequestedWorkNumber(q = "") {
+  const s = String(q || "").trim();
+  if (!s) return "";
+  const m =
+    s.match(/\b(?:symphony|symphonie|sinfonie|concerto|konzert|sonata|sonate|quartet|quintet|ballade|nocturne|etude|prelude|waltz|rhapsody|suite)\s+(?:no\.?|nr\.?|#)?\s*(\d{1,2})\b/i) ||
+    s.match(/(?:교향곡|협주곡|소나타|사중주|오중주|발라드|야상곡|연습곡|전주곡|왈츠)\s*(?:제\s*)?(\d{1,2})\s*번/) ||
+    s.match(/\b(?:no\.?|nr\.?|#)\s*(\d{1,2})\b/i);
+  return m ? m[1] : "";
+}
+
+function titleMatchesWorkNumber(title, num) {
+  if (!num) return true;
+  const s = String(title || "");
+  return new RegExp(`(?:\\bno\\.?\\s*${num}\\b|\\bnr\\.?\\s*${num}\\b|#${num}\\b|\\b${num}\\.\\s*(?:sinfonie|symphonie|symphony|konzert|concerto|sonate|sonata)|\\b(?:symphony|concerto|sonata|quartet|quintet|ballade|etude|prelude|waltz)\\s+${num}\\b|${num}\\s*번)`, "i").test(s);
 }
 
 export default async function handler(req, res) {
@@ -351,14 +383,16 @@ export default async function handler(req, res) {
   const skipCache = refresh === "true";
 
   try {
-    // 1단계: search.list — 50개(API 단일 호출 최대치) 조회해도 할당량(100 units) 동일!
+    // 1단계: search.list — 인기순(viewCount)일 때도 YouTube에는 관련도순(relevance)으로 정확히 50곡을 조회한 뒤
+    // 우리 서버에서 조회수순으로 재정렬해야 "Symphony No. 4" 검색 시 엉뚱한 메탈곡·다른 교향곡 혼입을 원천 차단!
+    const ytApiOrder = order === "date" ? "date" : "relevance";
     const searchUrl = new URL(`${YOUTUBE_BASE}/search`);
     searchUrl.searchParams.set("part", "snippet");
     searchUrl.searchParams.set("type", "video");
     searchUrl.searchParams.set("videoCategoryId", "10");
     searchUrl.searchParams.set("videoEmbeddable", "true");
     searchUrl.searchParams.set("safeSearch", "moderate");
-    searchUrl.searchParams.set("order", order);
+    searchUrl.searchParams.set("order", ytApiOrder);
     searchUrl.searchParams.set("maxResults", "50");
     searchUrl.searchParams.set("q", query);
     searchUrl.searchParams.set("key", apiKey);
@@ -414,6 +448,7 @@ export default async function handler(req, res) {
 
     const videosJson = await videosResp.json();
     const selectedComposerItem = composer ? findById(composer) : null;
+    const requestedWorkNum = extractRequestedWorkNumber(q);
     const enriched = (videosJson.items || [])
       .map((item) => {
         const snippet = item.snippet || {};
@@ -452,6 +487,7 @@ export default async function handler(req, res) {
           soloist: credits.soloist,
           chapters,
           _proScore: pro.proScore,
+          _numMatch: requestedWorkNum ? titleMatchesWorkNumber(title, requestedWorkNum) : true,
           _excluded: excluded
         };
       })
