@@ -121,6 +121,7 @@ function cleanComposerDisplay(rawComposer) {
 const ORCHESTRA_RE = /(?:Philharmonic|Philharmoniker|Symphony|Symphoniker|Orchestra|Orchester|Orchestre|Orquesta|Orkiestra|Filarmonica|Filharmonia|Filharmonie|Quartet|Quartetto|Kwartet|Quintet|Kwintet|Sextet|Septet|Octet|Trio|Ensemble|Chamber|Kammerorchester|Kammerphilharmonie|Rundfunk-?Sinfonieorchester|Rundfunkorchester|Barockorchester|Tonhalle|Consort|Sinfonieorchester|Symphonieorchester|Sinfonietta|Sinfonia|Staatskapelle|Hofkapelle|Kapelle|Concertgebouw|Choir|Chorus|Coro|Chor\b|Academy of (?:St\.?\s*Martin|Ancient Music)|Accademia|Orchestra of the Age of Enlightenment|Philharmonia|Collegium|Capella|Cappella|Camerata|Tafelmusik|Concentus Musicus|Musica Antiqua|Giardino Armonico|Arts Florissants|Talens Lyriques|Concert Spirituel|Concert des Nations|Europa Galante|English Baroque Soloists|Monteverdi Choir|Gabrieli|Virtuosi|I Musici|Solisti|Soloists|Solisten|Kremerata)/i;
 
 const LEADING_CONDUCTOR_RE = /^(?:dir\.|dir\b|direttore\b|cond\.|cond\b|conducted\s+by\b|conductor\b|leitung\b|ltg\.|ltg\b|dirigent\b|direction\b|chef\s+d['’]orchestre\b|maestro\b|o\.l\.v\.?|onder\s+leiding\s+van\b)\s*[:.]?\s*(.+)$/i;
+const WORK_NOT_ORCH_RE = /\b(?:konzert|concerto|symphon(?:y|ie)\s+(?:no\.?|nr\.?|n°|#|\d|in\b)|sinfon(?:ie|ia)\s+(?:no\.?|nr\.?|n°|#|\d|in\b|concertante)|sonat(?:a|e)|ouvert[uü]re|overture|pr[eé]lude|nocturne|serenad|suite|f[üu]r\s+.*\bund\s+orchester|for\s+.*\band\s+orchestra|pour\s+.*\bet\s+orchestre|per\s+.*\be\s+orchestra|op\.?\s*\d+|kv?\.?\s*\d+|bwv\s*\d+|hob\.?\s*[ivx]+)\b/i;
 const TRAILING_CONDUCTOR_ROLE_RE = /^(?:conductor|direttore|dirigent|direction|leitung|chef\s+d['’]orchestre|maestro)$/i;
 const INLINE_CONDUCTOR_SPLIT_RE = /^(.*?)\s+(?:cond\.|cond\b|conducted\s+by\b|conductor\b|dir\.|dir\b|direttore\b|dirigent\b|direction\b|leitung\b|ltg\.|ltg\b|o\.l\.v\.?|onder\s+leiding\s+van\b)\s*[:.]?\s*(.+)$/i;
 
@@ -173,7 +174,7 @@ function classifyCredits(rawCredits) {
       continue;
     }
 
-    if (ORCHESTRA_RE.test(tok)) {
+    if (ORCHESTRA_RE.test(tok) && !WORK_NOT_ORCH_RE.test(tok)) {
       // Handle "Berlin Philharmonic cond. Karajan" or "Hollywood Studio Orchestra o.l.v. Hans Zimmer"
       const inlineCond = tok.match(INLINE_CONDUCTOR_SPLIT_RE);
       if (inlineCond) {
@@ -367,11 +368,7 @@ export function splitClassicalTitle(raw) {
   composer = cleanComposerDisplay(composer);
 
   const classified = classifyCredits(rawCredits);
-  let orchestra = classified.orchestra;
-  if (!orchestra && !rawCredits) {
-    const orchMatch = cleaned.match(/([^,;|()]+(?:Philharmonic|Philharmoniker|Symphony|Orchestra|Orchester|Orchestre|Quartet|Ensemble|Chamber|Kammerphilharmonie|Kammerorchester|Consort|Sinfonieorchester|Staatskapelle|Concertgebouw|Choir|Chorus|Academy of (?:St\.?\s*Martin|Ancient Music))[^,;|()]*)/i);
-    if (orchMatch) orchestra = orchMatch[1].trim();
-  }
+  const orchestra = classified.orchestra;
 
   return {
     raw: cleaned,

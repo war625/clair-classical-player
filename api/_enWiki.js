@@ -355,6 +355,8 @@ const BARE_EN_ENSEMBLE_TITLES = new Set([
     "baroque orchestra", "concert band"
 ]);
 
+const WORK_TITLE_NOT_ORCH_RE = /\b(?:konzert|concerto|symphon(?:y|ie)\s+(?:no\.?|nr\.?|n°|#|\d|in\b)|sinfon(?:ie|ia)\s+(?:no\.?|nr\.?|n°|#|\d|in\b|concertante)|sonat(?:a|e)|ouvert[uü]re|overture|pr[eé]lude|nocturne|serenad|suite|op\.?\s*\d+|kv?\.?\s*\d+|bwv\s*\d+|rv\s*\d+|hob\.?\s*[ivx]+|(?:c|d|e|f|g|a|b|h)(?:is|es)?-(?:dur|moll)|in\s+[a-g](?:-flat|-sharp)?\s+(?:major|minor)|f[üu]r\s+.*\bund\s+orchester|for\s+.*\band\s+orchestra|pour\s+.*\bet\s+orchestre|per\s+.*\be\s+orchestra)\b/i;
+
 export function verifyEntityEnCandidate(hit, rawName, kind = "orchestra") {
     const clean = String(rawName || "").replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
     const titleRaw = String(hit?.title || "");
@@ -367,6 +369,7 @@ export function verifyEntityEnCandidate(hit, rawName, kind = "orchestra") {
 
     if (kind === "orchestra") {
         if (BARE_EN_ENSEMBLE_TITLES.has(titleFold.trim())) return false;
+        if (WORK_TITLE_NOT_ORCH_RE.test(titleRaw) || WORK_TITLE_NOT_ORCH_RE.test(clean)) return false;
         if (!/(orchestra|symphony|philharmonic|philharmoniker|quartet|quintet|trio|ensemble|consort|choir|chorus|staatskapelle|concertgebouw|academy|accademia|sinfonia|sinfonietta|orchester|orchestre|kammerphilharmonie|kammerorchester|barockorchester|baroque|camerata|capella|cappella|collegium|tonhalle|filarmonica|filharmonia|virtuosi|solisti|soloists|solisten|tafelmusik|concentus|giardino|florissants)/i.test(combinedFold)) {
             return false;
         }
@@ -529,6 +532,7 @@ function isValidEuCandidate(hit, { composerName = "", workTitle = "", entityName
 
     const name = entityName || composerName;
     if (kind === "orchestra") {
+        if (WORK_TITLE_NOT_ORCH_RE.test(titleRaw) || WORK_TITLE_NOT_ORCH_RE.test(name)) return false;
         const distinctive = foldAccents(name)
             .toLowerCase()
             .split(/[^a-z0-9]+/)

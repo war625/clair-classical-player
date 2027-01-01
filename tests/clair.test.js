@@ -184,6 +184,12 @@ test("splitClassicalTitle handles Venice, NPO, MPR, All Classical, and mixed col
     assert.equal(allClassical.composer, "Joe Locke");
     assert.equal(allClassical.work, "Her Sanctuary (2012)");
 
+    // Work title containing "Orchester" / "Orchestra" must NEVER be misclassified as an orchestra credit
+    const stamitz = splitClassicalTitle("Carl Stamitz - Konzert für Bratsche und Orchester A-Dur");
+    assert.equal(stamitz.composer, "Carl Stamitz");
+    assert.equal(stamitz.work, "Konzert für Bratsche und Orchester A-Dur");
+    assert.equal(stamitz.orchestra, "");
+
     const bumper = splitClassicalTitle("Radio Swiss Classic");
     assert.equal(bumper.raw, "");
 });
@@ -408,6 +414,10 @@ test("enWiki cleaners normalize European work titles, fold accents, and reject w
     );
     assert.equal(
         verifyEntityEnCandidate({ title: "Emerson String Quartet", snippet: "American string quartet" }, "Skride Piano Quartet", "orchestra"),
+        false
+    );
+    assert.equal(
+        verifyEntityEnCandidate({ title: "Konzert für Oboe und Orchester C-Dur KV 314", snippet: "oboe concerto by Mozart for orchestra" }, "Carl Stamitz - Konzert für Bratsche und Orchester A-Dur", "orchestra"),
         false
     );
     assert.equal(
